@@ -4,7 +4,35 @@ Ajuste fino de setups do **Le Mans Ultimate** para o estilo de cada piloto: o ap
 e o setup atual, analisa as voltas curva a curva e gera versões novas do setup (`_V2`, `_V3`, ...)
 sem sobrescrever o original.
 
-Status: fundação (Plano 1). Veja `docs/superpowers/specs/` (design) e `docs/superpowers/plans/`.
+Status: os planos 1 a 6 estão prontos (gravação, análise por curva, sugestões, janela, IA e comparação
+de versões). Veja `docs/superpowers/specs/` (design) e `docs/superpowers/plans/`.
+
+## Usar o app
+
+Com o ambiente criado (veja "Desenvolvimento" abaixo), abra a janela do app:
+
+```powershell
+.venv\Scripts\pip install -e ".[app]"
+.venv\Scripts\python -m lmu_setup_coach.app
+```
+
+Para usar DeepSeek ou Gemini na IA, instale também `.[ai]`. O Claude CLI não precisa de chave.
+
+## Gerar o .exe
+
+Na pasta do projeto, com o `.venv` já criado:
+
+```powershell
+powershell -File packaging\build_exe.ps1
+```
+
+O script instala as dependências do empacotamento, gera `dist\LMUSetupCoach\LMUSetupCoach.exe` com o
+PyInstaller e roda o `--selftest` do resultado. No fim devem aparecer `selftest ok` e `Pronto: ...`.
+
+- Copie a pasta **inteira** `dist\LMUSetupCoach` para onde quiser; o `.exe` precisa dos arquivos ao lado dele.
+- Sem terminal, o resultado do `--selftest` vai para um arquivo:
+  `LMUSetupCoach.exe --selftest --selftest-out resultado.txt`.
+- Requisitos, onde ficam os dados e como desinstalar: [docs/instalacao.md](docs/instalacao.md).
 
 ## Desenvolvimento
 
