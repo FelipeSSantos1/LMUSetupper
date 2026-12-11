@@ -163,6 +163,17 @@ def suggest_for_session(
     )
 
 
+def balance_intents(proposals: list[Proposal]) -> list[dict]:
+    """Intenções de rotação (curva, fase, tipo) que motivaram as propostas, sem repetir."""
+    seen: dict[tuple[int, str, str], dict] = {}
+    for prop in proposals:
+        for pr in prop.sources:
+            if pr.category == "balanco":
+                seen.setdefault((pr.corner, pr.phase, pr.kind),
+                                {"corner": pr.corner, "phase": pr.phase, "kind": pr.kind})
+    return list(seen.values())
+
+
 def apply(result: SuggestResult, app_dir: Path, settings: CoachSettings) -> Path:
     if not result.proposals:
         raise ValueError("nada a gravar: nenhuma mudança proposta")
@@ -178,7 +189,7 @@ def apply(result: SuggestResult, app_dir: Path, settings: CoachSettings) -> Path
         text = r.displays.get(c.new_index) if r else None
         if text:
             displays[(c.section, c.key)] = text
-    return save_new_version(result.base_path, changes, displays)
+    return save_new_version(result.base_path, changes, displays, intents=balance_intents(result.proposals))
 
 
 KIND_TEXT = {

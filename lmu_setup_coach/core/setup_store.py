@@ -46,6 +46,7 @@ def save_new_version(
     base_path: Path,
     changes: list[ChangeRecord],
     displays: dict[tuple[str, str], str] | None = None,
+    intents: list[dict] | None = None,
 ) -> Path:
     folder = base_path.parent
     # Inclui .json órfãos (o usuário pode apagar só o .svm de uma versão).
@@ -63,6 +64,7 @@ def save_new_version(
         "base": base_path.name,
         "created": datetime.now().isoformat(timespec="seconds"),
         "changes": [asdict(c) for c in changes],
+        "intents": list(intents or []),
     }
     with open(svm_path, "x", encoding="utf-8", newline="") as f:
         f.write(text)

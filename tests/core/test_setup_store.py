@@ -92,3 +92,20 @@ def test_save_with_displays(tmp_path):
     )
     assert out.name == "Base_V2.svm"
     assert "FrontAntiSwaySetting=9//P9" in out.read_text("utf-8")
+
+
+def test_sidecar_has_intents(tmp_path):
+    base = tmp_path / "X.svm"
+    shutil.copyfile(FIX, base)
+    ch = [ChangeRecord("SUSPENSION", "FrontAntiSway", 13, 12, "teste", ["C5 entrada"], "manual")]
+    intents = [{"corner": 5, "phase": "entrada", "kind": "mais_rotacao"}]
+    p = save_new_version(base, ch, intents=intents)
+    assert json.loads(p.with_suffix(".json").read_text("utf-8"))["intents"] == intents
+
+
+def test_sidecar_intents_default_empty(tmp_path):
+    base = tmp_path / "X.svm"
+    shutil.copyfile(FIX, base)
+    ch = [ChangeRecord("SUSPENSION", "FrontAntiSway", 13, 12, "teste", [], "manual")]
+    p = save_new_version(base, ch)
+    assert json.loads(p.with_suffix(".json").read_text("utf-8"))["intents"] == []

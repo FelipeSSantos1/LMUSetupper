@@ -145,3 +145,27 @@ def test_unaddressed_problems_are_reported(env):
     r = suggest_for_session(session, app, replace(settings, max_changes=1))
     left = unaddressed(r)
     assert left and all(p not in r.proposals[0].sources for p in left)
+
+
+def test_balance_intents_only_and_deduplicated():
+    from lmu_setup_coach.core.diagnosis import Problem
+    from lmu_setup_coach.core.rules import Proposal
+    from lmu_setup_coach.core.suggest import balance_intents
+
+    bal = Problem("balanco", 3, "meio", "menos_rotacao", "sensacao", 1.0, "x", None)
+    floor = Problem("assoalho", 2, "entrada", "folga_dianteira", "dados", 1.0, "y", 15.0)
+    props = [
+        Proposal("a", "A", 1, [], [], 1.0, "balanco", [bal, floor]),
+        Proposal("b", "B", 1, [], [], 1.0, "balanco", [bal]),
+    ]
+    assert balance_intents(props) == [{"corner": 3, "phase": "meio", "kind": "menos_rotacao"}]
+
+
+def test_apply_records_balance_intents(env):
+    session, app, settings, setups = env
+    set_feeling(session, 1, 1, "entrada", "understeer")
+    r = suggest_for_session(session, app, settings)
+    out = apply(r, app, settings)
+    intents = json.loads(out.with_suffix(".json").read_text("utf-8"))["intents"]
+    assert {"corner": 1, "phase": "entrada", "kind": "mais_rotacao"} in intents
+    assert all(i["kind"] in ("mais_rotacao", "menos_rotacao") for i in intents)
