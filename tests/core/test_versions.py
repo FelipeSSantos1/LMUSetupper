@@ -113,7 +113,7 @@ def test_save_unnamed_refuses_named_unknown_and_identical(saved_env, tmp_path):
     same = {k: v for k, v in values.items()}
     same["SUSPENSION.FrontAntiSway"] -= 1
     write_session(rec, "20261211_120000_c", [lap(1, "i1", None)], setups={"i1": same})
-    with pytest.raises(ValueError, match="idêntico"):
+    with pytest.raises(ValueError, match="já tem arquivo"):  # idêntico a um arquivo: já é essa versão
         save_unnamed_version(rec, setups, CAR, TRACK, "i1")
     assert sorted(p.name for p in (setups / TRACK).glob("*.svm")) == [f"{LABEL}.svm"]
 
@@ -127,3 +127,16 @@ def test_save_unnamed_refuses_ambiguous_and_empty_folder(saved_env, tmp_path):
     empty.mkdir()
     with pytest.raises(ValueError, match="nenhum"):
         save_unnamed_version(rec, empty, CAR, TRACK, "u1")
+
+
+def test_unnamed_becomes_named_once_its_file_exists(saved_env):
+    rec, setups, _ = saved_env
+    assert [v.named for v in list_versions(rec, CAR, TRACK, setups)] == [False]
+    out = save_unnamed_version(rec, setups, CAR, TRACK, "u1")
+    (v,) = list_versions(rec, CAR, TRACK, setups)
+    assert v.named and v.label == out.stem and v.number == 2 and v.lineage == LABEL
+    with pytest.raises(ValueError, match="já tem arquivo"):
+        save_unnamed_version(rec, setups, CAR, TRACK, "u1")
+    assert sorted(p.name for p in (setups / TRACK).glob("*.svm")) == [f"{LABEL}.svm", f"{LABEL}_V2.svm"]
+    # sem a pasta de setups, o rótulo gravado continua valendo
+    assert [v.named for v in list_versions(rec, CAR, TRACK)] == [False]

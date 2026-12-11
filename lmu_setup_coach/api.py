@@ -14,6 +14,7 @@ from typing import Callable
 
 from .core.advisor import ask
 from .core.atomic import atomic_write_text
+from .core.compare import compare_by_id, previous_version
 from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
 from .core.llm import PROVIDERS, KeyStore, ProviderError, make_provider
 from .core.llm.check import check_connection
@@ -24,6 +25,7 @@ from .core.session_view import SessionBusy, lap_detail, list_sessions, session_o
 from .core.settings import MODEL_NAME_RE, CoachSettings, load_settings
 from .core.suggest import KIND_TEXT, SuggestResult, apply, calibrate, describe_change, quiet_categories
 from .core.suggest import suggest_for_session, unaddressed
+from .core.versions import list_versions, save_unnamed_version
 
 KEEP_SUGGESTIONS = 5
 INT_FIELDS = {"max_changes"}
@@ -112,6 +114,53 @@ class CoachApi:
         if d is None or not (d / "session.json").is_file():
             raise ApiError(404, "sessão não encontrada")
         return d
+
+    # --- versões e comparação ----------------------------------------------
+
+    def _car_track(self, sid: str) -> tuple[str | None, str]:
+        meta = read_meta(self._session_dir(sid))
+        return meta.get("vehicle_model"), meta["track_name"]
+
+    def versions(self, sid: str) -> dict:
+        with _mapped():
+            car, track = self._car_track(sid)
+            vs = list_versions(self._recordings, car, track, Path(self._settings().setups_root))
+            out = []
+            for v in vs:
+                prev = previous_version(vs, v) if v.named else None
+                times = [l.lap_time for l in v.laps if l.lap_time]
+                out.append({
+                    "setup_id": v.setup_id, "label": v.label, "number": v.number, "named": v.named,
+                    "ambiguous": v.ambiguous, "valid_laps": v.valid_laps,
+                    "best_lap": _num(min(times)) if times else None,
+                    "previous_id": prev.setup_id if prev else None,
+                    "previous_label": prev.label if prev else None,
+                })
+            return {"car": car, "track": track, "versions": out}
+
+    def compare(self, sid: str, old, new) -> dict:
+        if not isinstance(old, str) or not isinstance(new, str) or not old or not new:
+            raise ApiError(400, "informe as duas versões (old e new)")
+        if old == new:
+            raise ApiError(400, "escolha duas versões diferentes: é a mesma nos dois lados")
+        with _mapped():
+            car, track = self._car_track(sid)
+            settings = self._settings()
+            c = compare_by_id(self._recordings, self._app_dir, Path(settings.setups_root), car, track,
+                              old, new, settings)
+            return asdict(c)
+
+    def save_unnamed(self, sid: str, setup_id) -> dict:
+        if not isinstance(setup_id, str) or not setup_id:
+            raise ApiError(400, "informe a versão (setup_id)")
+        with _mapped(), self._write_lock:
+            car, track = self._car_track(sid)
+            settings = self._settings()
+            try:
+                path = save_unnamed_version(self._recordings, Path(settings.setups_root), car, track, setup_id)
+            except ValueError as e:
+                raise ApiError(409, str(e)) from None
+            return {"saved": str(path), "name": path.stem}
 
     # --- sensações e zona ---------------------------------------------------
 

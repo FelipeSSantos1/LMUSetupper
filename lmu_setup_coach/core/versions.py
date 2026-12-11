@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .active_setup import NON_SETUP_KEYS
+from .active_setup import NON_SETUP_KEYS, identify_files
 from .session_meta import SessionBusy, read_meta
 from .setup_keymap import INDEX_MISMATCH_KEYS
 from .setup_store import ChangeRecord, base_name, save_new_version
@@ -54,7 +54,25 @@ def _sessions(recordings_dir: Path, car: str, track: str):
             yield d.name, meta
 
 
-def list_versions(recordings_dir: Path, car: str, track: str) -> list[VersionInfo]:
+def _resolve_label(recordings_dir: Path, setups_root: Path, car: str, track: str, setup_id: str) -> str | None:
+    """Rótulo de um setup que a gravação viu sem arquivo, se hoje já existe um arquivo igual a ele."""
+    values = _values(recordings_dir, car, track, setup_id)
+    if not values:
+        return None
+    track_dir = Path(setups_root) / track
+    if not track_dir.is_dir():
+        return None
+    pairs = {tuple(k.split(".", 1)): v for k, v in values.items()}
+    files = identify_files(pairs, track_dir)
+    if not files:
+        return None
+    return files[0].stem if len(files) == 1 else f"{files[0].stem} {AMBIGUOUS_MARK} {len(files) - 1})"
+
+
+def list_versions(
+    recordings_dir: Path, car: str, track: str, setups_root: Path | None = None
+) -> list[VersionInfo]:
+    """Com setups_root, um setup gravado sem arquivo ganha o nome do arquivo que já existe para ele."""
     laps: dict[str, list[LapRef]] = {}
     labels: dict[str, Counter] = {}
     for name, meta in _sessions(recordings_dir, car, track):
@@ -67,6 +85,8 @@ def list_versions(recordings_dir: Path, car: str, track: str) -> list[VersionInf
     out: list[VersionInfo] = []
     for sid, refs in laps.items():
         label = labels[sid].most_common(1)[0][0]
+        if setups_root is not None and (not label or label.startswith(NO_FILE_LABEL)):
+            label = _resolve_label(recordings_dir, setups_root, car, track, sid) or label
         ambiguous = bool(label) and AMBIGUOUS_MARK in label
         named = bool(label) and not ambiguous and not label.startswith(NO_FILE_LABEL)
         lineage = number = None
@@ -91,7 +111,7 @@ def save_unnamed_version(
     recordings_dir: Path, setups_root: Path, car: str, track: str, setup_id: str
 ) -> Path:
     """Grava como _Vn o setup do jogo que não tem arquivo, partindo do .svm mais parecido."""
-    version = next((v for v in list_versions(recordings_dir, car, track) if v.setup_id == setup_id), None)
+    version = next((v for v in list_versions(recordings_dir, car, track, setups_root) if v.setup_id == setup_id), None)
     if version is None:
         raise ValueError("setup desconhecido: nenhuma volta válida dele nesta pista e carro")
     if version.named:

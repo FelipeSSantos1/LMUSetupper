@@ -325,7 +325,7 @@ def cmd_compare(a) -> int:
     app = _app_dir()
     try:
         settings = load_settings(app)
-        versions = list_versions(app / "recordings", a.car, a.track)
+        versions = list_versions(app / "recordings", a.car, a.track, Path(settings.setups_root))
         named = [v for v in versions if v.named]
         by_label = {v.label: v for v in named}
         if a.new:

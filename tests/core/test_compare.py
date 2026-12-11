@@ -94,6 +94,7 @@ def test_corner_present_only_in_one_version_is_skipped():
     new.corners.pop(2)
     c = compare_versions(old, new, [{"corner": 2, "phase": "meio", "kind": "menos_rotacao"}], ZONE, [], [], SET)
     assert c.intent_checks[0].ok is None and c.intent_checks[0].shift_deg is None
+    assert any("C2 meio" in r and "sem dados" in r for r in c.reasons)
 
 
 def test_previous_version_skips_gap_and_picks_most_laps():

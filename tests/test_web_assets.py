@@ -273,3 +273,27 @@ def test_hidden_attribute_wins_over_display_rules():
     # .field { display: grid } esconderia o rótulo da chave se o [hidden] perdesse a disputa
     assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", read("style.css"))
     assert '$("#ai-key").closest("label").hidden = !needsKey' in read("app.js")
+
+
+def test_versions_section_present_with_text_in_strings():
+    html = read("index.html")
+    assert 'id="versions"' in html and 'id="version-list"' in html and 'id="compare-panel"' in html
+    strings = read("strings.js")
+    for key in ("versionsTitle", "versionUnnamed", "compareWithPrev", "saveUnnamed", "verdict"):
+        assert re.search(rf"(?m)^  {key}:", strings), key
+
+
+def test_verdict_badge_has_text_not_only_color():
+    js, css, strings = read("app.js"), read("style.css"), read("strings.js")
+    assert "T.verdict[" in js
+    block = strings[strings.index("  verdict:"): strings.index("},", strings.index("  verdict:"))]
+    for word in ("Melhor", "Pior", "Inconclusivo"):
+        assert word in block, word
+    for v in ("melhor", "pior", "inconclusivo"):
+        assert f".verdict-{v}" in css, v
+        assert re.search(rf"{v}\s*:", block), v
+
+
+def test_compare_values_are_rendered_as_text_not_html():
+    js = read("app.js")
+    assert "innerHTML" not in js

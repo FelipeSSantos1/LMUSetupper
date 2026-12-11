@@ -76,3 +76,19 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .field { display: grid; gap: 2px; margin-bottom: 10px; }
 .field input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
 .dialog-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+#versions { margin-top: 20px; padding-top: 4px; border-top: 1px solid var(--line); }
+#version-list { list-style: none; padding: 0; margin: 8px 0; }
+#version-list li { padding: 8px 10px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+#version-list .vlabel { font-weight: 600; display: block; }
+#version-list .sub { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+#compare-panel { margin-top: 8px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#compare-panel h3 { margin: 0 0 6px; font-size: 14px; }
+#compare-panel ul { margin: 6px 0; padding-left: 18px; font-size: 12px; }
+#compare-panel table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+#compare-panel th, #compare-panel td { text-align: left; padding: 4px; border-bottom: 1px solid var(--line); font-size: 12px; font-variant-numeric: tabular-nums; }
+#compare-panel th { color: var(--muted); font-weight: 500; }
+.verdict { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; border: 1px solid transparent; }
+.verdict-melhor { background: #12301f; color: var(--good); border-color: var(--good); }
+.verdict-pior { background: #3a1d1d; color: var(--bad); border-color: var(--bad); }
+.verdict-inconclusivo { background: var(--bg); color: var(--os); border-color: var(--os); }

@@ -16,7 +16,7 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .api import ApiError, CoachApi
 
@@ -55,6 +55,9 @@ def _routes(api: CoachApi):
         ("GET", r"/api/sessions/([^/]+)", lambda g, b: api.session(g[0])),
         ("GET", r"/api/sessions/([^/]+)/laps/(\d+)", lambda g, b: api.lap(g[0], int(g[1]))),
         ("GET", r"/api/sessions/([^/]+)/bases", lambda g, b: api.bases(g[0])),
+        ("GET", r"/api/sessions/([^/]+)/versions", lambda g, b: api.versions(g[0])),
+        ("GET", r"/api/sessions/([^/]+)/compare", lambda g, b: api.compare(g[0], b.get("old"), b.get("new"))),
+        ("POST", r"/api/sessions/([^/]+)/versions/([^/]+)/save", lambda g, b: api.save_unnamed(g[0], g[1])),
         ("PUT", r"/api/sessions/([^/]+)/feelings",
          lambda g, b: api.set_feeling(g[0], *_need(b, "lap", "corner", "phase", "feeling"))),
         ("POST", r"/api/sessions/([^/]+)/calibrate", lambda g, b: api.calibrate(g[0])),
@@ -151,6 +154,10 @@ class CoachServer:
                 host = self.headers.get("Host", "")
                 return host in (f"127.0.0.1:{server.port}", f"localhost:{server.port}")
 
+            def _query(self) -> dict:
+                """Parâmetros da URL de um GET (o primeiro valor de cada um)."""
+                return {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+
             def _read_raw(self) -> bytes:
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
@@ -198,7 +205,7 @@ class CoachServer:
                         match = rx.match(path)
                         if m == method and match:
                             groups = [unquote(g) for g in match.groups()]
-                            body = self._body() if method != "GET" else {}
+                            body = self._body() if method != "GET" else self._query()
                             return self._json(200, fn(groups, body))
                     if method == "GET" and not path.startswith("/api/"):
                         return self._static(path)

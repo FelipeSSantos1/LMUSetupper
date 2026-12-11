@@ -185,6 +185,8 @@ def compare_versions(
             reasons.append(f"C{ck.corner} {ck.phase}: o balanço andou {ck.shift_deg:+.2f}° contra o que você pediu")
         elif ck.ok is True:
             reasons.append(f"C{ck.corner} {ck.phase}: balanço {ck.shift_deg:+.2f}° na direção pedida")
+        else:
+            reasons.append(f"C{ck.corner} {ck.phase}: sem dados para conferir a intenção")
     if not checks:
         reasons.append("nenhuma intenção registrada nessa versão")
     b = all(ck.ok is not False for ck in checks)
@@ -233,7 +235,7 @@ def compare_by_id(
 ) -> Comparison:
     if old_id == new_id:
         raise ValueError("escolha duas versões diferentes: é a mesma nos dois lados")
-    versions = list_versions(recordings_dir, car, track)
+    versions = list_versions(recordings_dir, car, track, setups_root)
     by_id = {v.setup_id: v for v in versions}
     old, new = by_id.get(old_id), by_id.get(new_id)
     if old is None or new is None:

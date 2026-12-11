@@ -22,6 +22,9 @@ const state = {
   saveError: null,
   suggestMode: "regras",
   ai: null,
+  versions: null,
+  compare: null,
+  compareError: null,
 };
 
 const SETTINGS_FIELDS = [
@@ -194,6 +197,7 @@ async function loadSession() {
   const ov = await apiRetry("GET", `/api/sessions/${encodeURIComponent(state.sessionId)}`);
   if (my !== state.seq) return;
   state.overview = ov;
+  loadVersions();
   const stillValid = ov.laps.some((l) => l.lap === state.lap && l.valid);
   if (!stillValid) state.lap = bestLap(ov);
   await loadLap(my);
@@ -506,6 +510,127 @@ async function saveSuggestion() {
   renderSuggestions();
 }
 
+// ---------- versões e comparação ----------
+
+async function loadVersions() {
+  const sid = state.sessionId;
+  if (!sid) { state.versions = null; state.compare = null; renderVersions(); return; }
+  try {
+    const r = await apiRetry("GET", `/api/sessions/${encodeURIComponent(sid)}/versions`);
+    if (sid !== state.sessionId) return;
+    state.versions = r.versions;
+  } catch (e) {
+    if (sid !== state.sessionId) return;
+    state.versions = [];
+    toast(e.message);
+  }
+  renderVersions();
+}
+
+function versionItem(v) {
+  const label = v.named ? v.label : (v.ambiguous ? T.versionAmbiguous(v.label) : T.versionUnnamed);
+  const parts = [
+    h("span", { class: "vlabel" }, label),
+    h("span", { class: "sub" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap))),
+  ];
+  if (v.named && v.previous_id) {
+    parts.push(h("button", {
+      type: "button", onclick: () => runCompare(v.previous_id, v.setup_id),
+    }, T.compareWithPrev(v.previous_label)));
+  } else if (v.ambiguous) {
+    parts.push(h("span", { class: "sub" }, T.versionAmbiguousHelp));
+  } else if (!v.named) {
+    parts.push(h("button", {
+      type: "button", onclick: (e) => saveUnnamed(v.setup_id, e.currentTarget),
+    }, T.saveUnnamed));
+  }
+  return h("li", {}, ...parts);
+}
+
+function renderVersions() {
+  const list = $("#version-list");
+  if (state.versions == null) { list.replaceChildren(); renderCompare(); return; }
+  list.replaceChildren(...(state.versions.length
+    ? state.versions.map(versionItem)
+    : [h("li", { class: "muted" }, T.noVersions)]));
+  renderCompare();
+}
+
+async function runCompare(oldId, newId) {
+  const sid = state.sessionId;
+  const panel = $("#compare-panel");
+  panel.hidden = false;
+  panel.replaceChildren(h("p", { class: "muted" }, T.comparing));
+  try {
+    const r = await apiRetry(
+      "GET",
+      `/api/sessions/${encodeURIComponent(sid)}/compare?old=${encodeURIComponent(oldId)}&new=${encodeURIComponent(newId)}`,
+    );
+    if (sid !== state.sessionId) return;
+    state.compare = r;
+    state.compareError = null;
+  } catch (e) {
+    if (sid !== state.sessionId) return;
+    state.compare = null;
+    state.compareError = e.message;
+  }
+  renderCompare();
+}
+
+function pairCell(a, b, digits) {
+  return T.compareArrow(fmtNum(a, digits), fmtNum(b, digits));
+}
+
+function renderCompare() {
+  const panel = $("#compare-panel");
+  if (state.compareError) {
+    panel.hidden = false;
+    panel.replaceChildren(h("p", { class: "error", role: "alert" }, state.compareError));
+    return;
+  }
+  const r = state.compare;
+  if (!r) { panel.hidden = true; panel.replaceChildren(); return; }
+  panel.hidden = false;
+  const parts = [
+    h("h3", {}, T.compareTitle(r.new_label, r.old_label)),
+    h("span", { class: `verdict verdict-${r.verdict}` }, T.verdict[r.verdict] ?? r.verdict),
+    h("p", { class: "muted" }, T.compareLaps(r.old.laps, r.new.laps)),
+    h("ul", {}, r.reasons.map((x) => h("li", {}, x))),
+  ];
+  if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", { class: "warn-note" }, w))));
+  const numbers = [...new Set([...Object.keys(r.old.corners), ...Object.keys(r.new.corners)].map(Number))].sort((a, b) => a - b);
+  if (numbers.length) {
+    const head = h("tr", {}, h("th", {}, T.compareCorner), h("th", {}, T.compareMinSpeedStd), h("th", {}, T.compareBrakeStd),
+      ...PHASES.map((p) => h("th", {}, `${T.compareBalance} · ${T.phase[p]}`)));
+    const rows = numbers.map((n) => {
+      const o = r.old.corners[n] ?? {};
+      const c = r.new.corners[n] ?? {};
+      return h("tr", {},
+        h("td", {}, `C${n}`),
+        h("td", {}, pairCell(o.min_speed_std_kmh, c.min_speed_std_kmh, 1)),
+        h("td", {}, pairCell(o.brake_point_std_m, c.brake_point_std_m, 1)),
+        ...PHASES.map((p) => h("td", {}, pairCell(o.balance_by_phase?.[p], c.balance_by_phase?.[p], 2))));
+    });
+    parts.push(h("table", {}, h("thead", {}, head), h("tbody", {}, rows)));
+  }
+  panel.replaceChildren(...parts);
+}
+
+async function saveUnnamed(setupId, btn) {
+  const sid = state.sessionId;
+  btn.disabled = true;
+  btn.textContent = T.savingUnnamed;
+  try {
+    const r = await api("POST", `/api/sessions/${encodeURIComponent(sid)}/versions/${encodeURIComponent(setupId)}/save`, {});
+    toast(T.savedUnnamed(r.name), true);
+    await loadVersions();
+  } catch (e) {
+    toast(e.message);
+    btn.disabled = false;
+    btn.textContent = T.saveUnnamed;
+  }
+}
+
 // ---------- IA (provedor, chave, teste) ----------
 
 function aiProvider(id = $("#ai-provider").value) {
@@ -637,6 +762,10 @@ function init() {
     state.corner = null;
     state.suggestion = null;
     state.baseChoice = null;
+    state.versions = null;
+    state.compare = null;
+    state.compareError = null;
+    renderVersions();
     renderSuggestions();
     await loadSession();
   }));

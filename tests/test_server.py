@@ -41,6 +41,20 @@ class FakeApi:
         self.calls.append(("feeling", sid, lap, corner, phase, feeling))
         return {"ok": True}
 
+    def versions(self, sid):
+        self.calls.append(("versions", sid))
+        return {"versions": []}
+
+    def compare(self, sid, old, new):
+        self.calls.append(("compare", sid, old, new))
+        if sid == "conflito":
+            raise ApiError(400, "mesma versão")
+        return {"verdict": "inconclusivo"}
+
+    def save_unnamed(self, sid, setup_id):
+        self.calls.append(("save_unnamed", sid, setup_id))
+        return {"name": "N_V2"}
+
     def calibrate(self, sid):
         self.calls.append(("calibrate", sid))
         return {"text": "z"}
@@ -337,3 +351,22 @@ def test_rejected_post_with_body_always_gets_its_403(srv):
         assert r.status == 403
         r, _ = req(srv, "PUT", "/api/settings", "{}", {"Content-Type": "text/plain", "X-Coach-Token": TOKEN})
         assert r.status == 403
+
+
+def test_versions_and_compare_routes(srv):
+    assert jreq(srv, "GET", "/api/sessions/s1/versions") == (200, {"versions": []})
+    assert jreq(srv, "GET", "/api/sessions/s1/compare?old=a%20b&new=c") == (200, {"verdict": "inconclusivo"})
+    assert jreq(srv, "GET", "/api/sessions/conflito/compare?old=a&new=a")[0] == 400
+    assert jreq(srv, "GET", "/api/sessions/s1/compare") == (200, {"verdict": "inconclusivo"})
+    assert ("compare", "s1", "a b", "c") in srv.fake.calls and ("compare", "s1", None, None) in srv.fake.calls
+
+
+def test_save_unnamed_needs_token_and_json(srv):
+    path = "/api/sessions/s1/versions/u1/save"
+    for headers in ({}, {"Content-Type": "application/json"},
+                    {"Content-Type": "application/json", "X-Coach-Token": "errado"},
+                    {"Content-Type": "text/plain", "X-Coach-Token": TOKEN}):
+        assert req(srv, "POST", path, "{}", headers)[0].status == 403
+    assert not any(c[0] == "save_unnamed" for c in srv.fake.calls)
+    assert jreq(srv, "POST", path, None, JSON_H) == (200, {"name": "N_V2"})
+    assert ("save_unnamed", "s1", "u1") in srv.fake.calls

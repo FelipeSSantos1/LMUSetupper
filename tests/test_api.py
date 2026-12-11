@@ -564,3 +564,84 @@ def test_put_settings_validates_compare_fields(api):
         with pytest.raises(ApiError) as e:
             api.put_settings(bad)
         assert _status(e) == 422, bad
+
+
+# --- versões e comparação (Plano 6) ------------------------------------------
+
+
+@pytest.fixture
+def vapi(tmp_path):
+    import gzip
+    import shutil as _sh
+
+    from tests.core.test_compare import _session_with
+    from tests.core.test_versions import LABEL as VLABEL, TRACK as VTRACK, lap as vlap, write_session
+
+    csv = tmp_path / "lap.csv"
+    with gzip.open(Path(__file__).parent / "fixtures" / "wg_lap.csv.gz", "rb") as s, open(csv, "wb") as t:
+        _sh.copyfileobj(s, t)
+    rec, app, setups = tmp_path / "rec", tmp_path / "app", tmp_path / "setups"
+    (setups / VTRACK).mkdir(parents=True)
+    _sh.copyfile(Path(__file__).parent / "fixtures" / "wg_loaded.svm", setups / VTRACK / f"{VLABEL}.svm")
+    app.mkdir()
+    (app / "settings.json").write_text(json.dumps({"setups_root": str(setups)}), "utf-8")
+    _session_with(rec, "20261211_100000_a", "s1", VLABEL, [107.0, 108.0, 109.0, 110.0], csv)
+    _session_with(rec, "20261212_100000_b", "s2", f"{VLABEL}_V2", [107.5, 107.6, 107.7, 107.6], csv)
+    from lmu_setup_coach.core.svm import read_svm
+
+    values = {f"{x.section}.{x.key}": x.index for x in read_svm(setups / VTRACK / f"{VLABEL}.svm").settings()}
+    values["SUSPENSION.FrontAntiSway"] += 1
+    write_session(rec, "20261213_100000_c", [vlap(1, "u1", None), vlap(2, "u1", None)], setups={"u1": values})
+    return CoachApi(app_dir=app, recordings_dir=rec, service=None), setups / VTRACK
+
+
+def test_versions_lists_named_and_unnamed(vapi):
+    api, _ = vapi
+    out = api.versions("20261213_100000_c")
+    by_id = {v["setup_id"]: v for v in out["versions"]}
+    assert by_id["s1"]["named"] and by_id["s1"]["valid_laps"] == 4 and by_id["s1"]["best_lap"] == 107.0
+    assert by_id["s2"]["previous_id"] == "s1"
+    assert by_id["s1"]["previous_id"] is None
+    assert by_id["u1"]["named"] is False and by_id["u1"]["label"] is None
+
+
+def test_compare_returns_verdict(vapi):
+    api, _ = vapi
+    out = api.compare("20261213_100000_c", "s1", "s2")
+    assert out["verdict"] == "melhor" and out["old_label"].endswith("1.5.0")
+    assert out["old"]["laps"] == 4 and out["new"]["laps"] == 4
+    json.dumps(out, allow_nan=False)  # tudo serializável
+
+
+def test_compare_same_version_is_400_and_unnamed_is_422(vapi):
+    api, _ = vapi
+    with pytest.raises(ApiError) as e:
+        api.compare("20261213_100000_c", "s1", "s1")
+    assert _status(e) == 400
+    with pytest.raises(ApiError) as e:
+        api.compare("20261213_100000_c", "s1", "u1")
+    assert _status(e) == 422 and "sem nome" in e.value.message
+    with pytest.raises(ApiError) as e:
+        api.compare("20261213_100000_c", "s1", 5)
+    assert _status(e) == 400
+
+
+def test_save_unnamed_writes_only_in_setups_root(vapi):
+    api, track_dir = vapi
+    rec_before = sorted(p.name for p in api._recordings.rglob("*"))
+    out = api.save_unnamed("20261213_100000_c", "u1")
+    assert out["name"] == "FSS Corvette 1.5.0_V2"  # nenhum arquivo _V2 em disco ainda
+    assert (track_dir / f"{out['name']}.svm").exists()
+    assert sorted(p.name for p in api._recordings.rglob("*")) == rec_before
+
+
+def test_save_unnamed_named_version_is_409(vapi):
+    api, track_dir = vapi
+    before = sorted(p.name for p in track_dir.iterdir())
+    with pytest.raises(ApiError) as e:
+        api.save_unnamed("20261213_100000_c", "s1")
+    assert _status(e) == 409
+    with pytest.raises(ApiError) as e:
+        api.save_unnamed("20261213_100000_c", "nao_existe")
+    assert _status(e) == 409
+    assert sorted(p.name for p in track_dir.iterdir()) == before
