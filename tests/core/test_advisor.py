@@ -147,3 +147,105 @@ def test_validator_rejects_out_of_range_step(result):
 def test_module_exposes_outcome_type():
     out = advisor.AdvisorOutcome([], "regras", "nota")
     assert (out.proposals, out.origin, out.note) == ([], "regras", "nota")
+
+
+# ---------- ask: nova tentativa e queda para as regras ----------
+
+from lmu_setup_coach.core.advisor import ask  # noqa: E402
+from lmu_setup_coach.core.llm.base import ProviderError  # noqa: E402
+
+
+class ScriptedProvider:
+    id = "falso"
+
+    def __init__(self, *script):
+        self.script = list(script)
+        self.calls = []
+
+    def complete(self, system, user):
+        self.calls.append((system, user))
+        item = self.script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+GOOD = _answer(_change("front_arb", -1))
+BAD = _answer(_change("inexistente", 1))
+
+
+def test_valid_first_answer_is_used(result):
+    r, settings = result
+    p = ScriptedProvider(GOOD)
+    out = ask(p, r, settings)
+    assert out.origin == "ia" and out.note is None and [x.param for x in out.proposals] == ["front_arb"]
+    assert len(p.calls) == 1
+
+
+def test_invalid_then_valid_retries_once_with_errors_in_prompt(result):
+    r, settings = result
+    p = ScriptedProvider(BAD, GOOD)
+    out = ask(p, r, settings)
+    assert out.origin == "ia" and len(p.calls) == 2
+    second = json.loads(p.calls[1][1])
+    assert second["errors"] and any("inexistente" in e for e in second["errors"])
+    assert "previous_answer" in second and "catalog" in second  # o pedido original segue junto
+
+
+def test_two_invalid_answers_fall_back_to_rules_with_note(result):
+    r, settings = result
+    out = ask(ScriptedProvider(BAD, BAD), r, settings)
+    assert out.origin == "regras" and out.proposals == r.proposals
+    assert "fora das regras" in out.note and "inexistente" in out.note
+
+
+def test_provider_error_falls_back_without_retry(result):
+    r, settings = result
+    p = ScriptedProvider(ProviderError("DeepSeek: limite de uso atingido (429)."))
+    out = ask(p, r, settings)
+    assert len(p.calls) == 1 and out.origin == "regras" and out.proposals == r.proposals
+    assert out.note == "DeepSeek: limite de uso atingido (429)."
+
+
+def test_unexpected_exception_also_falls_back(result):
+    r, settings = result
+    out = ask(ScriptedProvider(RuntimeError("quebrou")), r, settings)
+    assert out.origin == "regras" and "quebrou" in out.note
+
+
+def test_empty_changes_is_a_valid_answer(result):
+    r, settings = result
+    out = ask(ScriptedProvider(_answer()), r, settings)
+    assert out.origin == "ia" and out.proposals == [] and out.note == "A IA não viu nada a mudar."
+
+
+def test_ai_never_contradicts_a_feeling_even_if_asked_to(result):
+    r, settings = result
+    against = _answer(_change("brake_bias", -1, corners=["C1 entrada"]))
+    out = ask(ScriptedProvider(against, against), r, settings)
+    assert out.origin == "regras" and "contraria" in out.note
+    assert all(p.param != "brake_bias" or p.delta > 0 for p in out.proposals)
+
+
+def test_prompt_sent_twice_has_no_private_data(result, env):  # noqa: F811
+    r, settings = result
+    session, app, _, setups = env
+    p = ScriptedProvider(BAD, BAD)
+    ask(p, r, settings)
+    for system, user in p.calls:
+        for forbidden in (str(session.parent), str(setups), "felip", ".svm", LABEL, "C:/"):
+            assert forbidden not in user and forbidden not in system, forbidden
+
+
+def test_previous_answer_is_cut_to_2000_chars(result):
+    r, settings = result
+    p = ScriptedProvider("x" * 5000, GOOD)
+    ask(p, r, settings)
+    assert len(json.loads(p.calls[1][1])["previous_answer"]) <= 2000
+
+
+def test_system_prompt_is_the_same_on_both_tries(result):
+    r, settings = result
+    p = ScriptedProvider(BAD, GOOD)
+    ask(p, r, settings)
+    assert p.calls[0][0] == p.calls[1][0] == SYSTEM_PROMPT

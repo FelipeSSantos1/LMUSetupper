@@ -189,3 +189,34 @@ def parse_response(
 
     errors += validate(proposals, result.base_doc, result.ranges, result.problems, settings)
     return proposals, errors
+
+
+MAX_PREVIOUS_CHARS = 2000
+
+
+def ask(provider, result: SuggestResult, settings: CoachSettings) -> AdvisorOutcome:
+    """Pede as mudanças à IA. Resposta fora das regras: 1 nova tentativa com os erros; depois, as regras.
+
+    Falha do provedor (sem rede, sem chave, limite, timeout) não tem nova tentativa: o provedor
+    está ruim, então vai direto para as regras. Nunca levanta exceção.
+    """
+    request = build_request(result, settings)
+    prompt = json.dumps(request, ensure_ascii=False)
+    first_errors: list[str] = []
+    for attempt in (1, 2):
+        try:
+            answer = provider.complete(SYSTEM_PROMPT, prompt)
+        except Exception as e:  # noqa: BLE001 - ProviderError e qualquer surpresa do provedor
+            return AdvisorOutcome(result.proposals, "regras", str(e) or type(e).__name__)
+        proposals, errors = parse_response(answer, result, settings)
+        if not errors:
+            note = None if proposals else "A IA não viu nada a mudar."
+            return AdvisorOutcome(proposals, "ia", note)
+        if attempt == 1:
+            first_errors = errors
+            retry = {**request, "errors": errors, "previous_answer": (answer or "")[:MAX_PREVIOUS_CHARS]}
+            prompt = json.dumps(retry, ensure_ascii=False)
+    return AdvisorOutcome(
+        result.proposals, "regras",
+        f"A IA respondeu fora das regras ({(errors or first_errors)[0]}); mostrando as regras.",
+    )
