@@ -15,7 +15,8 @@ def _default_client(api_key: str, base_url: str, timeout: int):
         from openai import OpenAI
     except ImportError:
         raise missing_sdk("openai") from None
-    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+    # max_retries=0: o SDK repetiria em silêncio (429/5xx/timeout) e o "tempo limite" virava minutos
+    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=0)
 
 
 class DeepSeekProvider:

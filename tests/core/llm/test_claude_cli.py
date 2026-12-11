@@ -120,3 +120,18 @@ def test_unreadable_output_is_error():
 
 def test_available_with_executable():
     assert make(Runner()).available() is True
+
+
+@pytest.mark.parametrize("exe", [r"C:\Users\x\AppData\Roaming\npm\claude.cmd", "claude.BAT"])
+def test_cmd_shims_are_refused_because_cmd_exe_mangles_arguments(exe):
+    r = Runner()
+    with pytest.raises(ProviderError, match="nativo"):
+        ClaudeCliProvider("", 30, executable=exe, runner=r).complete("s", "u")
+    assert r.calls == []
+
+
+def test_model_name_with_shell_characters_is_never_passed_on():
+    r = Runner()
+    with pytest.raises(ProviderError, match="modelo"):
+        make(r, model="x & calc").complete("s", "u")
+    assert r.calls == []

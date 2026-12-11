@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .base import ProviderError
+
 SERVICE = "LMUSetupCoach"
 
 
@@ -14,7 +16,10 @@ class KeyStore:
         self._backend = backend
 
     def get(self, provider: str) -> str | None:
-        return self._backend.get_password(SERVICE, provider) or None
+        try:
+            return self._backend.get_password(SERVICE, provider) or None
+        except Exception:  # noqa: BLE001 - nada do erro do cofre vaza (pode ter caminhos do usuário)
+            raise ProviderError("O cofre de chaves do Windows não respondeu; tente de novo.") from None
 
     def has(self, provider: str) -> bool:
         return self.get(provider) is not None

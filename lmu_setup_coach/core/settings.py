@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -25,6 +26,10 @@ class CoachSettings:
     ai_timeout_s: int = 120
 
 
+# Nome de modelo vai para a linha de comando do Claude CLI: só caracteres que nenhum shell interpreta.
+MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._:/\-\[\]]{0,100}$")
+
+
 def load_settings(app_dir: Path) -> CoachSettings:
     path = Path(app_dir) / "settings.json"
     if not path.exists():
@@ -45,4 +50,6 @@ def load_settings(app_dir: Path) -> CoachSettings:
 
         if kwargs["ai_provider"] not in PROVIDERS:
             raise ValueError(f"settings.json: valor inválido para ai_provider: {kwargs['ai_provider']!r}")
+    if "ai_model" in kwargs and not MODEL_NAME_RE.match(kwargs["ai_model"]):
+        raise ValueError(f"settings.json: valor inválido para ai_model: {kwargs['ai_model']!r}")
     return CoachSettings(**kwargs)

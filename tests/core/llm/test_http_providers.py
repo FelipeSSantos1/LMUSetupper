@@ -124,3 +124,19 @@ def test_error_message_without_known_class_still_has_provider_name():
         deepseek(FakeOpenAI(exc=ValueError("estranho"))).complete("s", "u")
     with pytest.raises(ProviderError, match="Gemini"):
         gemini(FakeGenai(exc=ValueError("estranho"))).complete("s", "u")
+
+
+def test_deepseek_sdk_does_not_retry_silently(monkeypatch):
+    import types
+
+    seen = {}
+
+    class FakeOpenAIClass:
+        def __init__(self, **kw):
+            seen.update(kw)
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeOpenAIClass))
+    from lmu_setup_coach.core.llm.deepseek import _default_client
+
+    _default_client("k", BASE_URL, 45)
+    assert seen["max_retries"] == 0 and seen["timeout"] == 45

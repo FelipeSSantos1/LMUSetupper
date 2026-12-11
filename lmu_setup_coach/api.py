@@ -21,7 +21,7 @@ from .core.recording_service import RecorderStatus, RecordingService
 from .core.rules import validate
 from .core.session_meta import read_meta
 from .core.session_view import SessionBusy, lap_detail, list_sessions, session_overview
-from .core.settings import CoachSettings, load_settings
+from .core.settings import MODEL_NAME_RE, CoachSettings, load_settings
 from .core.suggest import KIND_TEXT, SuggestResult, apply, calibrate, describe_change, quiet_categories
 from .core.suggest import suggest_for_session, unaddressed
 
@@ -151,7 +151,7 @@ class CoachApi:
             except ValueError as e:
                 raise ApiError(422, _ui_text(str(e))) from None
             origin, ai_note, provider_label = "regras", None, None
-            if mode == "ia":
+            if mode == "ia" and r.problems:  # sem problema não há o que pedir: poupa a chamada e a espera
                 provider_label = PROVIDERS[settings.ai_provider].label
                 try:
                     provider = self._provider_factory(settings, self._keys())
@@ -333,8 +333,8 @@ class CoachApi:
                 raise ApiError(422, f"{key}: escolha um dos provedores da lista")
             return v
         if key == "ai_model":
-            if not isinstance(v, str) or len(v.strip()) > 100:
-                raise ApiError(422, f"{key}: informe um nome de modelo (até 100 caracteres) ou deixe vazio")
+            if not isinstance(v, str) or not MODEL_NAME_RE.match(v.strip()):
+                raise ApiError(422, f"{key}: use só letras, números e . _ : / - [ ] (até 100 caracteres) ou deixe vazio")
             return v.strip()
         if key == "ai_timeout_s":
             if not isinstance(v, int) or not 10 <= v <= 600:

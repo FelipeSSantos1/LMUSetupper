@@ -1,3 +1,5 @@
+import pytest
+
 from lmu_setup_coach.core.llm.keys import KeyStore, scrub
 
 
@@ -56,3 +58,15 @@ def test_service_name_is_fixed():
     be = FakeBackend()
     KeyStore(be).set("gemini", "k")
     assert list(be.data) == [("LMUSetupCoach", "gemini")]
+
+
+def test_vault_failure_becomes_provider_error_without_secrets():
+    from lmu_setup_coach.core.llm.base import ProviderError
+
+    class Broken:
+        def get_password(self, service, name):
+            raise RuntimeError("win32cred exploded: C:\\Users\\alguem\\segredo")
+
+    with pytest.raises(ProviderError, match="cofre de chaves") as e:
+        KeyStore(Broken()).get("deepseek")
+    assert "alguem" not in str(e.value) and "win32cred" not in str(e.value)

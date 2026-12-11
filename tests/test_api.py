@@ -510,3 +510,46 @@ def test_ia_call_does_not_hold_the_write_lock(ai):
     assert time.monotonic() - t0 < 1.0
     release.set()
     t.join(5)
+
+
+def test_vault_failure_in_suggest_ia_falls_back_instead_of_500(env):  # noqa: F811
+    session, app, settings, _ = env
+    app.mkdir(exist_ok=True)
+    (app / "settings.json").write_text(json.dumps({"setups_root": settings.setups_root, "ai_provider": "deepseek"}), "utf-8")
+
+    class Broken:
+        def get_password(self, service, name):
+            raise RuntimeError("vault down")
+
+    api = CoachApi(app_dir=app, recordings_dir=session.parent, service=None, keys=KeyStore(Broken()))
+    _mark_under(api)
+    out = api.suggest(SID, mode="ia")
+    assert out["origin"] == "regras" and "cofre" in out["ai_note"]
+    assert out["proposals"]
+
+
+def test_ia_is_not_called_when_there_is_nothing_to_change(env):  # noqa: F811
+    from lmu_setup_coach.core.neutral_zone import NeutralZone, zone_path
+    from tests.core.test_session_analysis import TRACK
+
+    session, app, settings, _ = env
+    app.mkdir(exist_ok=True)
+    car = "Chevrolet Corvette Z06 LMGT3."
+    NeutralZone(car, TRACK, 0.5, 5.0, LABEL, 2).save(zone_path(app, car, TRACK))
+    (app / "settings.json").write_text(json.dumps(
+        {"setups_root": settings.setups_root, "floor_min_mm": 0.0, "wheelspin_max": 1.0}), "utf-8")
+    provider = Provider()
+    api = CoachApi(app_dir=app, recordings_dir=session.parent, service=None, keys=KeyStore(FakeBackend()),
+                   provider_factory=lambda s, k: provider)
+    out = api.suggest(SID, mode="ia")
+    assert out["nothing_to_change"] is True and provider.calls == 0
+    assert out["origin"] == "regras" and out["ai_note"] is None
+
+
+def test_ai_model_name_is_restricted(ai):
+    api = ai["api"]
+    assert api.put_settings({"ai_model": "deepseek-v3.2:free"})["ai_model"] == "deepseek-v3.2:free"
+    for bad in ("x & calc", "a|b", 'a"b', "a\nb", "<x>", "a b"):
+        with pytest.raises(ApiError) as e:
+            api.put_settings({"ai_model": bad})
+        assert e.value.status == 422, bad

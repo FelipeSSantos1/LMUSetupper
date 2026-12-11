@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ..settings import MODEL_NAME_RE
 from .base import ProviderError
 
 STRIPPED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")  # usar o login do usuário, não uma chave solta
@@ -47,6 +48,12 @@ class ClaudeCliProvider:
         exe = self._exe or find_claude()
         if exe is None:
             raise ProviderError(NOT_FOUND)
+        if exe.lower().endswith((".cmd", ".bat")):
+            # o cmd.exe corrompe aspas, quebras de linha e < > no prompt: só o executável nativo é seguro
+            raise ProviderError("O Claude CLI instalado via npm (.cmd) não é suportado. "
+                                "Instale o Claude Code nativo e tente de novo.")
+        if not MODEL_NAME_RE.match(self._model):
+            raise ProviderError("Nome de modelo inválido: use só letras, números e . _ : / - [ ].")
         args = [exe, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence",
                 "--disable-slash-commands", "--strict-mcp-config", "--setting-sources", "",
                 "--system-prompt", system]
