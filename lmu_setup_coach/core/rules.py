@@ -1,0 +1,183 @@
+"""Regras offline: problemas por curva/fase -> até N mudanças pequenas e viáveis.
+
+Convenções (verificadas nos .svm do Felipe): +1 índice = barra mais dura, balanço de
+freio mais para trás (RearBrake), mais asa, mais preload, mais TC, mais altura/packer,
+mola mais dura.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .diagnosis import Problem
+from .settings import CoachSettings
+from .setup_ranges import KnownRange
+from .setup_store import ChangeRecord
+from .svm import SvmDocument, is_adjustable
+
+CATEGORY_ORDER = ("assoalho", "balanco", "tracao")
+INTENT_SIGN = {"mais_rotacao": 1, "menos_rotacao": -1}
+
+
+@dataclass(frozen=True)
+class ParamInfo:
+    keys: tuple[tuple[str, str], ...]
+    label: str
+    rotation: dict[str, int] = field(default_factory=dict)  # efeito de +1 índice por fase
+    high_speed_only: bool = False
+
+
+def _axle(side: str, key: str) -> tuple[tuple[str, str], ...]:
+    return ((f"{side}LEFT", key), (f"{side}RIGHT", key))
+
+
+PARAMS: dict[str, ParamInfo] = {
+    "front_arb": ParamInfo((("SUSPENSION", "FrontAntiSway"),), "Barra estabilizadora dianteira",
+                           {"entrada": -1, "meio": -1, "saida": -1}),
+    "rear_arb": ParamInfo((("SUSPENSION", "RearAntiSway"),), "Barra estabilizadora traseira",
+                          {"entrada": 1, "meio": 1, "saida": 1}),
+    "brake_bias": ParamInfo((("CONTROLS", "RearBrake"),), "Balanço de freio (para trás)", {"entrada": 1}),
+    "diff_preload": ParamInfo((("DRIVELINE", "DiffPreload"),), "Preload do diferencial",
+                              {"entrada": -1, "saida": -1}),
+    "rear_wing": ParamInfo((("REARWING", "RW"),), "Asa traseira", {"meio": -1}, high_speed_only=True),
+    "tc_map": ParamInfo((("CONTROLS", "TractionControlMap"),), "Controle de tração", {"saida": -1}),
+    "front_ride": ParamInfo(_axle("FRONT", "RideHeight"), "Altura dianteira"),
+    "front_packer": ParamInfo(_axle("FRONT", "Packer"), "Packer dianteiro"),
+    "front_spring": ParamInfo(_axle("FRONT", "Spring"), "Mola dianteira"),
+    "rear_ride": ParamInfo(_axle("REAR", "RideHeight"), "Altura traseira"),
+    "rear_packer": ParamInfo(_axle("REAR", "Packer"), "Packer traseiro"),
+    "rear_spring": ParamInfo(_axle("REAR", "Spring"), "Mola traseira"),
+}
+
+# (kind, fase) -> candidatos em ordem de preferência: (param, sinal do delta)
+CANDIDATES: dict[tuple[str, str | None], list[tuple[str, int]]] = {
+    ("mais_rotacao", "entrada"): [("brake_bias", 1), ("front_arb", -1), ("diff_preload", -1)],
+    ("mais_rotacao", "meio"): [("rear_wing", -1), ("front_arb", -1), ("rear_arb", 1)],
+    ("mais_rotacao", "saida"): [("diff_preload", -1), ("front_arb", -1)],
+    ("menos_rotacao", "entrada"): [("brake_bias", -1), ("diff_preload", 1), ("rear_arb", -1)],
+    ("menos_rotacao", "meio"): [("rear_wing", 1), ("rear_arb", -1), ("front_arb", 1)],
+    ("menos_rotacao", "saida"): [("rear_arb", -1), ("tc_map", 1), ("diff_preload", 1)],
+    ("folga_dianteira", None): [("front_ride", 1), ("front_packer", 1), ("front_spring", 1)],
+    ("folga_traseira", None): [("rear_ride", 1), ("rear_packer", 1), ("rear_spring", 1)],
+    ("patinacao", None): [("tc_map", 1), ("rear_arb", -1)],
+}
+
+
+@dataclass
+class Proposal:
+    param: str
+    label: str
+    delta: int
+    changes: list[ChangeRecord]
+    reasons: list[str]
+    score: float
+    category: str = "balanco"
+
+
+def _candidates(p: Problem) -> list[tuple[str, int]]:
+    return CANDIDATES.get((p.kind, p.phase)) or CANDIDATES.get((p.kind, None), [])
+
+
+def _fits(param: str, delta: int, doc: SvmDocument, ranges: dict[tuple[str, str], KnownRange]) -> bool:
+    for key in PARAMS[param].keys:
+        line = doc.get(*key)
+        r = ranges.get(key)
+        if line is None or not is_adjustable(line) or r is None or r.max_index <= r.min_index:
+            return False
+        if not r.min_index <= line.index + delta <= r.max_index:
+            return False
+    return True
+
+
+def _contradicts(param: str, delta: int, felt: list[tuple[str, int]]) -> bool:
+    rot = PARAMS[param].rotation
+    for phase, sign in felt:
+        effect = rot.get(phase, 0) * delta
+        if effect and (effect > 0) != (sign > 0):
+            return True
+    return False
+
+
+def _viable(param, delta, problem, doc, ranges, felt, settings) -> bool:
+    info = PARAMS[param]
+    if info.high_speed_only and (problem.min_speed_kmh is None or problem.min_speed_kmh < settings.high_speed_kmh):
+        return False
+    return _fits(param, delta, doc, ranges) and not _contradicts(param, delta, felt)
+
+
+def _drop_opposed(problems: list[Problem]) -> list[Problem]:
+    """Na mesma fase, pedidos opostos de rotação não cabem numa mudança global: fica o
+    lado com mais peso (sensação pesa 2); empate descarta os dois."""
+    keep = []
+    for phase in {p.phase for p in problems if p.kind in INTENT_SIGN}:
+        same = [p for p in problems if p.kind in INTENT_SIGN and p.phase == phase]
+        net = sum(INTENT_SIGN[p.kind] * p.weight for p in same)
+        if net:
+            keep += [p for p in same if INTENT_SIGN[p.kind] * net > 0]
+    return [p for p in problems if p.kind not in INTENT_SIGN] + keep
+
+
+def propose(
+    problems: list[Problem],
+    base_doc: SvmDocument,
+    ranges: dict[tuple[str, str], KnownRange],
+    settings: CoachSettings,
+) -> list[Proposal]:
+    felt = [(p.phase, INTENT_SIGN[p.kind]) for p in problems if p.source == "sensacao" and p.kind in INTENT_SIGN]
+    votes: dict[tuple[str, int], list[Problem]] = {}
+    for p in sorted(_drop_opposed(problems), key=lambda p: (p.corner, p.phase)):
+        for param, sign in _candidates(p):
+            if _viable(param, sign, p, base_doc, ranges, felt, settings):
+                votes.setdefault((param, sign), []).append(p)
+                break
+
+    proposals = []
+    for param in {k[0] for k in votes}:
+        up, down = votes.get((param, 1), []), votes.get((param, -1), [])
+        net = sum(p.weight for p in up) - sum(p.weight for p in down)
+        if not net:
+            continue
+        sign, voters = (1, up) if net > 0 else (-1, down)
+        delta = 2 * sign if len(voters) >= 3 and _fits(param, 2 * sign, base_doc, ranges) else sign
+        category = min((p.category for p in voters), key=CATEGORY_ORDER.index)
+        reasons = [f"C{p.corner} {p.phase}: {p.evidence}" for p in voters]
+        corners = [f"C{p.corner} {p.phase}" for p in voters]
+        changes = [
+            ChangeRecord(s, k, base_doc.get(s, k).index, base_doc.get(s, k).index + delta,
+                         "; ".join(reasons), corners, "regra")
+            for s, k in PARAMS[param].keys
+        ]
+        proposals.append(Proposal(param, PARAMS[param].label, delta, changes, reasons, abs(net), category))
+
+    proposals.sort(key=lambda p: (CATEGORY_ORDER.index(p.category), -p.score, p.param))
+    return proposals[: settings.max_changes]
+
+
+def validate(
+    proposals: list[Proposal],
+    base_doc: SvmDocument,
+    ranges: dict[tuple[str, str], KnownRange],
+    felt_problems: list[Problem],
+    settings: CoachSettings,
+) -> list[str]:
+    """Erros de uma proposta (das regras ou da IA). Lista vazia = válida."""
+    errors = []
+    if len(proposals) > settings.max_changes:
+        errors.append(f"{len(proposals)} mudanças (máximo {settings.max_changes})")
+    felt = [(p.phase, INTENT_SIGN[p.kind]) for p in felt_problems if p.source == "sensacao" and p.kind in INTENT_SIGN]
+    for prop in proposals:
+        if prop.param not in PARAMS:
+            errors.append(f"parâmetro desconhecido: {prop.param}")
+            continue
+        if _contradicts(prop.param, prop.delta, felt):
+            errors.append(f"{prop.label}: contraria uma sensação marcada")
+        for c in prop.changes:
+            line = base_doc.get(c.section, c.key)
+            r = ranges.get((c.section, c.key))
+            if line is None or not is_adjustable(line):
+                errors.append(f"{c.section}.{c.key}: não ajustável")
+            elif r is None or not r.min_index <= c.new_index <= r.max_index:
+                errors.append(f"{c.section}.{c.key}: índice {c.new_index} fora da faixa")
+            elif abs(c.new_index - line.index) > 2 or c.new_index == line.index:
+                errors.append(f"{c.section}.{c.key}: passo {c.new_index - line.index} inválido")
+    return errors
