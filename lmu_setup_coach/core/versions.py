@@ -1,0 +1,130 @@
+"""Versões de setup: voltas de todas as sessões agrupadas por (carro, pista, setup_id)."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .active_setup import NON_SETUP_KEYS
+from .session_meta import SessionBusy, read_meta
+from .setup_keymap import INDEX_MISMATCH_KEYS
+from .setup_store import ChangeRecord, base_name, save_new_version
+from .svm import read_svm
+
+NO_FILE_LABEL = "setup sem arquivo"
+AMBIGUOUS_MARK = "(ou outros"
+_NUMBER_RE = re.compile(r"_[Vv](\d+)$")
+
+
+@dataclass(frozen=True)
+class LapRef:
+    session: str
+    lap: int
+    lap_time: float | None
+    conditions: dict | None
+
+
+@dataclass
+class VersionInfo:
+    label: str | None
+    lineage: str | None
+    number: int
+    setup_id: str
+    named: bool
+    ambiguous: bool
+    laps: list[LapRef] = field(default_factory=list)
+
+    @property
+    def valid_laps(self) -> int:
+        return len(self.laps)
+
+
+def _sessions(recordings_dir: Path, car: str, track: str):
+    root = Path(recordings_dir)
+    if not root.is_dir():
+        return
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        try:
+            meta = read_meta(d)
+        except (OSError, SessionBusy):
+            continue
+        if meta.get("vehicle_model") == car and meta.get("track_name") == track:
+            yield d.name, meta
+
+
+def list_versions(recordings_dir: Path, car: str, track: str) -> list[VersionInfo]:
+    laps: dict[str, list[LapRef]] = {}
+    labels: dict[str, Counter] = {}
+    for name, meta in _sessions(recordings_dir, car, track):
+        for l in meta.get("laps", []):
+            sid = l.get("setup_id")
+            if not sid or not l.get("complete") or l.get("invalid"):
+                continue
+            laps.setdefault(sid, []).append(LapRef(name, l["lap"], l.get("lap_time"), l.get("conditions")))
+            labels.setdefault(sid, Counter())[l.get("setup_label")] += 1
+    out: list[VersionInfo] = []
+    for sid, refs in laps.items():
+        label = labels[sid].most_common(1)[0][0]
+        ambiguous = bool(label) and AMBIGUOUS_MARK in label
+        named = bool(label) and not ambiguous and not label.startswith(NO_FILE_LABEL)
+        lineage = number = None
+        if named:
+            lineage = base_name(label)
+            m = _NUMBER_RE.search(label)
+            number = int(m.group(1)) if m else 1
+        out.append(VersionInfo(label, lineage, number or 0, sid, named, ambiguous, refs))
+    out.sort(key=lambda v: (not v.named, v.lineage or "", v.number, v.setup_id))
+    return out
+
+
+def _values(recordings_dir: Path, car: str, track: str, setup_id: str) -> dict[str, int] | None:
+    for _, meta in _sessions(recordings_dir, car, track):
+        found = meta.get("setups", {}).get(setup_id)
+        if found:
+            return {k: int(v) for k, v in found.items()}
+    return None
+
+
+def save_unnamed_version(
+    recordings_dir: Path, setups_root: Path, car: str, track: str, setup_id: str
+) -> Path:
+    """Grava como _Vn o setup do jogo que não tem arquivo, partindo do .svm mais parecido."""
+    version = next((v for v in list_versions(recordings_dir, car, track) if v.setup_id == setup_id), None)
+    if version is None:
+        raise ValueError("setup desconhecido: nenhuma volta válida dele nesta pista e carro")
+    if version.named:
+        raise ValueError(f"esse setup já tem arquivo: {version.label}")
+    if version.ambiguous:
+        raise ValueError("mais de um arquivo idêntico a esse setup; escolha o arquivo-base na pasta do jogo")
+    values = _values(recordings_dir, car, track, setup_id)
+    if values is None:
+        raise ValueError("setup desconhecido: a gravação não guardou os valores dele")
+    track_dir = Path(setups_root) / track
+    candidates = sorted(track_dir.glob("*.svm")) if track_dir.is_dir() else []
+    if not candidates:
+        raise ValueError(f"nenhum .svm na pasta da pista ({track_dir}) para usar de base")
+
+    best: tuple[Path, list[ChangeRecord]] | None = None
+    for path in candidates:
+        try:
+            doc = read_svm(path)
+        except (OSError, UnicodeDecodeError):
+            continue
+        changes = []
+        for dotted, idx in values.items():
+            section, key = dotted.split(".", 1)
+            if key in INDEX_MISMATCH_KEYS or (section, key) in NON_SETUP_KEYS:
+                continue
+            line = doc.get(section, key)
+            if line is not None and line.index != idx:
+                changes.append(ChangeRecord(section, key, line.index, idx, "salvo do jogo", [], "manual"))
+        if best is None or len(changes) < len(best[1]):
+            best = (path, changes)
+    if best is None:
+        raise ValueError("nenhum .svm legível na pasta da pista")
+    path, changes = best
+    if not changes:
+        raise ValueError(f"já existe um arquivo idêntico a esse setup: {path.stem}")
+    return save_new_version(path, changes)
