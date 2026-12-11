@@ -123,3 +123,36 @@ def test_server_serves_all_assets():
         c.close()
     finally:
         s.stop()
+
+
+def test_settings_fields_match_core():
+    from dataclasses import fields
+
+    from lmu_setup_coach.core.settings import CoachSettings
+
+    js = read("app.js")
+    block = js[js.index("const SETTINGS_FIELDS"): js.index("];", js.index("const SETTINGS_FIELDS"))]
+    keys = re.findall(r'key:\s*"(\w+)"', block)
+    assert sorted(keys) == sorted(f.name for f in fields(CoachSettings))
+    strings = read("strings.js")
+    labels = strings[strings.index("settingLabel:"): strings.index("},", strings.index("settingLabel:"))]
+    assert sorted(re.findall(r"(\w+):", labels.split("{", 1)[1])) == sorted(keys)
+
+
+def test_js_api_calls_match_server_routes():
+    from lmu_setup_coach.server import _routes
+
+    class Dummy:
+        def __getattr__(self, name):
+            return lambda *a, **k: None
+
+    routes = [(m, re.compile(rx + "$")) for m, rx, _ in _routes(Dummy())]
+    calls = re.findall(r'api(?:Retry)?\("(GET|POST|PUT)",\s*[`"](/api/[^`"?]*)[`"]', read("app.js"))
+    assert len(calls) >= 8, calls
+    for method, path in calls:
+        concrete = re.sub(r"\$\{[^}]*\}", "1", path)
+        assert any(m == method and rx.match(concrete) for m, rx in routes), (method, path)
+    needed = {("POST", "/api/sessions/1/suggest"), ("POST", "/api/suggestions/1/save"),
+              ("GET", "/api/settings"), ("PUT", "/api/settings")}
+    seen = {(m, re.sub(r"\$\{[^}]*\}", "1", p)) for m, p in calls}
+    assert needed <= seen, needed - seen

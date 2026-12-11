@@ -10,6 +10,10 @@
   <header id="statusbar">
     <span id="state-dot" class="dot"></span>
     <span id="state-text"></span>
+    <nav id="actions">
+      <button id="btn-suggest" type="button" data-t="suggest"></button>
+      <button id="btn-settings" type="button" data-t="settings"></button>
+    </nav>
   </header>
   <div id="toast" role="alert" hidden></div>
   <main>
@@ -38,8 +42,18 @@
     </section>
     <section id="right">
       <div id="corner-panel"></div>
+      <section id="suggestions" aria-live="polite" hidden></section>
     </section>
   </main>
+  <dialog id="settings-dialog">
+    <h2 data-t="settings"></h2>
+    <div id="settings-fields"></div>
+    <p id="settings-error" class="error" role="alert" hidden></p>
+    <div class="dialog-buttons">
+      <button id="settings-save" type="button" data-t="settingsSave"></button>
+      <button id="settings-cancel" type="button" data-t="cancel"></button>
+    </div>
+  </dialog>
   <script src="strings.js"></script>
   <script src="app.js"></script>
 </body>

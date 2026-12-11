@@ -15,7 +15,21 @@ const state = {
   corner: null,
   seq: 0,
   statusVersion: null,
+  suggestion: null,
+  accept: new Set(),
+  saved: null,
+  saveError: null,
 };
+
+const SETTINGS_FIELDS = [
+  { key: "floor_min_mm", type: "number", step: "0.5" },
+  { key: "wheelspin_max", type: "number", step: "0.01" },
+  { key: "neutral_k", type: "number", step: "0.1" },
+  { key: "neutral_min_halfwidth_deg", type: "number", step: "0.05" },
+  { key: "max_changes", type: "number", step: "1" },
+  { key: "high_speed_kmh", type: "number", step: "5" },
+  { key: "setups_root", type: "text" },
+];
 
 // ---------- utilidades ----------
 
@@ -58,9 +72,10 @@ function fmtWhen(iso) {
 }
 
 let toastTimer = null;
-function toast(message) {
+function toast(message, info = false) {
   const el = $("#toast");
   el.textContent = message;
+  el.className = info ? "info" : "";
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
@@ -189,6 +204,7 @@ async function loadLap(my = state.seq) {
 // ---------- desenho ----------
 
 function renderAll() {
+  $("#btn-suggest").disabled = !state.overview || state.lap == null;
   renderLaps();
   renderMinimap();
   renderZone();
@@ -328,9 +344,142 @@ function setupCalibration() {
   $("#calibrate-go").addEventListener("click", () => guarded(async () => {
     const zone = await api("POST", `/api/sessions/${encodeURIComponent(state.sessionId)}/calibrate`);
     box.hidden = true;
-    toast(T.calibrated(zone.text));
+    toast(T.calibrated(zone.text), true);
     await loadSession();
   }));
+}
+
+// ---------- sugestões ----------
+
+async function runSuggest() {
+  if (!state.sessionId) return;
+  const btn = $("#btn-suggest");
+  btn.disabled = true;
+  btn.textContent = T.suggesting;
+  try {
+    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(state.sessionId)}/suggest`);
+    state.suggestion = r;
+    state.accept = new Set(r.proposals.map((p) => p.index));
+    state.saved = null;
+    state.saveError = null;
+    renderSuggestions();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = T.suggest;
+  }
+}
+
+function selectCornerByRef(ref) {
+  const n = Number(/^C(\d+)/.exec(ref)?.[1]);
+  if (!n) return;
+  state.corner = n;
+  renderMinimap();
+  renderPanel();
+}
+
+function proposalItem(p) {
+  const pick = h("input", {
+    type: "checkbox", checked: state.accept.has(p.index), disabled: state.saved != null,
+    "aria-label": T.proposalPick,
+    onchange: (e) => {
+      if (e.target.checked) state.accept.add(p.index); else state.accept.delete(p.index);
+      renderSuggestions();
+    },
+  });
+  return h("li", { class: "proposal" },
+    h("label", {}, pick, h("strong", {}, T.proposalLine(p.label, p.old, p.new, p.clicks))),
+    h("ul", { class: "reasons" }, p.reasons.map((r) => h("li", {}, r))),
+    h("p", { class: "chips" }, p.corners.map((c) => h("button", {
+      type: "button", class: "chip", onclick: () => selectCornerByRef(c),
+    }, c))));
+}
+
+function renderSuggestions() {
+  const box = $("#suggestions");
+  const r = state.suggestion;
+  if (!r) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  const parts = [h("h2", {}, T.suggestionsTitle(r.setup_label ?? r.base_file, r.laps_used, r.zone.text))];
+  if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", {}, w))));
+  if (r.nothing_to_change) {
+    parts.push(h("p", {}, T.nothingToChange(r.quiet.join(" · "))));
+  } else {
+    if (r.proposals.length) parts.push(h("ul", { class: "proposals" }, r.proposals.map(proposalItem)));
+    else parts.push(h("p", {}, T.noViable));
+    if (r.quiet.length) parts.push(h("p", { class: "muted" }, T.quietLine(r.quiet.join(" · "))));
+    if (r.unaddressed.length) {
+      const items = r.unaddressed.map((u) => `C${u.corner} ${(T.phase[u.phase] ?? u.phase).toLowerCase()} (${u.text})`);
+      parts.push(h("p", { class: "muted" }, T.unaddressedLine(items.join(", "))));
+    }
+  }
+  if (r.proposals.length && !r.nothing_to_change) {
+    if (state.saved) {
+      parts.push(h("p", { class: "ok" }, T.saved(state.saved.name), " ", T.loadInGame));
+    } else {
+      parts.push(h("button", {
+        id: "btn-save", type: "button", disabled: state.accept.size === 0, onclick: saveSuggestion,
+      }, T.saveVersion));
+      if (state.accept.size === 0) parts.push(h("p", { class: "muted" }, T.pickOne));
+    }
+    if (state.saveError) parts.push(h("p", { class: "error", role: "alert" }, state.saveError));
+  }
+  box.replaceChildren(...parts);
+}
+
+async function saveSuggestion() {
+  const r = state.suggestion;
+  const accept = [...state.accept].sort((a, b) => a - b);
+  const btn = $("#btn-save");
+  if (btn) { btn.disabled = true; btn.textContent = T.saving; }
+  try {
+    state.saved = await api("POST", `/api/suggestions/${encodeURIComponent(r.id)}/save`, { accept });
+    state.saveError = null;
+  } catch (e) {
+    const stale = e.status === 404 || e.status === 409;
+    state.saveError = stale ? `${T.saveFailed(e.message)} ${T.regenerate}` : T.saveFailed(e.message);
+  }
+  renderSuggestions();
+}
+
+// ---------- configurações ----------
+
+function setupSettings() {
+  const dialog = $("#settings-dialog");
+  $("#btn-settings").addEventListener("click", () => guarded(async () => {
+    const values = await api("GET", "/api/settings");
+    $("#settings-fields").replaceChildren(...SETTINGS_FIELDS.map((f) => h("label", { class: "field" },
+      h("span", {}, T.settingLabel[f.key]),
+      h("input", { name: f.key, type: f.type, step: f.step, value: String(values[f.key]), required: true }),
+      h("small", { class: "error", "data-field": f.key }))));
+    $("#settings-error").hidden = true;
+    dialog.showModal();
+  }));
+  $("#settings-cancel").addEventListener("click", () => dialog.close());
+  $("#settings-save").addEventListener("click", async () => {
+    const body = {};
+    for (const f of SETTINGS_FIELDS) {
+      const raw = $(`#settings-fields [name="${f.key}"]`).value;
+      body[f.key] = f.type === "number" ? Number(raw) : raw;
+    }
+    for (const el of dialog.querySelectorAll("small[data-field]")) el.textContent = "";
+    $("#settings-error").hidden = true;
+    try {
+      await api("PUT", "/api/settings", body);
+      dialog.close();
+      toast(T.settingsSaved, true);
+    } catch (e) {
+      const m = /^(\w+):\s*(.*)$/.exec(e.message);
+      const small = m && dialog.querySelector(`small[data-field="${m[1]}"]`);
+      if (small) {
+        small.textContent = m[2];
+      } else {
+        $("#settings-error").textContent = e.message;
+        $("#settings-error").hidden = false;
+      }
+    }
+  });
 }
 
 // ---------- início ----------
@@ -342,9 +491,13 @@ function init() {
     state.sessionId = e.target.value;
     state.lap = null;
     state.corner = null;
+    state.suggestion = null;
+    renderSuggestions();
     await loadSession();
   }));
   setupCalibration();
+  $("#btn-suggest").addEventListener("click", runSuggest);
+  setupSettings();
   connectEvents();
   guarded(async () => {
     renderStatus(await api("GET", "/api/status"));
