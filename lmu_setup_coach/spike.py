@@ -104,8 +104,17 @@ def cmd_record(a) -> int:
     rec = LapRecorder(out)
     # A consulta ao REST roda em outra thread: com o carro na pista ela pode ficar
     # pendurada e não pode abrir buracos na telemetria.
+    def remember_ranges(mapped, files) -> None:
+        # Guarda faixa e texto legível que a garagem informa, por carro (VehicleClassSetting).
+        if files:
+            from .core.known_ranges import save_rest_ranges
+            from .core.svm import read_svm
+
+            save_rest_ranges(_app_dir(), read_svm(files[0]).vehicle_class, mapped)
+
     poller = BackgroundSetupPoller(
-        SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=1.0)), period=SETUP_POLL_S
+        SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=1.0), on_garage=remember_ranges),
+        period=SETUP_POLL_S,
     )
     poller.start()
     last_sid = None

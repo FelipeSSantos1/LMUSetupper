@@ -85,10 +85,13 @@ class SetupWatcher:
         setups_root: Path,
         fetch: Callable[[], dict] = fetch_garage_data,
         clock: Callable[[], float] = time.monotonic,
+        on_garage: Callable[[dict, tuple[Path, ...]], None] | None = None,
     ):
         self.setups_root = Path(setups_root)
         self._fetch = fetch
         self._clock = clock
+        self._on_garage = on_garage
+        self._last_mapped: dict | None = None
         self._active: ActiveSetup | None = None
         self._track: str | None = None
 
@@ -99,7 +102,8 @@ class SetupWatcher:
         except GarageUnavailable:
             garage = None  # fora da tela de setup: mantém os últimos valores
         if garage is not None:
-            values = setup_values(garage_to_svm(garage))
+            self._last_mapped = garage_to_svm(garage)
+            values = setup_values(self._last_mapped)
             sid = setup_id(values)
             if self._active is None or sid != self._active.setup_id:
                 self._active = ActiveSetup(sid, (), values, self._clock())
@@ -112,6 +116,8 @@ class SetupWatcher:
             files = tuple(identify_files(self._active.values, self.setups_root / track_name))
             self._active = ActiveSetup(self._active.setup_id, files, self._active.values, self._active.read_at)
             self._track = track_name
+        if garage is not None and self._on_garage is not None:
+            self._on_garage(self._last_mapped, self._active.files)
         return self._active
 
 

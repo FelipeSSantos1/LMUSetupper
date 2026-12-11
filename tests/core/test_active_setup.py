@@ -137,3 +137,23 @@ def test_background_poller_never_blocks(root):
     finally:
         release.set()
         poller.stop()
+
+
+def test_watcher_calls_on_garage(root):
+    calls = []
+    answers = [GarageUnavailable("404"), GARAGE]
+
+    def fake_fetch():
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    w = SetupWatcher(root, fetch=fake_fetch, clock=lambda: 1.0, on_garage=lambda m, f: calls.append((m, f)))
+    w.poll(TRACK)
+    assert calls == []
+    w.poll(TRACK)
+    assert len(calls) == 1
+    mapped, files = calls[0]
+    assert mapped[("SUSPENSION", "FrontAntiSway")].index == 10
+    assert [p.name for p in files] == ["wg_loaded.svm"]
