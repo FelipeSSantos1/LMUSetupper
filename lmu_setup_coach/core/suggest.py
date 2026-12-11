@@ -36,6 +36,10 @@ class SuggestResult:
     warnings: list[str]
     floor_min_mm: float | None
     wheelspin_max: float | None
+    # Para o advisor (IA): as voltas usadas e a identificação do carro/pista.
+    laps: list[LapAnalysis] = field(default_factory=list, repr=False)
+    car: str = ""
+    track: str = ""
 
 
 def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
@@ -153,6 +157,9 @@ def suggest_for_session(
         warnings=warnings,
         floor_min_mm=min(floors) if floors else None,
         wheelspin_max=max(spins) if spins else None,
+        laps=laps,
+        car=car,
+        track=track,
     )
 
 
