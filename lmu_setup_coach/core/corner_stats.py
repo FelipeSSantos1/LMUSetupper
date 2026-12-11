@@ -25,6 +25,7 @@ class PhaseStats:
     wheelspin_max: float | None
     floor_clearance_mm: float | None
     packer_frac: tuple[float, float, float, float]
+    floor_axle: str | None = None  # "front" | "rear": eixo com a menor folga no asfalto
 
 
 @dataclass
@@ -90,7 +91,11 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
     for w in W:
         on_asphalt &= np.isin(lap[f"surface_{w}"][mask], ASPHALT)
     clearance = None
+    axle = None
     if on_asphalt.any():
+        front = float(np.min(lap["front_ride_height"][mask][on_asphalt]))
+        rear = float(np.min(lap["rear_ride_height"][mask][on_asphalt]))
+        axle = "front" if front <= rear else "rear"
         h = np.minimum(lap["front_ride_height"][mask], lap["rear_ride_height"][mask])
         clearance = float(np.min(h[on_asphalt]) * 1000.0)
 
@@ -99,7 +104,7 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
         else float(np.mean(lap[f"susp_deflection_{w}"][mask] >= packer[i] - PACKER_MARGIN_M))
         for i, w in enumerate(W)
     )
-    return PhaseStats(balance, float(np.min(speed) * 3.6), wheelspin, clearance, frac)  # type: ignore[arg-type]
+    return PhaseStats(balance, float(np.min(speed) * 3.6), wheelspin, clearance, frac, axle)  # type: ignore[arg-type]
 
 
 def _wheel_calibration(lap: LapData, w: str) -> float:

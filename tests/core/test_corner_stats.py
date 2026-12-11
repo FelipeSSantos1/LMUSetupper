@@ -144,3 +144,15 @@ def test_empty_phase_min_speed_is_none(tmp_path):
     lap = load_lap(write_csv(make_lap(), tmp_path / "lap.csv"))
     p = _phase_stats(lap, np.zeros(len(lap.dist), dtype=bool), "entrada", (None,) * 4)
     assert p.min_speed_kmh is None
+
+
+def test_floor_axle(tmp_path):
+    rows = make_lap()
+    lap0 = load_lap(write_csv(rows, tmp_path / "a.csv"))
+    for r, d in zip(rows, lap0.dist):
+        if 245 <= d <= 255:
+            r["front_ride_height"] = 0.012
+            r["rear_ride_height"] = 0.030
+    _, _, stats = _analyze(rows, tmp_path, "b.csv")
+    assert stats[0].phases["meio"].floor_axle == "front"
+    assert stats[0].phases["meio"].floor_clearance_mm == pytest.approx(12.0, abs=0.5)

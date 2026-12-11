@@ -1,0 +1,60 @@
+import pytest
+
+from lmu_setup_coach.core.corner_stats import PhaseStats
+from lmu_setup_coach.core.diagnosis import diagnose, select_laps
+from lmu_setup_coach.core.neutral_zone import NeutralZone
+from lmu_setup_coach.core.settings import CoachSettings
+from tests.core.helpers import corner, lap, phase
+
+Z = NeutralZone("c", "t", 0.5, 0.3, "Base", 2)
+S = CoachSettings()
+
+
+def kinds(problems):
+    return sorted((p.corner, p.phase, p.kind, p.source) for p in problems)
+
+
+def test_understeer_from_data():
+    laps = [lap(i, [corner(1, meio=phase(1.2))]) for i in (1, 2)]
+    ps = diagnose(laps, Z, {}, S)
+    assert kinds(ps) == [(1, "meio", "mais_rotacao", "dados")]
+    assert ps[0].weight == 1.0 and ps[0].category == "balanco"
+    assert "+1.2°" in ps[0].evidence
+
+
+def test_single_lap_outlier_ignored():
+    laps = [lap(1, [corner(1, meio=phase(1.2))]), lap(2, [corner(1, meio=phase(0.5))])]
+    assert diagnose(laps, Z, {}, S) == []
+
+
+def test_feeling_overrides_data():
+    laps = [lap(i, [corner(1, meio=phase(1.2))]) for i in (1, 2)]
+    ps = diagnose(laps, Z, {2: {1: {"meio": "oversteer"}}}, S)
+    assert kinds(ps) == [(1, "meio", "menos_rotacao", "sensacao")]
+    assert ps[0].weight == 2.0 and ps[0].evidence == "você: oversteer"
+
+
+def test_feeling_other_setup_ignored():
+    laps = [lap(1, [corner(1)], setup_id="velho"), lap(2, [corner(1)]), lap(3, [corner(1)])]
+    assert diagnose(laps, Z, {1: {1: {"entrada": "understeer"}}}, S) == []
+
+
+def test_select_laps_uses_last_setup():
+    laps = [lap(1, [], setup_id="a"), lap(2, [], setup_id="b"), lap(3, [], setup_id="a")]
+    assert [l.lap for l in select_laps(laps)] == [1, 3]
+
+
+def test_floor_and_spin():
+    low_front = PhaseStats(0.5, 120.0, None, 12.0, (0.0,) * 4, "front")
+    spin_exit = phase(spin=0.12)
+    spin_entry = phase(spin=0.12)
+    laps = [lap(i, [corner(1, entrada=spin_entry, meio=low_front, saida=spin_exit)]) for i in (1, 2)]
+    assert kinds(diagnose(laps, Z, {}, S)) == [
+        (1, "meio", "folga_dianteira", "dados"),
+        (1, "saida", "patinacao", "dados"),
+    ]
+
+
+def test_min_speed_of_corner():
+    laps = [lap(i, [corner(1, entrada=phase(min_speed=180.0), meio=phase(1.2, min_speed=160.0), saida=phase(min_speed=170.0))]) for i in (1, 2)]
+    assert diagnose(laps, Z, {}, S)[0].min_speed_kmh == pytest.approx(160.0)

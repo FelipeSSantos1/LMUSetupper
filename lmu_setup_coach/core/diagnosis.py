@@ -1,0 +1,101 @@
+"""Diagnóstico por curva e fase: métricas da volta + sensações do piloto -> problemas."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+
+from .feelings import Feelings, intent_of
+from .neutral_zone import NeutralZone
+from .session_analysis import LapAnalysis
+from .settings import CoachSettings
+
+PHASES = ("entrada", "meio", "saida")
+FEELING_WEIGHT = 2.0
+DATA_WEIGHT = 1.0
+MIN_LAPS_SAME_SIDE = 2
+
+
+@dataclass
+class Problem:
+    category: Literal["assoalho", "balanco", "tracao"]
+    corner: int
+    phase: str
+    kind: str  # mais_rotacao | menos_rotacao | folga_dianteira | folga_traseira | patinacao
+    source: Literal["sensacao", "dados"]
+    weight: float
+    evidence: str
+    min_speed_kmh: float | None
+
+
+def select_laps(laps: list[LapAnalysis]) -> list[LapAnalysis]:
+    """Só as voltas do setup da última volta: nunca misturar setups."""
+    if not laps:
+        return []
+    sid = laps[-1].setup_id
+    return [l for l in laps if l.setup_id == sid]
+
+
+def _corner_min_speed(laps: list[LapAnalysis], number: int) -> float | None:
+    speeds = [
+        p.min_speed_kmh
+        for l in laps
+        for cs in l.corners
+        if cs.corner == number
+        for p in cs.phases.values()
+        if p.min_speed_kmh is not None
+    ]
+    return min(speeds) if speeds else None
+
+
+def diagnose(
+    laps: list[LapAnalysis], zone: NeutralZone, feelings: Feelings, settings: CoachSettings
+) -> list[Problem]:
+    laps = select_laps(laps)
+    lap_numbers = {l.lap for l in laps}
+    corners = sorted({cs.corner for l in laps for cs in l.corners})
+
+    # Sensações das voltas deste setup (a última marcada vale, se houver mais de uma).
+    felt: dict[tuple[int, str], str] = {}
+    for lap_n in sorted(feelings):
+        if lap_n not in lap_numbers:
+            continue
+        for c, phases in feelings[lap_n].items():
+            for ph, f in phases.items():
+                felt[(c, ph)] = f
+
+    out: list[Problem] = []
+    for c in corners:
+        vmin = _corner_min_speed(laps, c)
+        for ph in PHASES:
+            stats = [cs.phases[ph] for l in laps for cs in l.corners if cs.corner == c]
+
+            if (c, ph) in felt:
+                f = felt[(c, ph)]
+                out.append(Problem("balanco", c, ph, intent_of(f), "sensacao", FEELING_WEIGHT, f"você: {f}", vmin))
+            else:
+                bal = [p.balance_deg for p in stats if p.balance_deg is not None]
+                if bal:
+                    mean = float(np.mean(bal))
+                    side = zone.side(mean)
+                    if side != "neutro" and sum(zone.side(b) == side for b in bal) >= MIN_LAPS_SAME_SIDE:
+                        kind = "mais_rotacao" if side == "understeer" else "menos_rotacao"
+                        ev = f"balanço {mean:+.1f}° (zona {zone.describe()})"
+                        out.append(Problem("balanco", c, ph, kind, "dados", DATA_WEIGHT, ev, vmin))
+
+            floors = [(p.floor_clearance_mm, p.floor_axle) for p in stats if p.floor_clearance_mm is not None]
+            if floors:
+                mm, axle = min(floors, key=lambda x: x[0])
+                if mm < settings.floor_min_mm:
+                    kind = "folga_dianteira" if axle != "rear" else "folga_traseira"
+                    ev = f"folga {mm:.0f} mm (mínimo {settings.floor_min_mm:.0f} mm)"
+                    out.append(Problem("assoalho", c, ph, kind, "dados", DATA_WEIGHT, ev, vmin))
+
+            if ph == "saida":
+                spins = [p.wheelspin_max for p in stats if p.wheelspin_max is not None]
+                if spins and float(np.median(spins)) > settings.wheelspin_max:
+                    ev = f"patinação {float(np.median(spins)) * 100:.0f}% (máximo {settings.wheelspin_max * 100:.0f}%)"
+                    out.append(Problem("tracao", c, ph, "patinacao", "dados", DATA_WEIGHT, ev, vmin))
+    return out
