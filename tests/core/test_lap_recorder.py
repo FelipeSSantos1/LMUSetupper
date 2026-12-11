@@ -85,6 +85,27 @@ def test_same_lap_number_after_garage_return_is_split(tmp_path):
     assert (d / "lap_002_b.csv").exists()
 
 
+def test_stale_lap_dist_at_line_does_not_split(tmp_path):
+    # Dado real (Watkins Glen): o número da volta muda a ~100 Hz, mas lap_dist
+    # (scoring) só a ~5 Hz — as primeiras amostras da volta nova ainda têm a
+    # distância do fim da volta anterior.
+    rec = LapRecorder(tmp_path)
+    for i in range(10):
+        rec.feed(INFO, _s(i * 0.5, 1, i * 500.0))
+    rec.feed(INFO, _s(5.00, 1, 5446.3))
+    rec.feed(INFO, _s(5.01, 2, 5446.3))  # cruzou a linha, distância atrasada
+    rec.feed(INFO, _s(5.02, 2, 5446.3))
+    for i in range(10):
+        rec.feed(INFO, _s(5.3 + i * 0.5, 2, 16.1 + i * 500.0))
+    rec.feed(INFO, _s(110.0, 3, 0.0))
+    d, sess = _session(tmp_path)
+    lap2 = [l for l in sess["laps"] if l["lap"] == 2]
+    assert len(lap2) == 1
+    assert lap2[0]["complete"] is True
+    assert abs(lap2[0]["lap_time"] - (110.0 - 5.01)) < 1e-9
+    assert not (d / "lap_002_b.csv").exists()
+
+
 def test_lap_dist_drop_in_same_lap_is_split(tmp_path):
     rec = LapRecorder(tmp_path)
     for i in range(5):

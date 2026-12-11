@@ -42,6 +42,10 @@ class LapRecorder:
         self._dir: Path | None = None
         self._laps: list[dict] = []
         self._cur: list[Sample] = []
+        # lap_dist vem do scoring (~5 Hz) e o número da volta da telemetria (~100 Hz):
+        # logo após cruzar a linha, as amostras ainda trazem a distância do fim da
+        # volta anterior. Guardamos esse valor "atrasado" para ignorá-lo.
+        self._stale_dist: float | None = None
 
     @property
     def laps(self) -> list[dict]:
@@ -54,15 +58,20 @@ class LapRecorder:
         if self._cur:
             first, last = self._cur[0], self._cur[-1]
             if s.lap != first.lap:
-                next_t = s.t if s.lap == first.lap + 1 else None
-                self._finish_lap(next_t=next_t)
+                crossed_line = s.lap == first.lap + 1
+                self._finish_lap(next_t=s.t if crossed_line else None)
+                self._stale_dist = last.lap_dist if crossed_line else None
             elif (
                 s.t < last.t
                 or s.t - last.t > MAX_GAP_S
-                or s.lap_dist < last.lap_dist - LAP_DIST_DROP_M
+                or (
+                    s.lap_dist < last.lap_dist - LAP_DIST_DROP_M
+                    and last.lap_dist != self._stale_dist
+                )
             ):
                 # Mesmo número de volta, mas houve interrupção (garagem, reinício).
                 self._finish_lap(next_t=None)
+                self._stale_dist = None
         self._cur.append(s)
 
     def close(self) -> None:
@@ -99,9 +108,12 @@ class LapRecorder:
         samples = self._cur
         self._cur = []
         first = samples[0]
+        start_dist = next(
+            (x.lap_dist for x in samples if x.lap_dist != self._stale_dist), first.lap_dist
+        )
         complete = (
             next_t is not None
-            and first.lap_dist <= MID_LAP_START_M
+            and start_dist <= MID_LAP_START_M
             and not any(s.in_pits for s in samples)
         )
         path = self._lap_path(first.lap)
