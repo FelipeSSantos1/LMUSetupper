@@ -55,3 +55,15 @@ def test_wheel_speed_signals():
     s = sample_from_raw(_telem(wheels), NS(mLapDist=0.0, mInPits=False), t=1.0)
     assert s.wheel_speed == (34.0, 34.0, 34.0, 34.0)
     assert s.long_ground_vel == (-30.0, -30.0, -30.0, -30.0)
+
+
+def test_sample_reads_conditions():
+    wheels = [_wheel(0, 10) for _ in range(4)]
+    for w, p in zip(wheels, (170.0, 171.0, 180.0, 181.0)):
+        w.mPressure = p
+    t = _telem(wheels)
+    t.mFuel = 41.5
+    s = sample_from_raw(t, NS(mLapDist=0.0, mInPits=False), t=1.0, session=NS(mTrackTemp=31.0, mAmbientTemp=23.0))
+    assert s.fuel == 41.5
+    assert (s.track_temp, s.ambient_temp) == (31.0, 23.0)
+    assert s.tire_pressure == (170.0, 171.0, 180.0, 181.0)

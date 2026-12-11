@@ -43,6 +43,11 @@ class Sample:
     # Patinação: velocidade da roda (|rotação| x raio) vs. velocidade longitudinal no contato.
     wheel_speed: Wheels = (0.0, 0.0, 0.0, 0.0)  # m/s
     long_ground_vel: Wheels = (0.0, 0.0, 0.0, 0.0)  # m/s
+    # Condições da volta (aviso na comparação de versões).
+    fuel: float = 0.0  # L
+    track_temp: float = 0.0  # °C
+    ambient_temp: float = 0.0  # °C
+    tire_pressure: Wheels = (0.0, 0.0, 0.0, 0.0)  # kPa
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,7 @@ def _wheels(wheels, attr: str) -> Wheels:
     return tuple(float(getattr(wheels[i], attr)) for i in range(4))  # type: ignore[return-value]
 
 
-def sample_from_raw(telem, scoring, t: float) -> Sample:
+def sample_from_raw(telem, scoring, t: float, session=None) -> Sample:
     w = telem.mWheels
     v = telem.mLocalVel
     return Sample(
@@ -96,6 +101,10 @@ def sample_from_raw(telem, scoring, t: float) -> Sample:
         last_impact_mag=float(telem.mLastImpactMagnitude),
         wheel_speed=tuple(abs(float(w[i].mRotation)) * float(w[i].mStaticUndeflectedRadius) / 100.0 for i in range(4)),  # type: ignore[arg-type]
         long_ground_vel=_wheels(w, "mLongitudinalGroundVel"),
+        fuel=float(getattr(telem, "mFuel", 0.0)),
+        track_temp=float(getattr(session, "mTrackTemp", 0.0)),
+        ambient_temp=float(getattr(session, "mAmbientTemp", 0.0)),
+        tire_pressure=tuple(float(getattr(w[i], "mPressure", 0.0)) for i in range(4)),  # type: ignore[arg-type]
     )
 
 
@@ -153,7 +162,7 @@ class LmuTelemetry:
             vehicle_class=_text(veh.mVehicleClass),
             track_name=_text(telem.mTrackName),
         )
-        return info, sample_from_raw(telem, veh, float(telem.mElapsedTime))
+        return info, sample_from_raw(telem, veh, float(telem.mElapsedTime), scoring.scoringInfo)
 
     def close(self) -> None:
         if self._mmap is not None:

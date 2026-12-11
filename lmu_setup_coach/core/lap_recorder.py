@@ -39,6 +39,26 @@ def _row(s: Sample) -> dict:
     return row
 
 
+def lap_conditions(samples: list[Sample]) -> dict | None:
+    """Médias da volta; None quando o jogo não informou nada (gravação sem esses campos)."""
+    if not samples:
+        return None
+    n = len(samples)
+    mean = lambda xs: round(sum(xs) / n, 1)  # noqa: E731
+    fuel = mean([s.fuel for s in samples])
+    front = mean([(s.tire_pressure[0] + s.tire_pressure[1]) / 2 for s in samples])
+    rear = mean([(s.tire_pressure[2] + s.tire_pressure[3]) / 2 for s in samples])
+    if fuel == 0.0 and front == 0.0 and rear == 0.0:
+        return None
+    return {
+        "fuel_l": fuel,
+        "track_c": mean([s.track_temp for s in samples]),
+        "ambient_c": mean([s.ambient_temp for s in samples]),
+        "press_front_kpa": front,
+        "press_rear_kpa": rear,
+    }
+
+
 class LapRecorder:
     def __init__(self, out_dir: Path):
         self.out_dir = Path(out_dir)
@@ -155,6 +175,7 @@ class LapRecorder:
                 "lap_time": (next_t - first.t) if complete else None,
                 "setup_id": self._remember_setup(self._lap_setup),
                 "setup_label": getattr(self._lap_setup, "label", None),
+                "conditions": lap_conditions(samples),
             }
         )
         self._write_session()
