@@ -13,6 +13,9 @@ from .telemetry import Sample, SessionInfo
 
 # Se a primeira amostra de uma volta já está além disto, a gravação começou no meio dela.
 MID_LAP_START_M = 50.0
+# Interrupção dentro da mesma volta: lacuna de tempo ou recuo grande na distância.
+MAX_GAP_S = 1.0
+LAP_DIST_DROP_M = 100.0
 _WHEEL_SUFFIX = ("fl", "fr", "rl", "rr")
 
 
@@ -48,9 +51,18 @@ class LapRecorder:
         if info != self._info:
             self._finish_lap(next_t=None)
             self._start_session(info)
-        if self._cur and s.lap != self._cur[0].lap:
-            next_t = s.t if s.lap == self._cur[0].lap + 1 else None
-            self._finish_lap(next_t=next_t)
+        if self._cur:
+            first, last = self._cur[0], self._cur[-1]
+            if s.lap != first.lap:
+                next_t = s.t if s.lap == first.lap + 1 else None
+                self._finish_lap(next_t=next_t)
+            elif (
+                s.t < last.t
+                or s.t - last.t > MAX_GAP_S
+                or s.lap_dist < last.lap_dist - LAP_DIST_DROP_M
+            ):
+                # Mesmo número de volta, mas houve interrupção (garagem, reinício).
+                self._finish_lap(next_t=None)
         self._cur.append(s)
 
     def close(self) -> None:

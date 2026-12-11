@@ -33,7 +33,8 @@ def next_version_stem(stem: str, existing_stems: Iterable[str]) -> str:
     base = base_name(stem)
     highest = 1
     for other in list(existing_stems) + [stem]:
-        if base_name(other) != base:
+        # Windows não diferencia maiúsculas em nomes de arquivo.
+        if base_name(other).casefold() != base.casefold():
             continue
         m = _VERSION_RE.search(other)
         if m:
@@ -43,7 +44,8 @@ def next_version_stem(stem: str, existing_stems: Iterable[str]) -> str:
 
 def save_new_version(base_path: Path, changes: list[ChangeRecord]) -> Path:
     folder = base_path.parent
-    existing = [p.stem for p in folder.glob("*.svm")]
+    # Inclui .json órfãos (o usuário pode apagar só o .svm de uma versão).
+    existing = [p.stem for p in folder.glob("*.svm")] + [p.stem for p in folder.glob("*.json")]
     stem = next_version_stem(base_path.stem, existing)
     svm_path = folder / f"{stem}.svm"
     json_path = folder / f"{stem}.json"

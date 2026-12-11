@@ -50,6 +50,22 @@ def test_save_new_version(tmp_path):
     assert save_new_version(base, ch).name.endswith("_V3.svm")
 
 
+def test_case_insensitive_names(tmp_path):
+    base = tmp_path / "foo.svm"
+    shutil.copyfile(FIX, base)
+    (tmp_path / "Foo_V3.svm").write_text("x", "utf-8")
+    ch = [ChangeRecord("SUSPENSION", "FrontAntiSway", 13, 12, "t", [], "manual")]
+    assert save_new_version(base, ch).name == "foo_V4.svm"
+
+
+def test_orphan_json_is_skipped(tmp_path):
+    base = tmp_path / "X.svm"
+    shutil.copyfile(FIX, base)
+    (tmp_path / "X_V6.json").write_text("{}", "utf-8")  # .svm apagado pelo usuário
+    ch = [ChangeRecord("SUSPENSION", "FrontAntiSway", 13, 12, "t", [], "manual")]
+    assert save_new_version(base, ch).name == "X_V7.svm"
+
+
 def test_never_overwrites(tmp_path, monkeypatch):
     base = tmp_path / "X.svm"
     shutil.copyfile(FIX, base)
