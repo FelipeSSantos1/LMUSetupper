@@ -1,0 +1,137 @@
+"""Orquestra as Sugestões de uma sessão: análise -> zona neutra -> diagnóstico -> regras."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .diagnosis import Problem, diagnose, select_laps
+from .feelings import load_feelings
+from .known_ranges import known_ranges
+from .neutral_zone import NeutralZone, compute_zone, zone_path
+from .rules import Proposal, propose, validate
+from .session_analysis import LapAnalysis, analyze_session
+from .settings import CoachSettings
+from .setup_ranges import KnownRange
+from .setup_store import save_new_version
+from .svm import SvmDocument, read_svm
+
+
+@dataclass
+class SuggestResult:
+    setup_label: str | None
+    laps_used: int
+    zone: NeutralZone
+    problems: list[Problem]
+    proposals: list[Proposal]
+    base_path: Path
+    base_doc: SvmDocument = field(repr=False)
+    ranges: dict[tuple[str, str], KnownRange] = field(repr=False)
+    warnings: list[str]
+    floor_min_mm: float | None
+    wheelspin_max: float | None
+
+
+def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
+    if not label or label == "setup sem arquivo":
+        raise ValueError("o setup das voltas não tem arquivo .svm identificado; use --base")
+    if " (ou outros " in label:
+        raise ValueError(f"mais de um .svm tem os valores de '{label}'; escolha com --base")
+    path = Path(setups_root) / track / f"{label}.svm"
+    if not path.exists():
+        raise ValueError(f"arquivo do setup não encontrado: {path}; use --base")
+    return path
+
+
+def _session_meta(session_dir: Path) -> dict:
+    return json.loads((Path(session_dir) / "session.json").read_text("utf-8"))
+
+
+def selected_laps(session_dir: Path, app_dir: Path) -> tuple[dict, list[LapAnalysis], list[str]]:
+    meta = _session_meta(session_dir)
+    _, laps, warnings = analyze_session(session_dir, app_dir)
+    return meta, select_laps(laps), warnings
+
+
+def calibrate(session_dir: Path, app_dir: Path, settings: CoachSettings) -> NeutralZone:
+    meta, laps, _ = selected_laps(session_dir, app_dir)
+    zone = compute_zone(laps, meta.get("vehicle_model", "carro"), meta["track_name"], settings)
+    zone.save(zone_path(app_dir, zone.car, zone.track))
+    return zone
+
+
+def suggest_for_session(
+    session_dir: Path, app_dir: Path, settings: CoachSettings, base_override: Path | None = None
+) -> SuggestResult:
+    meta, laps, warnings = selected_laps(session_dir, app_dir)
+    if not laps:
+        raise ValueError("nenhuma volta válida nesta sessão")
+    track, car = meta["track_name"], meta.get("vehicle_model", "carro")
+    label = laps[-1].setup_label
+    base = Path(base_override) if base_override else resolve_base(Path(settings.setups_root), track, label)
+    if not base.exists():
+        raise ValueError(f"arquivo base não encontrado: {base}")
+
+    zp = zone_path(app_dir, car, track)
+    if zp.exists():
+        zone = NeutralZone.load(zp)
+    else:
+        zone = compute_zone(laps, car, track, settings)
+        zone.save(zp)
+        warnings.append(
+            f"zona neutra criada com {len(laps)} voltas de {label or 'setup desconhecido'} "
+            f"({zone.describe()}); recalibre com 'calibrate' numa sessão do setup base"
+        )
+
+    problems = diagnose(laps, zone, load_feelings(session_dir), settings)
+    base_doc = read_svm(base)
+    ranges = known_ranges(app_dir, Path(settings.setups_root), base_doc.vehicle_class)
+    proposals = propose(problems, base_doc, ranges, settings)
+    errors = validate(proposals, base_doc, ranges, problems, settings)
+    if errors:  # as regras nunca deveriam gerar isso
+        raise RuntimeError("proposta inválida: " + "; ".join(errors))
+
+    phases = [p for l in laps for cs in l.corners for p in cs.phases.values()]
+    floors = [p.floor_clearance_mm for p in phases if p.floor_clearance_mm is not None]
+    # Mesma medida do diagnóstico: mediana entre as voltas, por curva; mostra a pior curva.
+    by_corner: dict[int, list[float]] = {}
+    for l in laps:
+        for cs in l.corners:
+            w = cs.phases["saida"].wheelspin_max
+            if w is not None:
+                by_corner.setdefault(cs.corner, []).append(w)
+    spins = [float(np.median(v)) for v in by_corner.values()]
+    return SuggestResult(
+        setup_label=label,
+        laps_used=len(laps),
+        zone=zone,
+        problems=problems,
+        proposals=proposals,
+        base_path=base,
+        base_doc=base_doc,
+        ranges=ranges,
+        warnings=warnings,
+        floor_min_mm=min(floors) if floors else None,
+        wheelspin_max=max(spins) if spins else None,
+    )
+
+
+def apply(result: SuggestResult, app_dir: Path, settings: CoachSettings) -> Path:
+    if not result.proposals:
+        raise ValueError("nada a gravar: nenhuma mudança proposta")
+    current = read_svm(result.base_path)
+    changes = [c for p in result.proposals for c in p.changes]
+    for c in changes:
+        line = current.get(c.section, c.key)
+        if line is None or line.index != c.old_index:
+            raise ValueError(f"o setup base mudou desde a análise ({c.section}.{c.key}); rode suggest de novo")
+    displays = {}
+    for c in changes:
+        r = result.ranges.get((c.section, c.key))
+        text = r.displays.get(c.new_index) if r else None
+        if text:
+            displays[(c.section, c.key)] = text
+    return save_new_version(result.base_path, changes, displays)

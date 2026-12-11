@@ -60,6 +60,7 @@ def test_unknown_setup_label(tmp_path, capsys, monkeypatch):
     from tests.core.test_session_analysis import make_session
 
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    _isolated_settings(tmp_path)
     s = make_session(tmp_path)
     meta = _json.loads((s / "session.json").read_text("utf-8"))
     meta["laps"][0]["setup_label"] = None
@@ -108,3 +109,57 @@ def test_feel_cli_errors(tmp_path, capsys):
         assert "Traceback" not in captured.err + captured.out
     assert main(["feel", str(s), "--lap", "9", "C5", "entrada", "understeer"]) == 2
     assert main(["feel", str(tmp_path / "nada"), "--lap", "1", "C5", "entrada", "understeer"]) == 2
+
+
+def _isolated_settings(tmp_path):
+    """Nunca usar a pasta real de setups do LMU nos testes."""
+    import json as _json
+
+    app = tmp_path / "appdata" / "LMUSetupCoach"
+    app.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "setups_vazio").mkdir(exist_ok=True)
+    (app / "settings.json").write_text(_json.dumps({"setups_root": str(tmp_path / "setups_vazio")}), "utf-8")
+
+
+def test_suggest_cli(tmp_path, capsys, monkeypatch):
+    import json as _json
+    import shutil
+
+    from lmu_setup_coach.core.feelings import set_feeling
+    from tests.core.test_suggest import FIXT
+    from tests.core.test_session_analysis import make_session
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    s = make_session(tmp_path)
+    meta = _json.loads((s / "session.json").read_text("utf-8"))
+    meta["laps"][1].update(complete=True, lap_time=108.5, setup_id="abc", setup_label="FSS Corvette 1.5.0")
+    (s / "session.json").write_text(_json.dumps(meta), "utf-8")
+    set_feeling(s, 1, 1, "entrada", "understeer")
+    base = tmp_path / "Meu.svm"
+    shutil.copyfile(FIXT / "wg_loaded.svm", base)
+    from lmu_setup_coach.core.known_ranges import save_rest_ranges
+    from lmu_setup_coach.core.setup_keymap import garage_to_svm
+    from lmu_setup_coach.core.svm import read_svm
+
+    save_rest_ranges(tmp_path / "appdata" / "LMUSetupCoach", read_svm(base).vehicle_class,
+                     garage_to_svm(_json.loads((FIXT / "garage_wg.json").read_text("utf-8"))))
+    assert main(["suggest", str(s), "--base", str(base)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Sugestões para FSS Corvette 1.5.0")
+    assert "Balanço de freio (para trás)" in out
+    assert not (tmp_path / "Meu_V2.svm").exists()
+    assert main(["suggest", str(s), "--base", str(base), "--save"]) == 0
+    assert "Gravado:" in capsys.readouterr().out
+    assert (tmp_path / "Meu_V2.svm").exists()
+
+
+def test_suggest_cli_unresolved_base(tmp_path, capsys, monkeypatch):
+    from tests.core.test_session_analysis import make_session
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    _isolated_settings(tmp_path)
+    s = make_session(tmp_path)
+    code = main(["suggest", str(s), "--save"])
+    captured = capsys.readouterr()
+    assert code == 2 and "Traceback" not in captured.err + captured.out
+    assert "--base" in captured.err

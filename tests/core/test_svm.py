@@ -74,3 +74,16 @@ def test_adjustable():
 def test_unknown_key_raises():
     with pytest.raises(KeyError):
         render_with_changes(read_svm(FIX), {("SUSPENSION", "Nope"): 1})
+
+
+def test_render_with_display():
+    from lmu_setup_coach.core.svm import parse_svm, render_with_changes
+
+    doc = parse_svm("[SUSPENSION]\r\nFrontAntiSwaySetting=10//P10\r\nRearAntiSwaySetting=3//P3\r\n")
+    out = render_with_changes(
+        doc,
+        {("SUSPENSION", "FrontAntiSway"): 9, ("SUSPENSION", "RearAntiSway"): 4},
+        {("SUSPENSION", "FrontAntiSway"): "P9"},
+    )
+    assert "FrontAntiSwaySetting=9//P9\r\n" in out
+    assert "RearAntiSwaySetting=4\r\n" in out

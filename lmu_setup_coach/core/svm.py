@@ -78,13 +78,22 @@ def _line_ending(raw: str) -> str:
     return ""
 
 
-def render_with_changes(doc: SvmDocument, changes: dict[tuple[str, str], int]) -> str:
+def render_with_changes(
+    doc: SvmDocument,
+    changes: dict[tuple[str, str], int],
+    displays: dict[tuple[str, str], str] | None = None,
+) -> str:
+    """Troca só o índice das chaves alteradas. Com texto legível conhecido para a
+    chave, grava `//<texto>`; sem ele, a linha fica sem comentário (o jogo aceita)."""
     lines = list(doc.lines)
+    displays = displays or {}
     for (section, key), new_index in changes.items():
         s = doc.get(section, key)
         if s is None:
             raise KeyError(f"{section}.{key}")
-        lines[s.line_no] = f"{key}Setting={int(new_index)}{_line_ending(lines[s.line_no])}"
+        text = displays.get((section, key))
+        comment = f"//{text}" if text else ""
+        lines[s.line_no] = f"{key}Setting={int(new_index)}{comment}{_line_ending(lines[s.line_no])}"
     return "".join(lines)
 
 

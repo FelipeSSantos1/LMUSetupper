@@ -124,3 +124,10 @@ def test_feeling_blocks_candidate_from_other_phase():
         DOC, RANGES, S,
     )
     assert by_param(props).keys() == {"brake_bias", "tc_map"}
+
+
+def test_feeling_wins_over_many_opposite_data():
+    problems = [P("mais_rotacao", corner=1, phase="entrada", source="sensacao")] + [
+        P("menos_rotacao", corner=c, phase="entrada") for c in (2, 3, 4)
+    ]
+    assert [(p.param, p.delta) for p in propose(problems, DOC, RANGES, S)] == [("brake_bias", 1)]

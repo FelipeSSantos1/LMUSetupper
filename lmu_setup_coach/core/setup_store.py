@@ -42,7 +42,11 @@ def next_version_stem(stem: str, existing_stems: Iterable[str]) -> str:
     return f"{base}_V{highest + 1}"
 
 
-def save_new_version(base_path: Path, changes: list[ChangeRecord]) -> Path:
+def save_new_version(
+    base_path: Path,
+    changes: list[ChangeRecord],
+    displays: dict[tuple[str, str], str] | None = None,
+) -> Path:
     folder = base_path.parent
     # Inclui .json órfãos (o usuário pode apagar só o .svm de uma versão).
     existing = [p.stem for p in folder.glob("*.svm")] + [p.stem for p in folder.glob("*.json")]
@@ -54,7 +58,7 @@ def save_new_version(base_path: Path, changes: list[ChangeRecord]) -> Path:
             raise FileExistsError(p)
 
     doc = read_svm(base_path)
-    text = render_with_changes(doc, {(c.section, c.key): c.new_index for c in changes})
+    text = render_with_changes(doc, {(c.section, c.key): c.new_index for c in changes}, displays)
     meta = {
         "base": base_path.name,
         "created": datetime.now().isoformat(timespec="seconds"),

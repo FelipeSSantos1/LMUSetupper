@@ -166,17 +166,8 @@ def _fmt(v, fmt: str) -> str:
 def cmd_analyze(a) -> int:
     from .core.session_analysis import analyze_session
 
-    rec_dir = _app_dir() / "recordings"
-    if a.session:
-        session = Path(a.session)
-    else:
-        sessions = sorted(p for p in rec_dir.glob("*") if (p / "session.json").exists()) if rec_dir.exists() else []
-        if not sessions:
-            print(f"Nenhuma sessão gravada em {rec_dir}.", file=sys.stderr)
-            return 2
-        session = sessions[-1]
-    if not (session / "session.json").exists():
-        print(f"Sessão não encontrada: {session}", file=sys.stderr)
+    session = _resolve_session(a.session)
+    if session is None:
         return 2
 
     track, laps, warnings = analyze_session(session, _app_dir())
@@ -201,6 +192,101 @@ def cmd_analyze(a) -> int:
                 f" · balanço {balance} · folga {_fmt(min(clearances) if clearances else None, '{:.0f} mm')}"
                 f" · patinação {_fmt(None if spin is None else max(spin, 0.0) * 100, '{:.0f}%')}"
             )
+    return 0
+
+
+def _resolve_session(arg: str | None) -> Path | None:
+    """Pasta da sessão pedida, ou a mais recente; None (com mensagem) se não houver."""
+    rec_dir = _app_dir() / "recordings"
+    if arg:
+        session = Path(arg)
+    else:
+        sessions = sorted(p for p in rec_dir.glob("*") if (p / "session.json").exists()) if rec_dir.exists() else []
+        if not sessions:
+            print(f"Nenhuma sessão gravada em {rec_dir}.", file=sys.stderr)
+            return None
+        session = sessions[-1]
+    if not (session / "session.json").exists():
+        print(f"Sessão não encontrada: {session}", file=sys.stderr)
+        return None
+    return session
+
+
+def _setting_text(ranges, doc, section: str, key: str, index: int) -> str:
+    r = ranges.get((section, key))
+    if r and r.displays.get(index):
+        return r.displays[index]
+    line = doc.get(section, key)
+    if line is not None and line.index == index and line.display:
+        return line.display
+    return f"#{index}"
+
+
+def cmd_calibrate(a) -> int:
+    from .core.settings import load_settings
+    from .core.suggest import calibrate
+
+    session = _resolve_session(a.session)
+    if session is None:
+        return 2
+    try:
+        zone = calibrate(session, _app_dir(), load_settings(_app_dir()))
+    except ValueError as e:
+        print(f"Não foi possível calibrar: {e}", file=sys.stderr)
+        return 2
+    print(f"Zona neutra de {zone.car} · {zone.track}: {zone.describe()} "
+          f"(centro {zone.center_deg:+.2f}°, {zone.laps} voltas de {zone.source_setup or 'setup desconhecido'})")
+    return 0
+
+
+def cmd_suggest(a) -> int:
+    from .core.settings import load_settings
+    from .core.suggest import apply, suggest_for_session
+
+    session = _resolve_session(a.session)
+    if session is None:
+        return 2
+    app, settings = _app_dir(), load_settings(_app_dir())
+    try:
+        r = suggest_for_session(session, app, settings, Path(a.base) if a.base else None)
+    except ValueError as e:
+        print(f"Não foi possível sugerir: {e}", file=sys.stderr)
+        return 2
+
+    print(f"Sugestões para {r.setup_label or r.base_path.stem} · {r.laps_used} voltas · zona neutra {r.zone.describe()}")
+    for w in r.warnings:
+        print(f"Aviso: {w}")
+    for i, p in enumerate(r.proposals, 1):
+        c = p.changes[0]
+        old = _setting_text(r.ranges, r.base_doc, c.section, c.key, c.old_index)
+        new = _setting_text(r.ranges, r.base_doc, c.section, c.key, c.new_index)
+        clicks = abs(p.delta)
+        print(f"{i}. {p.label}: {old} → {new} ({clicks} clique{'s' if clicks > 1 else ''})")
+        print("   " + " · ".join(p.reasons))
+    floor = "--" if r.floor_min_mm is None else f"{r.floor_min_mm:.0f} mm"
+    spin = "--" if r.wheelspin_max is None else f"{r.wheelspin_max * 100:.0f}%"
+    cats = {p.category for p in r.proposals}
+    quiet = []
+    if "assoalho" not in cats:
+        quiet.append(f"assoalho (folga mínima {floor}, limite {settings.floor_min_mm:.0f} mm)")
+    if "balanco" not in cats:
+        quiet.append(f"balanço (dentro da zona neutra {r.zone.describe()})")
+    if "tracao" not in cats:
+        quiet.append(f"tração (patinação máx. {spin}, limite {settings.wheelspin_max * 100:.0f}%)")
+    if not r.proposals:
+        print("Nada a mudar: " + " · ".join(quiet))
+        return 0
+    if quiet:
+        print("Sem mudança: " + " · ".join(quiet))
+    if not a.save:
+        print("Para gravar: suggest --save")
+        return 0
+    try:
+        out = apply(r, app, settings)
+    except (ValueError, FileExistsError) as e:
+        print(f"Não gravado: {e}", file=sys.stderr)
+        return 2
+    print(f"Gravado: {out}")
     return 0
 
 
@@ -260,6 +346,16 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--car", required=True, help="VehicleClassSetting do .svm")
     g.add_argument("--setups", default=str(DEFAULT_SETUPS))
     g.set_defaults(func=cmd_ranges)
+
+    ca = sub.add_parser("calibrate", help="recalcula a zona neutra de balanço com uma sessão")
+    ca.add_argument("session", nargs="?")
+    ca.set_defaults(func=cmd_calibrate)
+
+    su = sub.add_parser("suggest", help="propõe até 3 ajustes de setup para a sessão")
+    su.add_argument("session", nargs="?")
+    su.add_argument("--base", help="arquivo .svm base (quando o setup não foi identificado)")
+    su.add_argument("--save", action="store_true", help="grava o _Vn ao lado do setup base")
+    su.set_defaults(func=cmd_suggest)
 
     fe = sub.add_parser("feel", help="marca o que você sentiu numa curva/fase")
     fe.add_argument("session")

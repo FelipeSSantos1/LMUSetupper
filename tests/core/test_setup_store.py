@@ -75,3 +75,20 @@ def test_never_overwrites(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         save_new_version(base, ch)
     assert (tmp_path / "X_V2.svm").read_text("utf-8") == "original"
+
+
+def test_save_with_displays(tmp_path):
+    import shutil
+    from pathlib import Path as _P
+
+    from lmu_setup_coach.core.setup_store import ChangeRecord, save_new_version
+
+    base = tmp_path / "Base.svm"
+    shutil.copyfile(_P(__file__).parent.parent / "fixtures" / "wg_loaded.svm", base)
+    out = save_new_version(
+        base,
+        [ChangeRecord("SUSPENSION", "FrontAntiSway", 10, 9, "teste", [], "regra")],
+        {("SUSPENSION", "FrontAntiSway"): "P9"},
+    )
+    assert out.name == "Base_V2.svm"
+    assert "FrontAntiSwaySetting=9//P9" in out.read_text("utf-8")

@@ -106,12 +106,14 @@ def _viable(param, delta, problem, doc, ranges, felt, settings) -> bool:
 
 
 def _drop_opposed(problems: list[Problem]) -> list[Problem]:
-    """Na mesma fase, pedidos opostos de rotação não cabem numa mudança global: fica o
-    lado com mais peso (sensação pesa 2); empate descarta os dois."""
+    """Na mesma fase, pedidos opostos de rotação não cabem numa mudança global.
+    Se o piloto marcou sensação na fase, decidem as sensações (os dados opostos saem);
+    senão, fica o lado dos dados com mais peso. Empate descarta os dois lados."""
     keep = []
     for phase in {p.phase for p in problems if p.kind in INTENT_SIGN}:
         same = [p for p in problems if p.kind in INTENT_SIGN and p.phase == phase]
-        net = sum(INTENT_SIGN[p.kind] * p.weight for p in same)
+        felt = [p for p in same if p.source == "sensacao"]
+        net = sum(INTENT_SIGN[p.kind] * p.weight for p in (felt or same))
         if net:
             keep += [p for p in same if INTENT_SIGN[p.kind] * net > 0]
     return [p for p in problems if p.kind not in INTENT_SIGN] + keep

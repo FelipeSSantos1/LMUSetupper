@@ -79,13 +79,18 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
 
     wheelspin = None
     if phase == "saida" and lap.has("wheel_speed_rl") and lap.has("long_ground_vel_rl"):
+        speed_ph = lap["speed"][mask]
         slips = []
+        grounded = np.ones(int(mask.sum()), dtype=bool)
         for w in ("rl", "rr"):
             v = np.abs(lap[f"long_ground_vel_{w}"][mask])
+            # Roda no ar (zebra): o jogo informa velocidade de contato ~0; não é patinação.
+            grounded &= v >= 0.5 * speed_ph
             ratio = lap[f"wheel_speed_{w}"][mask] / np.maximum(v, 1.0)
             slips.append(ratio / _wheel_calibration(lap, w) - 1.0)
-        # Percentil alto em vez do máximo: picos isolados (zebra, roda no ar) não dominam.
-        wheelspin = float(np.percentile((slips[0] + slips[1]) / 2, WHEELSPIN_PERCENTILE))
+        both = ((slips[0] + slips[1]) / 2)[grounded]
+        # Percentil alto em vez do máximo: picos isolados não dominam.
+        wheelspin = float(np.percentile(both, WHEELSPIN_PERCENTILE)) if len(both) else None
 
     on_asphalt = np.ones(int(mask.sum()), dtype=bool)
     for w in W:

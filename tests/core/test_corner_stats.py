@@ -156,3 +156,14 @@ def test_floor_axle(tmp_path):
     _, _, stats = _analyze(rows, tmp_path, "b.csv")
     assert stats[0].phases["meio"].floor_axle == "front"
     assert stats[0].phases["meio"].floor_clearance_mm == pytest.approx(12.0, abs=0.5)
+
+
+def test_wheelspin_ignores_wheel_off_ground(tmp_path):
+    # Dado real (WG C5): roda traseira no ar -> long_ground_vel = 0 em várias amostras.
+    rows = make_lap()
+    lap0 = load_lap(write_csv(rows, tmp_path / "a.csv"))
+    for i, (r, d) in enumerate(zip(rows, lap0.dist)):
+        if 270 <= d <= 300 and i % 3 == 0:
+            r["long_ground_vel_rr"] = 0.0
+    _, _, stats = _analyze(rows, tmp_path, "b.csv")
+    assert stats[0].phases["saida"].wheelspin_max == pytest.approx(0.0, abs=0.01)
