@@ -23,6 +23,7 @@ class LapAnalysis:
     lap_time: float | None
     setup_label: str | None
     corners: list[CornerStats]
+    setup_id: str | None = None
 
 
 def analyze_session(
@@ -78,6 +79,7 @@ def analyze_session(
             lap_time=l.get("lap_time"),
             setup_label=l.get("setup_label"),
             corners=corner_stats(lap, track_map, packers[l.get("setup_id")]),
+            setup_id=l.get("setup_id"),
         )
         for l, lap in loaded
     ]
