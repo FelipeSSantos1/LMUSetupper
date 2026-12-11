@@ -1,0 +1,35 @@
+import math
+from types import SimpleNamespace as NS
+
+from lmu_setup_coach.core.telemetry import sample_from_raw
+
+
+def _v(x=0.0, y=0.0, z=0.0):
+    return NS(x=x, y=y, z=z)
+
+
+def _wheel(lat, lon, rh=0.05):
+    return NS(mLateralGroundVel=lat, mLongitudinalGroundVel=lon, mRideHeight=rh, mSuspForce=1000.0)
+
+
+def _telem(wheels):
+    return NS(
+        mElapsedTime=12.5, mLapNumber=3, mLapInvalidated=False,
+        mPos=_v(10.0, 1.0, -20.0), mLocalVel=_v(3.0, 0.0, -4.0), mLocalAccel=_v(5.0, 0.0, -2.0),
+        mLocalRot=_v(0.0, 0.3, 0.0), mUnfilteredThrottle=0.8, mUnfilteredBrake=0.0,
+        mUnfilteredSteering=-0.1, mFrontRideHeight=0.04, mRearRideHeight=0.07,
+        mFront3rdDeflection=0.01, mRear3rdDeflection=0.02, mWheels=wheels,
+    )
+
+
+def test_sample_fields():
+    wheels = [_wheel(1.0, 10.0), _wheel(0.0, 0.0), _wheel(-1.0, -10.0), _wheel(2.0, 10.0, rh=0.002)]
+    s = sample_from_raw(_telem(wheels), NS(mLapDist=812.0, mInPits=True), t=12.5)
+    assert s.lap == 3 and s.lap_dist == 812.0 and s.in_pits is True
+    assert (s.pos_x, s.pos_z) == (10.0, -20.0)
+    assert math.isclose(s.speed, 5.0)
+    assert math.isclose(s.slip_angle[0], math.atan2(1.0, 10.0))
+    assert s.slip_angle[1] == 0.0
+    assert math.isclose(s.slip_angle[2], math.atan2(-1.0, 10.0))
+    assert s.ride_height[3] == 0.002
+    assert s.yaw_rate == 0.3 and s.front_ride_height == 0.04

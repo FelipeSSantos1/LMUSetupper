@@ -1,0 +1,110 @@
+"""Segmenta a telemetria em voltas e grava CSV por volta + session.json."""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+from dataclasses import asdict, fields
+from datetime import datetime
+from pathlib import Path
+
+from .telemetry import Sample, SessionInfo
+
+# Se a primeira amostra de uma volta já está além disto, a gravação começou no meio dela.
+MID_LAP_START_M = 50.0
+_WHEEL_SUFFIX = ("fl", "fr", "rl", "rr")
+
+
+def _safe(name: str) -> str:
+    return re.sub(r"[^\w.-]+", "_", name).strip("_") or "x"
+
+
+def _row(s: Sample) -> dict:
+    row: dict = {}
+    for f in fields(Sample):
+        v = getattr(s, f.name)
+        if isinstance(v, tuple):
+            for suffix, x in zip(_WHEEL_SUFFIX, v):
+                row[f"{f.name}_{suffix}"] = x
+        else:
+            row[f.name] = v
+    return row
+
+
+class LapRecorder:
+    def __init__(self, out_dir: Path):
+        self.out_dir = Path(out_dir)
+        self._info: SessionInfo | None = None
+        self._dir: Path | None = None
+        self._laps: list[dict] = []
+        self._cur: list[Sample] = []
+
+    def feed(self, info: SessionInfo, s: Sample) -> None:
+        if info != self._info:
+            self._finish_lap(next_t=None)
+            self._start_session(info)
+        if self._cur and s.lap != self._cur[0].lap:
+            next_t = s.t if s.lap == self._cur[0].lap + 1 else None
+            self._finish_lap(next_t=next_t)
+        self._cur.append(s)
+
+    def close(self) -> None:
+        self._finish_lap(next_t=None)
+
+    def _start_session(self, info: SessionInfo) -> None:
+        self._info = info
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        base = f"{stamp}_{_safe(info.track_name)}_{_safe(info.vehicle_name)}"
+        d = self.out_dir / base
+        n = 2
+        while d.exists():
+            d = self.out_dir / f"{base}_{n}"
+            n += 1
+        d.mkdir(parents=True)
+        self._dir = d
+        self._laps = []
+        self._write_session()
+
+    def _lap_path(self, lap: int) -> Path:
+        assert self._dir is not None
+        stem = f"lap_{lap:03d}"
+        p = self._dir / f"{stem}.csv"
+        suffix = ord("b")
+        while p.exists():
+            p = self._dir / f"{stem}_{chr(suffix)}.csv"
+            suffix += 1
+        return p
+
+    def _finish_lap(self, next_t: float | None) -> None:
+        if not self._cur or self._dir is None:
+            self._cur = []
+            return
+        samples = self._cur
+        self._cur = []
+        first = samples[0]
+        complete = (
+            next_t is not None
+            and first.lap_dist <= MID_LAP_START_M
+            and not any(s.in_pits for s in samples)
+        )
+        path = self._lap_path(first.lap)
+        with open(path, "x", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(_row(first)))
+            w.writeheader()
+            w.writerows(_row(s) for s in samples)
+        self._laps.append(
+            {
+                "lap": first.lap,
+                "file": path.name,
+                "complete": complete,
+                "invalid": any(s.lap_invalid for s in samples),
+                "lap_time": (next_t - first.t) if complete else None,
+            }
+        )
+        self._write_session()
+
+    def _write_session(self) -> None:
+        assert self._dir is not None and self._info is not None
+        data = {**asdict(self._info), "laps": self._laps}
+        (self._dir / "session.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")

@@ -1,0 +1,143 @@
+"""Leitura da shared memory do LMU (LMU_Data) e conversão para Sample."""
+
+from __future__ import annotations
+
+import ctypes
+import math
+import sys
+from dataclasses import dataclass
+
+Wheels = tuple[float, float, float, float]  # FL, FR, RL, RR
+
+
+@dataclass
+class Sample:
+    t: float
+    lap: int
+    lap_dist: float
+    lap_invalid: bool
+    in_pits: bool
+    pos_x: float
+    pos_z: float
+    speed: float
+    throttle: float
+    brake: float
+    steering: float
+    ride_height: Wheels
+    front_ride_height: float
+    rear_ride_height: float
+    slip_angle: Wheels
+    accel_lat: float
+    accel_long: float
+    yaw_rate: float
+    susp_force: Wheels
+    front_3rd_deflection: float
+    rear_3rd_deflection: float
+
+
+@dataclass(frozen=True)
+class SessionInfo:
+    vehicle_name: str
+    vehicle_model: str
+    vehicle_class: str
+    track_name: str
+
+
+def _slip(lat: float, lon: float) -> float:
+    if abs(lat) < 1e-6 and abs(lon) < 1e-6:
+        return 0.0
+    return math.atan2(lat, abs(lon))
+
+
+def _wheels(wheels, attr: str) -> Wheels:
+    return tuple(float(getattr(wheels[i], attr)) for i in range(4))  # type: ignore[return-value]
+
+
+def sample_from_raw(telem, scoring, t: float) -> Sample:
+    w = telem.mWheels
+    v = telem.mLocalVel
+    return Sample(
+        t=t,
+        lap=int(telem.mLapNumber),
+        lap_dist=float(scoring.mLapDist),
+        lap_invalid=bool(telem.mLapInvalidated),
+        in_pits=bool(scoring.mInPits),
+        pos_x=float(telem.mPos.x),
+        pos_z=float(telem.mPos.z),
+        speed=math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z),
+        throttle=float(telem.mUnfilteredThrottle),
+        brake=float(telem.mUnfilteredBrake),
+        steering=float(telem.mUnfilteredSteering),
+        ride_height=_wheels(w, "mRideHeight"),
+        front_ride_height=float(telem.mFrontRideHeight),
+        rear_ride_height=float(telem.mRearRideHeight),
+        slip_angle=tuple(_slip(w[i].mLateralGroundVel, w[i].mLongitudinalGroundVel) for i in range(4)),  # type: ignore[arg-type]
+        accel_lat=float(telem.mLocalAccel.x),
+        accel_long=float(telem.mLocalAccel.z),
+        yaw_rate=float(telem.mLocalRot.y),
+        susp_force=_wheels(w, "mSuspForce"),
+        front_3rd_deflection=float(telem.mFront3rdDeflection),
+        rear_3rd_deflection=float(telem.mRear3rdDeflection),
+    )
+
+
+def _text(raw: bytes) -> str:
+    return bytes(raw).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+
+
+def mapping_exists(name: str) -> bool:
+    """True se o jogo criou o arquivo mapeado (mmap com tagname criaria um vazio)."""
+    if sys.platform != "win32":
+        return False
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenFileMappingW.restype = ctypes.c_void_p
+    handle = kernel32.OpenFileMappingW(0x0004, False, name)  # FILE_MAP_READ
+    if not handle:
+        return False
+    kernel32.CloseHandle(ctypes.c_void_p(handle))
+    return True
+
+
+class LmuTelemetry:
+    def __init__(self) -> None:
+        self._mmap = None
+
+    def open(self) -> bool:
+        from ..thirdparty.pyLMUSharedMemory.lmu_data import LMUConstants, LMUObjectOut
+        from ..thirdparty.pyLMUSharedMemory.lmu_mmap import MMapControl
+
+        if not mapping_exists(LMUConstants.LMU_SHARED_MEMORY_FILE):
+            return False
+        self._mmap = MMapControl(LMUConstants.LMU_SHARED_MEMORY_FILE, LMUObjectOut)
+        self._mmap.create(access_mode=0)
+        return True
+
+    def read(self) -> tuple[SessionInfo, Sample] | None:
+        if self._mmap is None:
+            return None
+        self._mmap.update()
+        data = self._mmap.data
+        tel = data.telemetry
+        if not tel.playerHasVehicle:
+            return None
+        telem = tel.telemInfo[tel.playerVehicleIdx]
+        scoring = data.scoring
+        veh = None
+        for i in range(scoring.scoringInfo.mNumVehicles):
+            if scoring.vehScoringInfo[i].mIsPlayer:
+                veh = scoring.vehScoringInfo[i]
+                break
+        if veh is None:
+            return None
+        info = SessionInfo(
+            vehicle_name=_text(telem.mVehicleName),
+            vehicle_model=_text(telem.mVehicleModel),
+            vehicle_class=_text(veh.mVehicleClass),
+            track_name=_text(telem.mTrackName),
+        )
+        return info, sample_from_raw(telem, veh, float(telem.mElapsedTime))
+
+    def close(self) -> None:
+        if self._mmap is not None:
+            self._mmap.close()
+            self._mmap = None
