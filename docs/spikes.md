@@ -75,7 +75,7 @@ Depois verifique no `garage.json`: traz mín/máx/passo de cada ajuste? traz o *
 
 4. Na garagem do LMU, sem reiniciar o jogo: o `_V2` aparece na lista? Carrega? A barra dianteira mostra o valor novo?
 
-**Achado:**
+**Achado (2026-12-11):** `FSS Corvette 1.5.0_V2.svm` gerado pelo app com `FrontAntiSwaySetting=9` (comentário `//` removido). **Sem reiniciar o jogo:** aparece na lista da garagem, carrega e mostra P9. → Gravar `.svm` na pasta da pista funciona; o comentário legível é opcional para o jogo.
 
 ## Faixas de cliques (apoio à Q5)
 
@@ -95,5 +95,5 @@ Se souber abrir `http://localhost:6397/` no navegador com o jogo aberto, veja se
 ---
 
 ## Decisão (preencher no fim)
-- [ ] Gravar `.svm` na pasta de setups (padrão)
+- [x] Gravar `.svm` na pasta de setups (padrão) — confirmado na Q3
 - [ ] Exportar texto para digitar na garagem (fallback)
