@@ -56,7 +56,12 @@ Com o carro **na garagem** (tela de setup aberta), rode:
 Observação: com o jogo aberto fora da garagem o endpoint respondeu **404** durante o desenvolvimento. Teste: (a) na tela de setup, (b) no carro na pista, (c) no menu. Anote em qual funciona.
 Depois verifique no `garage.json`: traz mín/máx/passo de cada ajuste? traz o **nome do setup** carregado?
 
-**Achado:**
+**Achado (2026-12-11, Watkins Glen, tela de setup aberta):**
+- **Q2:** funciona com a tela de setup aberta (fora dela dava 404). 173 chaves: `VM_*` (gerais, ex. `VM_FRONT_ANTISWAY`) e `WM_*-W_FL/FR/RL/RR` (por roda, ex. `WM_CAMBER-W_FL`), além de `gearGraph`, `symmetric`. Cada ajuste traz `value` (índice do clique, o mesmo número do `.svm`), `stringValue` (texto legível), `minValue`, `maxValue`, `available`, `lastSavedStringValue`.
+- **Q5 respondida:** faixa vem do jogo. `maxValue` parece ser a **quantidade de opções** (faixa válida `0..maxValue-1`): pressão do freio `value=80` = "120 kgf (100%)" com `maxValue=81`; ARB `maxValue=29` (P0–P28). Confirmar com 1–2 ajustes no limite.
+- **Q8:** o JSON **não traz o nome do setup**. Mas dá para identificar o `.svm` carregado comparando os valores com os arquivos da pasta da pista: 9 de 9 ajustes testados bateram **só** com `FSS Corvette 1.5.0.svm`. → estratégia do app: casar REST × `.svm` da pasta da pista; se houver empate ou nenhum, o piloto escolhe.
+- É preciso uma tabela de nomes REST ↔ `.svm` (ex.: `VM_FRONT_ANTISWAY` ↔ `[SUSPENSION] FrontAntiSwaySetting`, `WM_CAMBER-W_FL` ↔ `[FRONTLEFT] CamberSetting`) — o `LMU_CARSETUP_MAP` do TinyPedal serve de base.
+- `stringValue` dá o texto legível de cada clique → o app pode reescrever o comentário `//...` do `.svm` corretamente para o valor atual; para outros cliques, só depois de vê-los (ou removendo o comentário, a confirmar na Q3).
 
 ## Q3 — O jogo aceita um `_V2` gerado?
 1. Escolha um setup, ex. `HYMO 1.4.3 Z06 BAH ER`.

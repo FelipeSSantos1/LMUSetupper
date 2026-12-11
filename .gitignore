@@ -5,3 +5,4 @@ dist/
 build/
 .superpowers/
 .pytest_cache/
+garage.json
