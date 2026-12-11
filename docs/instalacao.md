@@ -2,7 +2,7 @@
 
 ## O que você precisa
 
-- Windows 11 com o **Microsoft Edge WebView2** (já vem no Windows 11 atualizado). Sem ele, a janela do app não abre; use `LMUSetupCoach.exe --browser` para abrir no navegador.
+- Windows 11 com o **Microsoft Edge WebView2** (já vem no Windows 11 atualizado). Sem ele, a janela do app não abre e o app avisa numa caixa de diálogo. (O modo `--browser` só existe ao rodar com Python num terminal: `python -m lmu_setup_coach.app --browser`; o `.exe` não tem terminal para encerrá-lo.)
 - Le Mans Ultimate com **Settings > Gameplay > Enable Plugins** ligado (é o que libera a telemetria).
 - Para usar a IA com o **Claude CLI**: o `claude` instalado e logado neste PC. DeepSeek e Gemini só pedem a chave, salva nas Configurações.
 

@@ -47,10 +47,12 @@ def save_new_version(
     changes: list[ChangeRecord],
     displays: dict[tuple[str, str], str] | None = None,
     intents: list[dict] | None = None,
+    reserved_stems: Iterable[str] = (),
 ) -> Path:
+    """reserved_stems: nomes que já existem fora da pasta (ex.: versões vistas nas gravações)."""
     folder = base_path.parent
     # Inclui .json órfãos (o usuário pode apagar só o .svm de uma versão).
-    existing = [p.stem for p in folder.glob("*.svm")] + [p.stem for p in folder.glob("*.json")]
+    existing = [p.stem for p in folder.glob("*.svm")] + [p.stem for p in folder.glob("*.json")] + list(reserved_stems)
     stem = next_version_stem(base_path.stem, existing)
     svm_path = folder / f"{stem}.svm"
     json_path = folder / f"{stem}.json"

@@ -111,7 +111,8 @@ def save_unnamed_version(
     recordings_dir: Path, setups_root: Path, car: str, track: str, setup_id: str
 ) -> Path:
     """Grava como _Vn o setup do jogo que não tem arquivo, partindo do .svm mais parecido."""
-    version = next((v for v in list_versions(recordings_dir, car, track, setups_root) if v.setup_id == setup_id), None)
+    versions = list_versions(recordings_dir, car, track, setups_root)
+    version = next((v for v in versions if v.setup_id == setup_id), None)
     if version is None:
         raise ValueError("setup desconhecido: nenhuma volta válida dele nesta pista e carro")
     if version.named:
@@ -126,11 +127,27 @@ def save_unnamed_version(
     if not candidates:
         raise ValueError(f"nenhum .svm na pasta da pista ({track_dir}) para usar de base")
 
-    best: tuple[Path, list[ChangeRecord]] | None = None
+    docs: dict[Path, object] = {}
     for path in candidates:
         try:
-            doc = read_svm(path)
+            docs[path] = read_svm(path)
         except (OSError, UnicodeDecodeError):
+            continue
+    # A pasta da pista mistura carros: só serve de base um arquivo da classe deste carro.
+    classes = {docs[track_dir / f"{v.label}.svm"].vehicle_class
+               for v in versions if v.named and (track_dir / f"{v.label}.svm") in docs}
+    if not classes:
+        classes = {d.vehicle_class for d in docs.values()}
+    classes.discard(None)
+    if len(classes) != 1:
+        raise ValueError(
+            "não sei qual é o carro dos arquivos da pasta da pista (há setups de mais de um carro e nenhuma "
+            "volta sua com um setup que tenha arquivo); dê algumas voltas com um setup salvo antes de salvar este")
+    (car_class,) = classes
+
+    best: tuple[Path, list[ChangeRecord]] | None = None
+    for path, doc in docs.items():
+        if doc.vehicle_class != car_class:
             continue
         changes = []
         for dotted, idx in values.items():
@@ -147,4 +164,4 @@ def save_unnamed_version(
     path, changes = best
     if not changes:
         raise ValueError(f"já existe um arquivo idêntico a esse setup: {path.stem}")
-    return save_new_version(path, changes)
+    return save_new_version(path, changes, reserved_stems=[v.label for v in versions if v.label])

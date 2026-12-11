@@ -630,7 +630,7 @@ def test_save_unnamed_writes_only_in_setups_root(vapi):
     api, track_dir = vapi
     rec_before = sorted(p.name for p in api._recordings.rglob("*"))
     out = api.save_unnamed("20261213_100000_c", "u1")
-    assert out["name"] == "FSS Corvette 1.5.0_V2"  # nenhum arquivo _V2 em disco ainda
+    assert out["name"] == "FSS Corvette 1.5.0_V3"  # as gravações já usam o número 2 (sem arquivo em disco)
     assert (track_dir / f"{out['name']}.svm").exists()
     assert sorted(p.name for p in api._recordings.rglob("*")) == rec_before
 

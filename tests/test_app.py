@@ -63,12 +63,12 @@ def test_run_stops_server_and_service_when_window_closes(config):
     assert len(json.loads((d / "session.json").read_text("utf-8"))["laps"]) >= 2
 
 
-def test_window_error_still_stops_everything(config):
+def test_window_error_still_stops_everything(config, capsys):
     def open_window(url):
         raise RuntimeError("janela falhou")
 
-    with pytest.raises(RuntimeError):
-        run(config, open_window=open_window, open_telemetry=lambda: None, fetch_garage=no_garage)
+    assert run(config, open_window=open_window, open_telemetry=lambda: None, fetch_garage=no_garage) == 2
+    assert "janela falhou" in capsys.readouterr().err  # o erro é dito, não engolido
     assert not [t for t in threading.enumerate() if t.name in ("recording-service", "coach-server")]
 
 
@@ -180,3 +180,52 @@ def test_selftest_fails_with_cause_when_assets_missing(tmp_path, monkeypatch, ca
     err = capsys.readouterr().err
     assert "selftest FALHOU" in err and "index.html" in err
     assert "selftest FALHOU" in out.read_text("utf-8")
+
+
+@pytest.fixture
+def windowed(monkeypatch):
+    """Simula o .exe sem console: sys.stderr é None e as mensagens vão para uma caixa de diálogo."""
+    shown = []
+    # (o pytest troca sys.stderr a cada fase do teste, então não dá para zerá-lo na fixture)
+    monkeypatch.setattr(app, "_has_console", lambda: False)
+    monkeypatch.setattr(app, "_message_box", lambda text: shown.append(text))
+    return shown
+
+
+def test_windowed_exe_shows_invalid_settings_in_a_dialog(tmp_path, windowed):
+    (tmp_path / "settings.json").write_text("{isto não é json", "utf-8")
+    assert main(["--app-dir", str(tmp_path), "--browser"]) == 2
+    assert len(windowed) == 1 and "Configurações inválidas" in windowed[0]
+
+
+def test_windowed_exe_shows_port_in_use_in_a_dialog(config, windowed):
+    busy = socket.socket()
+    busy.bind(("127.0.0.1", 0))
+    busy.listen(1)
+    try:
+        rc = run(replace(config, port=busy.getsockname()[1]), open_telemetry=lambda: None, fetch_garage=no_garage,
+                 open_window=lambda url: None)
+    finally:
+        busy.close()
+    assert rc == 2 and len(windowed) == 1 and "porta" in windowed[0]
+
+
+def test_window_failure_is_reported_not_swallowed(config, windowed):
+    def boom(url):
+        raise RuntimeError("WebView2 ausente")
+
+    rc = run(config, open_telemetry=lambda: None, fetch_garage=no_garage, open_window=boom)
+    assert rc == 2
+    assert len(windowed) == 1 and "WebView2" in windowed[0] and "--browser" not in windowed[0]
+
+
+def test_browser_mode_refuses_to_run_without_a_console(tmp_path, windowed):
+    # sem terminal ninguém consegue encerrar (Ctrl+C): o processo ficaria invisível para sempre
+    assert main(["--app-dir", str(tmp_path), "--browser"]) == 2
+    assert len(windowed) == 1 and "terminal" in windowed[0]
+
+
+def test_console_errors_still_go_to_stderr(tmp_path, capsys):
+    (tmp_path / "settings.json").write_text("{isto não é json", "utf-8")
+    assert main(["--app-dir", str(tmp_path), "--browser"]) == 2
+    assert "Configurações inválidas" in capsys.readouterr().err

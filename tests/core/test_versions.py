@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lmu_setup_coach.core.svm import read_svm
+from lmu_setup_coach.core.svm import read_svm, render_with_changes
 from lmu_setup_coach.core.versions import list_versions, save_unnamed_version
 
 FIXT = Path(__file__).parent.parent / "fixtures"
@@ -140,3 +140,55 @@ def test_unnamed_becomes_named_once_its_file_exists(saved_env):
     assert sorted(p.name for p in (setups / TRACK).glob("*.svm")) == [f"{LABEL}.svm", f"{LABEL}_V2.svm"]
     # sem a pasta de setups, o rótulo gravado continua valendo
     assert [v.named for v in list_versions(rec, CAR, TRACK)] == [False]
+
+
+def test_unnamed_save_never_reuses_a_number_the_recordings_already_use(saved_env):
+    rec, setups, _ = saved_env
+    # as gravações têm voltas de "..._V2", mas o arquivo _V2 foi apagado da pasta
+    write_session(rec, "20261211_090000_z", [lap(1, "old", f"{LABEL}_V2")])
+    out = save_unnamed_version(rec, setups, CAR, TRACK, "u1")
+    assert out.stem == f"{LABEL}_V3"
+    labels = [v.label for v in list_versions(rec, CAR, TRACK, setups)]
+    assert len(labels) == len(set(labels))
+
+
+def _other_car_file(setups, front_antisway_index, rear_antisway_index):
+    """Um .svm de outro carro (classe diferente) na mesma pasta de pista."""
+    doc = read_svm(FIXT / "wg_loaded.svm")
+    text = render_with_changes(doc, {("SUSPENSION", "FrontAntiSway"): front_antisway_index,
+                                     ("SUSPENSION", "RearAntiSway"): rear_antisway_index})
+    text = text.replace('VehicleClassSetting="Corvette_Z06_LMGT3R GT3 WEC2026"',
+                        'VehicleClassSetting="GT3 Porsche_911_GT3_R"')
+    assert "GT3 Porsche_911_GT3_R" in text
+    (setups / TRACK / "HYMO 1.5 992 WTG CQ.svm").write_text(text, "utf-8", newline="")
+
+
+def _two_changes_env(saved_env):
+    rec, setups, values = saved_env
+    doc = read_svm(FIXT / "wg_loaded.svm")
+    front = doc.get("SUSPENSION", "FrontAntiSway").index
+    rear = doc.get("SUSPENSION", "RearAntiSway").index
+    values = dict(values)
+    values["SUSPENSION.RearAntiSway"] = rear + 1  # u1 passa a diferir do arquivo do Corvette em 2 ajustes
+    shutil.rmtree(rec / "20261211_100000_a")
+    write_session(rec, "20261211_100000_a", [lap(1, "u1", None), lap(2, "u1", None)], setups={"u1": values})
+    _other_car_file(setups, front + 1, rear)  # o arquivo do Porsche difere de u1 em apenas 1
+    return rec, setups
+
+
+def test_unnamed_save_never_uses_another_cars_file_as_base(saved_env):
+    rec, setups = _two_changes_env(saved_env)
+    write_session(rec, "20261211_110000_b", [lap(1, "n1", LABEL)])  # o catálogo sabe qual é a classe do carro
+    out = save_unnamed_version(rec, setups, CAR, TRACK, "u1")
+    assert out.stem == f"{LABEL}_V2"
+    assert "Corvette_Z06_LMGT3R" in out.read_text("utf-8")
+    assert sorted(p.name for p in (setups / TRACK).glob("*.svm")) == [
+        "FSS Corvette 1.5.0.svm", "FSS Corvette 1.5.0_V2.svm", "HYMO 1.5 992 WTG CQ.svm"]
+
+
+def test_unnamed_save_refuses_when_it_cannot_tell_the_car(saved_env):
+    rec, setups = _two_changes_env(saved_env)
+    before = sorted(p.name for p in (setups / TRACK).iterdir())
+    with pytest.raises(ValueError, match="qual é o carro"):
+        save_unnamed_version(rec, setups, CAR, TRACK, "u1")
+    assert sorted(p.name for p in (setups / TRACK).iterdir()) == before

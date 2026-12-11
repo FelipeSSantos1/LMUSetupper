@@ -255,6 +255,34 @@ def test_body_over_64kb_is_413(srv):
     assert srv.fake.calls == []
 
 
+def test_negative_content_length_is_400_and_never_reads_forever(srv):
+    for host in (f"127.0.0.1:{srv.port}", "evil.com"):
+        s = socket.create_connection(("127.0.0.1", srv.port), timeout=3)
+        s.sendall((f"POST /api/sessions/a/suggest HTTP/1.1\r\nHost: {host}\r\n"
+                   f"Content-Type: application/json\r\nX-Coach-Token: {TOKEN}\r\nContent-Length: -1\r\n\r\n").encode())
+        first = s.recv(64)  # sem o conserto, o servidor espera o EOF e isto estoura o timeout de 3 s
+        assert first.startswith(b"HTTP/1.0 400") or first.startswith(b"HTTP/1.0 403"), first
+        s.close()
+    assert srv.fake.calls == []
+
+
+def test_a_stalled_body_does_not_hold_a_thread_forever(web, monkeypatch):
+    from lmu_setup_coach import server as server_mod
+
+    monkeypatch.setattr(server_mod, "REQUEST_TIMEOUT_S", 0.4)
+    s = CoachServer(FakeApi(), web, token=TOKEN)
+    s.start()
+    try:
+        c = socket.create_connection(("127.0.0.1", s.port), timeout=3)
+        c.sendall((f"POST /api/sessions/a/suggest HTTP/1.1\r\nHost: 127.0.0.1:{s.port}\r\n"
+                   f"Content-Type: application/json\r\nX-Coach-Token: {TOKEN}\r\nContent-Length: 500\r\n\r\n").encode())
+        first = c.recv(64)  # promete 500 bytes e não manda nenhum: o servidor desiste e responde
+        assert first.startswith(b"HTTP/1.0 408"), first
+        c.close()
+    finally:
+        s.stop()
+
+
 def test_unknown_route_is_404(srv):
     assert jreq(srv, "GET", "/api/nada")[0] == 404
     assert jreq(srv, "POST", "/api/status", "{}", JSON_H)[0] == 404

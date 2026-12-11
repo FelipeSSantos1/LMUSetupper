@@ -137,6 +137,28 @@ def selftest(out_file: Path | None = None) -> int:
     return 1 if problems else 0
 
 
+def _message_box(text: str) -> None:
+    """Caixa de diálogo do Windows: o .exe sem console não tem onde mostrar um erro."""
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(0, text, WINDOW_TITLE, 0x10)  # 0x10 = ícone de erro
+    except Exception:  # noqa: BLE001 - nada mais a fazer se nem a caixa abre
+        pass
+
+
+def _has_console() -> bool:
+    """False no .exe de janela (PyInstaller com console=False): sys.stderr é None."""
+    return sys.stderr is not None
+
+
+def _fail(message: str) -> None:
+    if _has_console():
+        print(message, file=sys.stderr)
+    else:
+        _message_box(message)
+
+
 def _wait_for_ctrl_c() -> None:
     threading.Event().wait()
 
@@ -153,10 +175,11 @@ def run(
     try:
         server.start()
     except OSError as e:
-        print(f"Não foi possível abrir a porta {config.port or 'automática'}: {e}. "
-              "Use --port com outra porta.", file=sys.stderr)
+        _fail(f"Não foi possível abrir a porta {config.port or 'automática'}: {e}. "
+              "Use --port com outra porta.")
         return 2
     service.start()
+    code = 0
     try:
         if config.browser:
             print(f"Aberto em {server.url} — Ctrl+C para encerrar.")
@@ -166,10 +189,14 @@ def run(
             (open_window or _open_webview)(server.url)
     except KeyboardInterrupt:
         pass
+    except Exception as e:  # noqa: BLE001 - sem isto o .exe sem console fecha sem dizer por quê
+        _fail(f"Não foi possível abrir a janela do app: {e}. Confira se o Microsoft Edge WebView2 está "
+              "instalado (veja docs/instalacao.md).")
+        code = 2
     finally:
         server.stop()
         service.stop()  # fecha a sessão e grava o session.json final
-    return 0
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -188,10 +215,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = load_settings(app_dir)
     except ValueError as e:
-        print(f"Configurações inválidas: {e}", file=sys.stderr)
+        _fail(f"Configurações inválidas: {e}")
+        return 2
+    if a.browser and not _has_console():
+        # Sem terminal ninguém consegue encerrar com Ctrl+C: o processo ficaria invisível para sempre.
+        _fail("O modo --browser precisa de um terminal para ser encerrado (Ctrl+C). "
+              "Rode: python -m lmu_setup_coach.app --browser")
         return 2
     if not a.browser and importlib.util.find_spec("webview") is None:
-        print(NO_WEBVIEW, file=sys.stderr)
+        _fail(NO_WEBVIEW)
         return 2
     config = AppConfig(
         app_dir=app_dir,

@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .api import ApiError, CoachApi
 
 MAX_BODY = 64 * 1024
+REQUEST_TIMEOUT_S = 10.0  # um cliente que promete corpo e não manda não prende a thread
 KEEPALIVE_S = 1.0  # também é como o servidor percebe que o navegador fechou a conexão
 CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
 CONTENT_TYPES = {
@@ -117,6 +118,8 @@ class CoachServer:
         server = self
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = REQUEST_TIMEOUT_S
+
             def log_message(self, *args):  # sem ruído no terminal
                 pass
 
@@ -163,9 +166,14 @@ class CoachServer:
                     length = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     raise _Bad(400, "Content-Length inválido") from None
+                if length < 0:
+                    raise _Bad(400, "Content-Length inválido")
                 if length > MAX_BODY:
                     raise _Bad(413, "corpo grande demais")
-                return self.rfile.read(length) if length else b""
+                try:
+                    return self.rfile.read(length) if length else b""
+                except (TimeoutError, OSError):
+                    raise _Bad(408, "o corpo do pedido não chegou a tempo") from None
 
             def _body(self) -> dict:
                 if self._raw_error is not None:
