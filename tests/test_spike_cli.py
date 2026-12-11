@@ -31,3 +31,25 @@ def test_dump_garage_unavailable(capsys):
     assert code == 2
     assert "Traceback" not in captured.err + captured.out
     assert "REST" in captured.err
+
+
+def test_analyze(tmp_path, capsys, monkeypatch):
+    from tests.core.test_session_analysis import make_session
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    s = make_session(tmp_path)
+    assert main(["analyze", str(s)]) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[0].startswith("Watkins Glen International · ")
+    assert "· 1 voltas válidas" in lines[0]
+    assert "Volta 1 · 1:48.420 · setup FSS Corvette 1.5.0" in out
+    assert any(l.strip().startswith("C1 ") for l in lines)
+    assert "balanço entrada" in out and "folga" in out
+
+
+def test_analyze_missing_dir(tmp_path, capsys):
+    code = main(["analyze", str(tmp_path / "nada")])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "Traceback" not in captured.err + captured.out

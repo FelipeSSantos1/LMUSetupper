@@ -142,6 +142,48 @@ def cmd_record(a) -> int:
     return 0
 
 
+def _fmt(v, fmt: str) -> str:
+    return "--" if v is None else fmt.format(v)
+
+
+def cmd_analyze(a) -> int:
+    from .core.session_analysis import analyze_session
+
+    rec_dir = _app_dir() / "recordings"
+    if a.session:
+        session = Path(a.session)
+    else:
+        sessions = sorted(p for p in rec_dir.glob("*") if (p / "session.json").exists()) if rec_dir.exists() else []
+        if not sessions:
+            print(f"Nenhuma sessão gravada em {rec_dir}.", file=sys.stderr)
+            return 2
+        session = sessions[-1]
+    if not (session / "session.json").exists():
+        print(f"Sessão não encontrada: {session}", file=sys.stderr)
+        return 2
+
+    track, laps = analyze_session(session, _app_dir())
+    print(f"{track.track_name} · {len(track.corners)} curvas · {len(laps)} voltas válidas")
+    for lap in laps:
+        t = _fmt_time(lap.lap_time) if lap.lap_time else "--"
+        print(f"Volta {lap.lap} · {t} · setup {lap.setup_label or '--'}")
+        for cs in lap.corners:
+            ph = cs.phases
+            min_speed = min(p.min_speed_kmh for p in ph.values())
+            clearances = [p.floor_clearance_mm for p in ph.values() if p.floor_clearance_mm is not None]
+            balance = " ".join(
+                f"{name} {_fmt(ph[key].balance_deg, '{:+.1f}°')}"
+                for key, name in (("entrada", "entrada"), ("meio", "meio"), ("saida", "saída"))
+            )
+            spin = ph["saida"].wheelspin_max
+            print(
+                f"  C{cs.corner:<2} frenagem {_fmt(cs.brake_point_m, '{:+.0f} m')} · mín {min_speed:.0f} km/h"
+                f" · balanço {balance} · folga {_fmt(min(clearances) if clearances else None, '{:.0f} mm')}"
+                f" · patinação {_fmt(None if spin is None else max(spin, 0.0) * 100, '{:.0f}%')}"
+            )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m lmu_setup_coach.spike")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -165,6 +207,10 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--car", required=True, help="VehicleClassSetting do .svm")
     g.add_argument("--setups", default=str(DEFAULT_SETUPS))
     g.set_defaults(func=cmd_ranges)
+
+    an = sub.add_parser("analyze", help="análise por volta e curva de uma sessão gravada")
+    an.add_argument("session", nargs="?", help="pasta da sessão (padrão: a mais recente)")
+    an.set_defaults(func=cmd_analyze)
 
     i = sub.add_parser("session-info", help="carro/pista atuais pela shared memory")
     i.set_defaults(func=cmd_session_info)

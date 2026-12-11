@@ -1,0 +1,57 @@
+import gzip
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from lmu_setup_coach.core.session_analysis import analyze_session
+
+REAL = Path(__file__).parent.parent / "fixtures" / "wg_lap.csv.gz"
+TRACK = "Watkins Glen International"
+
+
+def make_session(root: Path) -> Path:
+    s = root / "sess"
+    s.mkdir()
+    with gzip.open(REAL, "rb") as src, open(s / "lap_001.csv", "wb") as dst:
+        shutil.copyfileobj(src, dst)
+    shutil.copyfile(s / "lap_001.csv", s / "lap_002.csv")
+    shutil.copyfile(s / "lap_001.csv", s / "lap_003.csv")
+    laps = [
+        {"lap": 1, "file": "lap_001.csv", "complete": True, "invalid": False, "lap_time": 108.42,
+         "setup_id": "abc", "setup_label": "FSS Corvette 1.5.0"},
+        {"lap": 2, "file": "lap_002.csv", "complete": False, "invalid": False, "lap_time": None},
+        {"lap": 3, "file": "lap_003.csv", "complete": True, "invalid": True, "lap_time": 107.0},
+    ]
+    meta = {"vehicle_name": "x", "vehicle_model": "y", "vehicle_class": "GT3", "track_name": TRACK, "laps": laps}
+    (s / "session.json").write_text(json.dumps(meta), "utf-8")
+    return s
+
+
+def test_only_valid_complete_laps(tmp_path):
+    tm, laps = analyze_session(make_session(tmp_path), tmp_path / "app")
+    assert [l.lap for l in laps] == [1]
+    assert laps[0].setup_label == "FSS Corvette 1.5.0"
+    assert laps[0].lap_time == pytest.approx(108.42)
+    assert len(laps[0].corners) == len(tm.corners) >= 8
+
+
+def test_track_map_saved_and_reused(tmp_path):
+    app = tmp_path / "app"
+    tm1, _ = analyze_session(make_session(tmp_path), app)
+    saved = app / "tracks" / "Watkins_Glen_International.json"
+    assert saved.exists()
+    before = saved.read_bytes()
+    tm2, _ = analyze_session(tmp_path / "sess", app)
+    assert saved.read_bytes() == before
+    assert tm2 == tm1
+
+
+def test_missing_setup_fields_are_none(tmp_path):
+    s = make_session(tmp_path)
+    meta = json.loads((s / "session.json").read_text("utf-8"))
+    del meta["laps"][0]["setup_id"], meta["laps"][0]["setup_label"]
+    (s / "session.json").write_text(json.dumps(meta), "utf-8")
+    _, laps = analyze_session(s, tmp_path / "app")
+    assert laps[0].setup_label is None
