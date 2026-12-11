@@ -151,14 +151,19 @@ class CoachServer:
                 host = self.headers.get("Host", "")
                 return host in (f"127.0.0.1:{server.port}", f"localhost:{server.port}")
 
-            def _body(self) -> dict:
+            def _read_raw(self) -> bytes:
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     raise _Bad(400, "Content-Length inválido") from None
                 if length > MAX_BODY:
                     raise _Bad(413, "corpo grande demais")
-                raw = self.rfile.read(length) if length else b""
+                return self.rfile.read(length) if length else b""
+
+            def _body(self) -> dict:
+                if self._raw_error is not None:
+                    raise self._raw_error
+                raw = self._raw
                 if not raw.strip():
                     return {}
                 try:
@@ -170,6 +175,14 @@ class CoachServer:
                 return data
 
             def _serve(self, method: str):
+                # O corpo é lido antes de qualquer resposta (inclusive 403): fechar a conexão com o
+                # corpo ainda chegando faz o Windows derrubar a resposta (WinError 10053).
+                self._raw, self._raw_error = b"", None
+                if method != "GET":
+                    try:
+                        self._raw = self._read_raw()
+                    except _Bad as e:
+                        self._raw_error = e
                 try:
                     if not self._allowed_host():
                         return self._json(403, {"error": "host não permitido"})

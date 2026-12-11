@@ -326,3 +326,14 @@ def test_suggest_route_passes_mode(srv):
     jreq(srv, "POST", "/api/sessions/s1/suggest", {"mode": "ia"}, JSON_H)
     jreq(srv, "POST", "/api/sessions/s1/suggest", {}, JSON_H)
     assert ("suggest", "s1", None, "ia") in srv.fake.calls and ("suggest", "s1", None, "regras") in srv.fake.calls
+
+
+def test_rejected_post_with_body_always_gets_its_403(srv):
+    """403 antes de ler o corpo: o servidor fechava a conexão enquanto o cliente ainda enviava o corpo
+    e o Windows derrubava a resposta (WinError 10053)."""
+    for _ in range(300):
+        r, _ = req(srv, "POST", "/api/sessions/a/calibrate", "{}",
+                   {"Host": "evil.example", "Content-Type": "application/json", "X-Coach-Token": TOKEN})
+        assert r.status == 403
+        r, _ = req(srv, "PUT", "/api/settings", "{}", {"Content-Type": "text/plain", "X-Coach-Token": TOKEN})
+        assert r.status == 403
