@@ -37,6 +37,10 @@ class FakeApi:
         self.calls.append(("lap", sid, lap))
         return {"lap": lap}
 
+    def virtual(self, sid):
+        self.calls.append(("virtual", sid))
+        return {"virtual": True, "lap": None}
+
     def set_lap_excluded(self, sid, lap, excluded):
         self.calls.append(("excluded", sid, lap, excluded))
         return {"lap": lap, "excluded": excluded}
@@ -411,3 +415,8 @@ def test_exclude_lap_route_needs_token_and_json(srv):
     assert status == 200 and body == {"lap": 3, "excluded": True}
     assert ("excluded", "s1", 3, True) in srv.fake.calls
     assert jreq(srv, "PUT", path, {}, JSON_H)[0] == 400  # campo ausente
+
+
+def test_virtual_lap_route(srv):
+    assert jreq(srv, "GET", "/api/sessions/s1/virtual") == (200, {"virtual": True, "lap": None})
+    assert ("virtual", "s1") in srv.fake.calls

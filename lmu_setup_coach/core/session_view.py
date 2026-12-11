@@ -16,6 +16,7 @@ from .neutral_zone import NeutralZone, zone_path
 from .session_analysis import LapAnalysis, analyze_session, short_laps
 from .session_meta import SessionBusy, read_meta  # noqa: F401  (SessionBusy é re-exportado)
 from .track_map import TrackMap
+from .virtual_lap import virtual_lap
 
 PHASES = ("entrada", "meio", "saida")
 
@@ -145,3 +146,11 @@ def lap_detail(session_dir: Path, app_dir: Path, lap: int) -> dict:
             }
         corners.append({"n": cs.corner, "brake_point_m": _num(cs.brake_point_m), "phases": phases})
     return {"lap": lap, "lap_time": _num(found.lap_time), "setup_label": found.setup_label, "corners": corners}
+
+
+def virtual_detail(session_dir: Path, app_dir: Path) -> dict:
+    """A volta virtual da sessão (maioria por curva e fase), no formato do detalhe de uma volta."""
+    session_dir = Path(session_dir)
+    meta = read_meta(session_dir)
+    _, laps, _ = analyze_session(session_dir, app_dir)
+    return virtual_lap(laps, _zone(meta, app_dir), load_feelings(session_dir))

@@ -167,3 +167,20 @@ def test_old_short_lap_is_shown_invalid_and_does_not_draw_the_minimap(tmp_path):
     pts = ov["minimap"]["points"]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     assert max(xs) - min(xs) > 300 and max(ys) - min(ys) > 300  # um circuito, não uma linha reta
+
+
+def test_virtual_detail_needs_two_laps_and_has_the_lap_detail_shape(tmp_path):
+    from lmu_setup_coach.core.session_view import virtual_detail
+
+    s = make_session(tmp_path)
+    with pytest.raises(ValueError, match="pelo menos 2"):
+        virtual_detail(s, tmp_path / "app")  # só a volta 1 é válida
+    meta = json.loads((s / "session.json").read_text("utf-8"))
+    meta["laps"][2].update(invalid=False, setup_id="abc", setup_label="FSS Corvette 1.5.0")  # a volta 3 passa a valer
+    (s / "session.json").write_text(json.dumps(meta), "utf-8")
+    v = virtual_detail(s, tmp_path / "app")
+    single = lap_detail(s, tmp_path / "app", 1)
+    assert v["virtual"] is True and v["laps"] == [1, 3] and v["lap"] is None
+    assert [c["n"] for c in v["corners"]] == [c["n"] for c in single["corners"]]
+    assert set(v["corners"][0]["phases"]["meio"]) >= set(single["corners"][0]["phases"]["meio"])
+    json.dumps(v, allow_nan=False)  # JSON estrito, como o resto

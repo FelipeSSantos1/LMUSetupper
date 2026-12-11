@@ -11,6 +11,8 @@ const state = {
   sessionId: null,
   overview: null,
   lap: null,
+  virtual: false,       // a volta virtual está selecionada
+  virtualShown: false,  // a entrada da volta virtual está na lista
   detail: null,
   corner: null,
   seq: 0,
@@ -181,7 +183,11 @@ async function loadSessions() {
     $("#laps").replaceChildren(h("li", { class: "invalid" }, T.noSessions));
     return;
   }
-  if (!state.sessions.some((x) => x.id === state.sessionId)) state.sessionId = state.sessions[0].id;
+  if (!state.sessions.some((x) => x.id === state.sessionId)) {
+    state.sessionId = state.sessions[0].id;
+    state.virtual = false;
+    state.virtualShown = false;
+  }
   select.value = state.sessionId;
   await loadSession();
 }
@@ -205,6 +211,20 @@ async function loadSession() {
 
 async function loadLap(my = state.seq) {
   // O painel só troca quando a resposta nova chega: assim ele nunca fica vazio no meio de uma marcação.
+  if (state.virtual) {
+    try {
+      const detail = await apiRetry("GET", `/api/sessions/${encodeURIComponent(state.sessionId)}/virtual`);
+      if (my !== state.seq) return;
+      state.detail = detail;
+      renderAll();
+      return;
+    } catch (e) {  // ex.: voltas excluídas demais: a virtual deixa de existir
+      if (my !== state.seq) return;
+      state.virtual = false;
+      state.virtualShown = false;
+      toast(e.message);
+    }
+  }
   if (state.lap == null) state.detail = null;
   else {
     const detail = await apiRetry("GET", `/api/sessions/${encodeURIComponent(state.sessionId)}/laps/${state.lap}`);
@@ -218,6 +238,7 @@ async function loadLap(my = state.seq) {
 
 function renderAll() {
   const noLap = !state.overview || state.lap == null;
+  $("#btn-normalize").disabled = !state.overview || state.overview.laps.filter((l) => l.valid).length < 2;
   $("#btn-suggest").disabled = noLap;
   $("#btn-suggest-ai").disabled = noLap;
   renderLaps();
@@ -231,10 +252,11 @@ function renderLaps() {
   const list = $("#laps");
   const warnings = $("#warnings");
   if (!ov) { list.replaceChildren(); warnings.replaceChildren(); return; }
-  list.replaceChildren(...ov.laps.map((l) => {
+  const virtualItem = state.virtualShown ? [virtualEntry()] : [];
+  list.replaceChildren(...virtualItem, ...ov.laps.map((l) => {
     const li = h("li", {
       class: l.valid ? "" : "invalid",
-      "aria-selected": String(l.lap === state.lap),
+      "aria-selected": String(l.lap === state.lap && !state.virtual),
       tabindex: l.valid ? "0" : null,
     },
     h("span", { class: "time" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
@@ -253,13 +275,32 @@ function renderLaps() {
       }, T.restoreLap(l.lap)));
     }
     if (l.valid) {
-      const pick = () => guarded(async () => { state.lap = l.lap; await loadLap(++state.seq); });
+      const pick = () => guarded(async () => { state.lap = l.lap; state.virtual = false; await loadLap(++state.seq); });
       li.addEventListener("click", pick);
       li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
     }
     return li;
   }));
   warnings.replaceChildren(...ov.warnings.map((w) => h("li", {}, w)));
+}
+
+function virtualEntry() {
+  const n = state.detail?.virtual ? state.detail.laps.length : null;
+  const pick = () => guarded(async () => { state.virtual = true; await loadLap(++state.seq); });
+  const li = h("li", { class: "virtual", "aria-selected": String(state.virtual), tabindex: "0" },
+    h("span", { class: "time" }, T.virtualLap),
+    h("span", { class: "sub" }, n == null ? "" : T.virtualSub(n, state.detail.setup_label)));
+  li.addEventListener("click", pick);
+  li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  return li;
+}
+
+async function normalize() {
+  if (!state.sessionId) return;
+  state.virtual = true;
+  state.virtualShown = true;
+  await guarded(async () => { await loadLap(++state.seq); });
+  if (!state.virtual) renderLaps();  // não deu (menos de 2 voltas): a entrada some
 }
 
 async function setLapExcluded(lap, excluded) {
@@ -333,17 +374,21 @@ function renderPanel() {
   const corner = detail.corners.find((c) => c.n === state.corner);
   if (!corner) { panel.replaceChildren(h("p", { class: "muted" }, T.cornerHint)); return; }
   const head = [h("h2", {}, T.corner(corner.n))];
+  if (detail.virtual) head.push(h("p", { class: "muted" }, T.virtualNote(detail.laps.length)));
   if (corner.brake_point_m != null) head.push(h("p", { class: "muted" }, T.brakePoint(corner.brake_point_m)));
   const rows = PHASES.map((name) => {
     const p = corner.phases[name];
     return h("tr", {},
       h("th", { scope: "row" }, T.phase[name]),
       h("td", {}, fmtNum(p.balance_deg, 2, "°"),
-        p.side ? h("span", { class: `side-${p.side}` }, ` ${T.side[p.side]}`) : null),
+        p.side ? h("span", { class: `side-${p.side}` }, ` ${T.side[p.side]}`) : null,
+        p.votes ? h("span", { class: "sub" }, T.votes(p.votes.understeer, p.votes.oversteer, p.votes.neutro)) : null),
       h("td", {}, fmtNum(p.min_speed_kmh, 0, " km/h")),
       h("td", {}, p.wheelspin_max == null ? T.none : `${(p.wheelspin_max * 100).toFixed(0)}%`),
       h("td", {}, fmtNum(p.floor_clearance_mm, 0, " mm")),
-      h("td", {}, feelButtons(corner.n, name, p.feeling)));
+      h("td", {}, detail.virtual
+        ? (p.feeling ? T.feelingShown(p.feeling) : T.none)
+        : feelButtons(corner.n, name, p.feeling)));
   });
   panel.replaceChildren(...head, h("table", {},
     h("thead", {}, h("tr", {},
@@ -367,7 +412,7 @@ function setFeeling(cornerNumber, phase, feeling) {
   return guarded(async () => {
     // A marcação vale para a volta que está na tela, não para a que acabou de ser clicada.
     const shown = state.detail;
-    if (!shown) return;
+    if (!shown || shown.virtual) return;
     const lap = shown.lap;
     const sid = state.sessionId;
     await api("PUT", `/api/sessions/${encodeURIComponent(sid)}/feelings`,
@@ -783,6 +828,8 @@ function init() {
   $("#session-select").addEventListener("change", (e) => guarded(async () => {
     state.sessionId = e.target.value;
     state.lap = null;
+    state.virtual = false;
+    state.virtualShown = false;
     state.corner = null;
     state.suggestion = null;
     state.baseChoice = null;
@@ -794,6 +841,8 @@ function init() {
     await loadSession();
   }));
   setupCalibration();
+  $("#btn-normalize").title = T.normalizeHelp;
+  $("#btn-normalize").addEventListener("click", () => normalize());
   $("#btn-suggest").addEventListener("click", () => runSuggest());
   $("#btn-suggest-ai").addEventListener("click", () => runSuggest(null, "ia"));
   setupSettings();

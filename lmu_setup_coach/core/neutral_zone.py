@@ -57,6 +57,21 @@ class NeutralZone:
         return cls(**json.loads(Path(path).read_text("utf-8")))
 
 
+SIDES = ("understeer", "oversteer", "neutro")
+
+
+def vote_side(balances: list[float], zone: NeutralZone | None) -> tuple[str | None, dict[str, int]]:
+    """(lado vencedor, votos por lado). Sem zona ou sem dados o lado é desconhecido (None)."""
+    votes = {s: 0 for s in SIDES}
+    if zone is None or not balances:
+        return None, votes
+    for b in balances:
+        votes[zone.side(b)] += 1
+    top = max(votes.values())
+    winners = [s for s in SIDES if votes[s] == top]
+    return (winners[0] if len(winners) == 1 else "neutro"), votes
+
+
 def compute_zone(laps: list[LapAnalysis], car: str, track: str, settings: CoachSettings) -> NeutralZone:
     if len(laps) < 2:
         raise ValueError("a zona neutra precisa de pelo menos 2 voltas válidas")

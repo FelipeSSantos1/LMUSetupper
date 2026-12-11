@@ -304,3 +304,10 @@ def test_lap_list_has_exclude_button_that_does_not_select_the_lap():
     assert "/excluded" in js and '"PUT"' in js
     assert 'class: "lap-x"' in js and "stopPropagation" in js
     assert "T.excludeLap(" in js and "T.restoreLap(" in js
+
+
+def test_virtual_lap_is_read_only_and_built_from_the_virtual_route():
+    js = (WEB / "app.js").read_text("utf-8")
+    assert "/virtual" in js and "btn-normalize" in js
+    assert "shown.virtual" in js  # marcar sensação na volta virtual não faz nada
+    assert "T.votes(" in js and "T.virtualNote(" in js

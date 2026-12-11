@@ -8,7 +8,7 @@ from typing import Literal
 import numpy as np
 
 from .feelings import Feelings, intent_of
-from .neutral_zone import NeutralZone
+from .neutral_zone import NeutralZone, vote_side
 from .session_analysis import LapAnalysis
 from .settings import CoachSettings
 
@@ -87,11 +87,11 @@ def diagnose(
             else:
                 bal = [p.balance_deg for p in stats if p.balance_deg is not None]
                 if bal:
-                    mean = float(np.mean(bal))
-                    side = zone.side(mean)
-                    if side != "neutro" and sum(zone.side(b) == side for b in bal) >= MIN_LAPS_SAME_SIDE:
+                    # O que o piloto fez na maioria das voltas (a mesma regra da volta virtual).
+                    side, votes = vote_side(bal, zone)
+                    if side in ("understeer", "oversteer") and votes[side] >= MIN_LAPS_SAME_SIDE:
                         kind = "mais_rotacao" if side == "understeer" else "menos_rotacao"
-                        ev = f"balanço {mean:+.1f}° (zona {zone.describe()})"
+                        ev = f"balanço {float(np.median(bal)):+.1f}° (zona {zone.describe()})"
                         out.append(Problem("balanco", c, ph, kind, "dados", DATA_WEIGHT, ev, vmin))
 
             floors = [(p.floor_clearance_mm, p.floor_axle) for p in stats if p.floor_clearance_mm is not None]

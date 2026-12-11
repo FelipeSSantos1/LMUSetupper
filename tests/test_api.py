@@ -672,3 +672,26 @@ def test_exclude_lap_validates(api):
 def test_overview_reports_why_a_lap_is_invalid(api):
     laps = {l["lap"]: l for l in api.session(SID)["laps"]}
     assert all("invalid_reason" in l and "excluded" in l for l in laps.values())
+
+
+def test_virtual_lap_endpoint(api):
+    v = api.virtual(SID)
+    assert v["virtual"] is True and len(v["laps"]) >= 2 and v["corners"]
+    assert all("votes" in c["phases"]["meio"] for c in v["corners"])
+
+
+def test_virtual_lap_ignores_excluded_laps_and_needs_two(api):
+    laps = api.virtual(SID)["laps"]
+    for n in laps[1:]:
+        api.set_lap_excluded(SID, n, True)
+    with pytest.raises(ApiError) as e:
+        api.virtual(SID)
+    assert _status(e) == 422
+    api.set_lap_excluded(SID, laps[1], False)
+    assert api.virtual(SID)["laps"] == laps[:2]
+
+
+def test_virtual_lap_unknown_session_is_404(api):
+    with pytest.raises(ApiError) as e:
+        api.virtual("nao-existe")
+    assert _status(e) == 404
