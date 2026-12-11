@@ -82,3 +82,43 @@ def test_map_without_corners_is_not_saved(tmp_path):
     _, laps, warnings = analyze_session(s, app)
     assert not (app / "tracks").exists()
     assert warnings
+
+
+def _add_short_old_lap(s: Path, number: int = 4) -> None:
+    """Como o gravador antigo deixava: 200 m depois da linha, cabeça com a distância atrasada, 'completa'."""
+    import csv as _csv
+
+    rows = list(_csv.DictReader(open(s / "lap_001.csv", encoding="utf-8")))
+    n = next(i for i, r in enumerate(rows) if float(r["lap_dist"]) >= 200)
+    head = rows[:n]  # ~200 m de volta
+    assert n > 10
+    for r in head[:3]:
+        r["lap_dist"] = "5452.1865234375"
+    with open(s / f"lap_{number:03d}.csv", "w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(head)
+    meta = json.loads((s / "session.json").read_text("utf-8"))
+    meta["laps"].append({"lap": number, "file": f"lap_{number:03d}.csv", "complete": True, "invalid": False,
+                         "lap_time": 6.59, "setup_id": "abc", "setup_label": "FSS Corvette 1.5.0"})
+    (s / "session.json").write_text(json.dumps(meta), "utf-8")
+
+
+def test_old_short_lap_is_ignored_and_never_becomes_the_reference(tmp_path):
+    s = make_session(tmp_path)
+    _add_short_old_lap(s)
+    tm, laps, warnings = analyze_session(s, tmp_path / "app")
+    assert [l.lap for l in laps] == [1]
+    assert tm.length > 5000 and len(tm.corners) >= 8  # o mapa veio da volta inteira, não da de 6,6 s
+    assert any("Volta 4 ignorada" in w and "percorreu" in w for w in warnings)
+
+
+def test_only_a_short_lap_gives_no_track_map(tmp_path):
+    s = make_session(tmp_path)
+    meta = json.loads((s / "session.json").read_text("utf-8"))
+    meta["laps"] = []
+    (s / "session.json").write_text(json.dumps(meta), "utf-8")
+    _add_short_old_lap(s)
+    tm, laps, warnings = analyze_session(s, tmp_path / "app")
+    assert laps == [] and tm.corners == []
+    assert not (tmp_path / "app" / "tracks").exists()

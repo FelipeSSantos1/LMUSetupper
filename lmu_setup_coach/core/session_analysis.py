@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 
 from .corner_stats import CornerStats, corner_stats, packer_limits
-from .lap_data import LapData, load_lap
+from .lap_data import LapData, fresh_length, load_lap
+from .lap_recorder import LAP_COVER_FRAC, MIN_LAP_M
 from .session_meta import read_meta
 from .track_map import TrackMap, detect_corners, track_map_path
 
@@ -27,6 +28,34 @@ class LapAnalysis:
     setup_id: str | None = None
 
 
+_LENGTHS: dict[tuple[str, int, int], float] = {}
+
+
+def _lap_length(path: Path) -> float:
+    """Distância percorrida na volta (sem a cabeça atrasada), guardada por arquivo e data de gravação."""
+    st = path.stat()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if key not in _LENGTHS:
+        _LENGTHS[key] = load_lap(path).length
+    return _LENGTHS[key]
+
+
+def short_laps(session_dir: Path, laps: list[dict]) -> dict[int, float]:
+    """Voltas marcadas completas que percorreram bem menos que a pista (ex.: parou depois da linha e foi
+    para a garagem, e o gravador antigo fechou isso como uma volta de 6 s). Devolve {volta: metros}."""
+    session_dir = Path(session_dir)
+    lengths: dict[int, float] = {}
+    for l in laps:
+        if l.get("complete") and not l.get("invalid"):
+            try:
+                lengths[l["lap"]] = _lap_length(session_dir / l["file"])
+            except (OSError, ValueError, KeyError):
+                continue
+    longest = max(lengths.values(), default=0.0)
+    floor = max(MIN_LAP_M, LAP_COVER_FRAC * longest)
+    return {n: m for n, m in lengths.items() if m < floor}
+
+
 def analyze_session(
     session_dir: Path, app_dir: Path
 ) -> tuple[TrackMap, list[LapAnalysis], list[str]]:
@@ -36,6 +65,11 @@ def analyze_session(
     track = meta["track_name"]
     valid = [l for l in meta["laps"] if l.get("complete") and not l.get("invalid")]
     warnings: list[str] = []
+    short = short_laps(session_dir, meta["laps"])
+    for l in valid:
+        if l["lap"] in short:
+            warnings.append(f"Volta {l['lap']} ignorada: percorreu só {short[l['lap']]:.0f} m (volta incompleta).")
+    valid = [l for l in valid if l["lap"] not in short]
 
     map_path = track_map_path(app_dir, track)
     track_map = TrackMap.load(map_path) if map_path.exists() else None
@@ -58,7 +92,7 @@ def analyze_session(
     loaded: list[tuple[dict, LapData]] = []
     for l in valid:
         lap = load_lap(session_dir / l["file"], track_length=track_map.length)
-        measured = float(np.max(lap["lap_dist"]))
+        measured = fresh_length(lap["lap_dist"])
         if abs(measured - track_map.length) > LENGTH_TOLERANCE * track_map.length:
             warnings.append(
                 f"Volta {l['lap']} ignorada: comprimento {measured:.0f} m diferente do mapa "

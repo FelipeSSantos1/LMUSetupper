@@ -98,7 +98,7 @@ def test_stale_lap_dist_at_line_does_not_split(tmp_path):
     rec.feed(INFO, _s(5.01, 2, 5446.3))  # cruzou a linha, distância atrasada
     rec.feed(INFO, _s(5.02, 2, 5446.3))
     for i in range(10):
-        rec.feed(INFO, _s(5.3 + i * 0.5, 2, 16.1 + i * 500.0))
+        rec.feed(INFO, _s(5.3 + i * 0.5, 2, 16.1 + i * 600.0))  # ~5400 m: uma volta de verdade
     rec.feed(INFO, _s(110.0, 3, 0.0))
     d, sess = _session(tmp_path)
     lap2 = [l for l in sess["laps"] if l["lap"] == 2]
@@ -165,7 +165,7 @@ def test_stale_lap_dist_updated_at_line_does_not_split(tmp_path):
     rec.feed(INFO, _s(5.00, 4, 5438.2))
     rec.feed(INFO, _s(5.33, 5, 5450.7))  # cruzou a linha, distância ainda do fim
     for i in range(10):
-        rec.feed(INFO, _s(5.64 + i * 0.5, 5, 21.2 + i * 500.0))
+        rec.feed(INFO, _s(5.64 + i * 0.5, 5, 21.2 + i * 600.0))
     rec.feed(INFO, _s(110.0, 6, 0.0))
     d, sess = _session(tmp_path)
     lap5 = [l for l in sess["laps"] if l["lap"] == 5]
@@ -235,3 +235,34 @@ def test_session_id_property(tmp_path):
     assert rec.session_id is None
     rec.feed(INFO, _s(0.0, 1, 0.0))
     assert rec.session_id == next(p for p in tmp_path.iterdir() if p.is_dir()).name
+
+
+def test_lap_ended_by_counter_after_few_meters_is_not_complete(tmp_path):
+    # Dado real (WG): parou logo depois da linha e foi para a garagem; o jogo avançou o contador
+    # de volta com o carro a 200 m da linha. Isso não é uma volta de 6,6 s.
+    rec = LapRecorder(tmp_path)
+    for i in range(10):
+        rec.feed(INFO, _s(i * 0.5, 1, i * 500.0))
+    rec.feed(INFO, _s(5.00, 1, 5446.3))
+    rec.feed(INFO, _s(5.01, 2, 5446.3))  # cruzou a linha, distância atrasada
+    for i in range(4):
+        rec.feed(INFO, _s(5.3 + i * 1.5, 2, 16.1 + i * 60.0))  # anda ~200 m e para
+    rec.feed(INFO, _s(11.6, 3, 196.0))  # o contador avançou na garagem
+    _, sess = _session(tmp_path)
+    lap2 = next(l for l in sess["laps"] if l["lap"] == 2)
+    assert lap2["complete"] is False and lap2["lap_time"] is None
+    lap1 = next(l for l in sess["laps"] if l["lap"] == 1)
+    assert lap1["complete"] is True  # a volta inteira anterior continua valendo
+
+
+def test_lap_far_shorter_than_the_longest_is_not_complete(tmp_path):
+    rec = LapRecorder(tmp_path)
+    _feed_lap(rec, 1, 0.0, start_dist=0.0)    # 4500 m
+    _feed_lap(rec, 2, 100.0)                  # 4500 m, completa (termina em 3 abaixo)
+    for i in range(4):                        # volta 3: 1500 m e o contador avança
+        rec.feed(INFO, _s(200.0 + i * 1.0, 3, i * 500.0))
+    rec.feed(INFO, _s(210.0, 4, 1500.0))
+    _, sess = _session(tmp_path)
+    laps = {l["lap"]: l for l in sess["laps"]}
+    assert laps[2]["complete"] is True
+    assert laps[3]["complete"] is False and laps[3]["lap_time"] is None

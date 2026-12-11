@@ -35,6 +35,17 @@ def _to_float(v: str) -> float:
     return float(v)
 
 
+def fresh_length(lap_dist: np.ndarray, drop_m: float = 100.0) -> float:
+    """Maior distância da volta, sem a cabeça atrasada: logo depois da linha as primeiras amostras ainda
+    trazem a distância do fim da volta anterior, e só depois ela cai para perto de zero."""
+    ld = np.asarray(lap_dist, dtype=float)
+    if ld.size == 0:
+        return 0.0
+    drops = np.nonzero(np.diff(ld) < -drop_m)[0]
+    start = int(drops[0]) + 1 if drops.size else 0
+    return float(np.max(ld[start:]))
+
+
 def load_lap(path: Path, track_length: float | None = None) -> LapData:
     path = Path(path)
     opener = gzip.open if path.suffix == ".gz" else open
@@ -46,7 +57,7 @@ def load_lap(path: Path, track_length: float | None = None) -> LapData:
 
     t, v = cols["t"], cols["speed"]
     raw = np.concatenate([[0.0], np.cumsum(np.diff(t) * (v[1:] + v[:-1]) / 2.0)])
-    length = float(track_length) if track_length is not None else float(np.max(cols["lap_dist"]))
+    length = float(track_length) if track_length is not None else fresh_length(cols["lap_dist"])
     total = raw[-1]
     dist = raw * (length / total) if total > 0 else raw
     return LapData(cols=cols, dist=dist, length=length)

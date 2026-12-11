@@ -18,6 +18,8 @@ MID_LAP_START_M = 50.0
 # Interrupção dentro da mesma volta: lacuna de tempo ou recuo grande na distância.
 MAX_GAP_S = 1.0
 LAP_DIST_DROP_M = 100.0
+MIN_LAP_M = 1000.0  # nenhuma volta de verdade é menor que isto
+LAP_COVER_FRAC = 0.9  # e uma volta tem de cobrir ao menos isto da maior volta já fechada na sessão
 WRITE_RETRIES = 50
 WRITE_RETRY_S = 0.02
 _WHEEL_SUFFIX = ("fl", "fr", "rl", "rr")
@@ -76,6 +78,7 @@ class LapRecorder:
         self._setup = None  # ActiveSetup vigente (ou None)
         self._lap_setup = None  # setup no início da volta em curso
         self._setups: dict[str, dict[str, int]] = {}  # setup_id -> valores (Section.Key -> índice)
+        self._longest = 0.0  # maior distância de uma volta já fechada nesta sessão
 
     def set_setup(self, active) -> None:
         self._setup = active
@@ -132,6 +135,7 @@ class LapRecorder:
         d.mkdir(parents=True)
         self._dir = d
         self._laps = []
+        self._longest = 0.0
         self._write_session()
 
     def _lap_path(self, lap: int) -> Path:
@@ -156,11 +160,19 @@ class LapRecorder:
             (x.lap_dist for x in samples if stale_min is None or x.lap_dist < stale_min),
             first.lap_dist,
         )
+        # Distância em que a volta terminou (ignorando a cabeça com a distância atrasada da volta
+        # anterior). Parar logo depois da linha e ir para a garagem faz o jogo avançar o contador de
+        # volta com o carro a poucos metros: isso não é uma volta.
+        has_fresh = stale_min is None or any(x.lap_dist < stale_min for x in samples)
+        end_dist = samples[-1].lap_dist if has_fresh else 0.0
         complete = (
             next_t is not None
             and start_dist <= MID_LAP_START_M
             and not any(s.in_pits for s in samples)
+            and end_dist >= max(MIN_LAP_M, LAP_COVER_FRAC * self._longest)
         )
+        if complete:
+            self._longest = max(self._longest, end_dist)
         path = self._lap_path(first.lap)
         with open(path, "x", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=list(_row(first)))

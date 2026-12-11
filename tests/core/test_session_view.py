@@ -155,3 +155,15 @@ def test_unreadable_session_json_is_busy(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_text", flaky)
     with pytest.raises(SessionBusy):
         session_overview(s, tmp_path / "app")
+
+
+def test_old_short_lap_is_shown_invalid_and_does_not_draw_the_minimap(tmp_path):
+    from tests.core.test_session_analysis import _add_short_old_lap
+
+    s = make_session(tmp_path)
+    _add_short_old_lap(s)
+    ov = session_overview(s, tmp_path / "app")
+    assert [(l["lap"], l["valid"]) for l in ov["laps"]] == [(1, True), (2, False), (3, False), (4, False)]
+    pts = ov["minimap"]["points"]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    assert max(xs) - min(xs) > 300 and max(ys) - min(ys) > 300  # um circuito, não uma linha reta

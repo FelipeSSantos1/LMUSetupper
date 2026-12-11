@@ -13,7 +13,7 @@ import numpy as np
 from .feelings import load_feelings
 from .lap_data import LapData, load_lap
 from .neutral_zone import NeutralZone, zone_path
-from .session_analysis import LapAnalysis, analyze_session
+from .session_analysis import LapAnalysis, analyze_session, short_laps
 from .session_meta import SessionBusy, read_meta  # noqa: F401  (SessionBusy é re-exportado)
 from .track_map import TrackMap
 
@@ -97,6 +97,7 @@ def session_overview(session_dir: Path, app_dir: Path) -> dict:
     session_dir = Path(session_dir)
     meta = read_meta(session_dir)
     track_map, laps, warnings = analyze_session(session_dir, app_dir)
+    short = short_laps(session_dir, meta["laps"])
     zone = _zone(meta, app_dir)
     return {
         "id": session_dir.name,
@@ -104,7 +105,7 @@ def session_overview(session_dir: Path, app_dir: Path) -> dict:
         "car": meta.get("vehicle_name"),
         "warnings": warnings,
         "laps": [
-            {"lap": l["lap"], "lap_time": _num(l.get("lap_time")), "valid": _is_valid(l),
+            {"lap": l["lap"], "lap_time": _num(l.get("lap_time")), "valid": _is_valid(l) and l["lap"] not in short,
              "setup_id": l.get("setup_id"), "setup_label": l.get("setup_label")}
             for l in meta["laps"]
         ],
