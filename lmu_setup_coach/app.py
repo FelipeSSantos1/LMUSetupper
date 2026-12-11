@@ -77,6 +77,66 @@ def _open_webview(url: str) -> None:
     webview.start()  # bloqueia até a janela ser fechada
 
 
+def _http_get(port: int, path: str) -> tuple[int, bytes]:
+    import http.client
+
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        c.request("GET", path)
+        r = c.getresponse()
+        return r.status, r.read()
+    finally:
+        c.close()
+
+
+def selftest(out_file: Path | None = None) -> int:
+    """Confere o pacote sem abrir janela nem tocar no jogo: servidor, páginas, cofre de chaves e pywebview."""
+    import tempfile
+
+    from .core.garage_client import GarageUnavailable
+
+    def no_garage():
+        raise GarageUnavailable("selftest")
+
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="lmu_selftest_") as tmp:
+        root = Path(tmp)
+        config = AppConfig(app_dir=root / "app", recordings_dir=root / "app" / "recordings",
+                           setups_root=root / "setups")
+        _, _, server = build(config, open_telemetry=lambda: None, fetch_garage=no_garage)
+        try:
+            server.start()
+            status, body = _http_get(server.port, "/api/status")
+            if status != 200 or b'"state"' not in body:
+                problems.append(f"/api/status respondeu {status}")
+            for path, marker in (("/", b'name="coach-token"'), ("/app.js", b"function"),
+                                 ("/strings.js", b"const T"), ("/style.css", b"{")):
+                status, body = _http_get(server.port, path)
+                if status != 200 or marker not in body:
+                    problems.append(f"{'index.html' if path == '/' else path[1:]} não foi servido ({status})")
+        except Exception as e:  # noqa: BLE001 - qualquer falha vira uma linha do relatório
+            problems.append(f"servidor: {e}")
+        finally:
+            server.stop()
+    try:
+        import keyring
+
+        keyring.get_keyring()
+    except Exception as e:  # noqa: BLE001
+        problems.append(f"cofre de chaves: {e}")
+    if importlib.util.find_spec("webview") is None:
+        problems.append("pywebview ausente do pacote")
+    if problems:
+        message = "selftest FALHOU: " + "; ".join(problems)
+    else:
+        message = "selftest ok"
+    # O .exe sem console não tem stdout: o arquivo é como o resultado chega a quem testou.
+    if out_file is not None:
+        out_file.write_text(message + "\n", "utf-8")
+    print(message, file=sys.stderr if problems else sys.stdout)
+    return 1 if problems else 0
+
+
 def _wait_for_ctrl_c() -> None:
     threading.Event().wait()
 
@@ -118,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, default=0, help="porta local fixa (padrão: automática)")
     p.add_argument("--setups", help="pasta de setups do LMU (padrão: a das configurações)")
     p.add_argument("--app-dir", help="pasta de dados do app (padrão: %%APPDATA%%\\LMUSetupCoach)")
+    p.add_argument("--selftest", action="store_true", help="confere o pacote (sem janela, sem jogo) e sai")
+    p.add_argument("--selftest-out", help="arquivo onde gravar o resultado do --selftest")
     a = p.parse_args(argv)
+    if a.selftest:
+        return selftest(Path(a.selftest_out) if a.selftest_out else None)
 
     app_dir = Path(a.app_dir) if a.app_dir else default_app_dir()
     try:

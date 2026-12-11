@@ -149,3 +149,34 @@ def test_setups_flag_reaches_the_api_but_settings_do_not_freeze(config, tmp_path
     nova = tmp_path / "nova"
     nova.mkdir()
     assert api2.put_settings({"setups_root": str(nova)})["restart_needed"] is True
+
+
+def test_selftest_exits_zero_and_prints_ok(capsys):
+    assert main(["--selftest"]) == 0
+    assert "selftest ok" in capsys.readouterr().out
+
+
+def test_selftest_uses_temp_app_dir_not_appdata(tmp_path, monkeypatch):
+    roaming = tmp_path / "roaming"
+    roaming.mkdir()
+    monkeypatch.setenv("APPDATA", str(roaming))
+    assert main(["--selftest", "--app-dir", str(tmp_path / "ignorado")]) == 0
+    assert list(roaming.iterdir()) == []
+    assert not (tmp_path / "ignorado").exists()
+
+
+def test_selftest_writes_result_file(tmp_path):
+    out = tmp_path / "resultado.txt"
+    assert main(["--selftest", "--selftest-out", str(out)]) == 0
+    assert out.read_text("utf-8").strip() == "selftest ok"
+
+
+def test_selftest_fails_with_cause_when_assets_missing(tmp_path, monkeypatch, capsys):
+    empty = tmp_path / "web_vazio"
+    empty.mkdir()
+    monkeypatch.setattr(app, "WEB_DIR", empty)
+    out = tmp_path / "resultado.txt"
+    assert main(["--selftest", "--selftest-out", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert "selftest FALHOU" in err and "index.html" in err
+    assert "selftest FALHOU" in out.read_text("utf-8")

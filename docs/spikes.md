@@ -113,6 +113,19 @@ Os testes automáticos nunca chamam a rede nem usam a sua chave: DeepSeek e Gemi
 
 ---
 
+## Q11 — O .exe e a comparação de versões (com o jogo aberto)
+Este passo só você consegue fazer: abrir o `.exe` de verdade e dirigir.
+
+1. Gere o `.exe` (uma vez, na pasta do projeto): `powershell -File packaging\build_exe.ps1`. No fim deve aparecer `selftest ok` e `Pronto: ...\dist\LMUSetupCoach\LMUSetupCoach.exe`.
+2. Com o LMU aberto e o carro na pista, abra `dist\LMUSetupCoach\LMUSetupCoach.exe`. A janela abre sozinha? A barra de cima mostra **LMU conectado** e o setup?
+3. Dê 5 voltas limpas com um setup (por exemplo, o HYMO original) e entre no box. Marque o que sentiu, clique em **Sugestões** e **Salvar como _Vn**.
+4. Carregue o `_V2` na garagem e dê mais 5 voltas. Volte ao app: em **Versões do setup**, clique em **Comparar com ...**. O veredito (**Melhor**, **Pior** ou **Inconclusivo**) bate com a sua sensação? Os avisos de condição (combustível, temperatura da pista, pressão) fazem sentido?
+5. Troque o setup na garagem para algo que não tenha arquivo e dê 5 voltas. A lista mostra **Versão sem nome**? **Salvar como _Vn** grava o arquivo e a versão passa a ter nome?
+
+**Achado:**
+
+---
+
 ## Decisão (preencher no fim)
 - [x] Gravar `.svm` na pasta de setups (padrão) — confirmado na Q3
 - [ ] Exportar texto para digitar na garagem (fallback)
