@@ -22,3 +22,16 @@ def test_bad_value_is_clear_error(tmp_path):
 
     with pytest.raises(ValueError, match="floor_min_mm"):
         load_settings(tmp_path)
+
+
+def test_ai_defaults():
+    s = CoachSettings()
+    assert s.ai_provider == "claude_cli" and s.ai_model == "" and s.ai_timeout_s == 120
+
+
+def test_ai_provider_unknown_value_is_rejected_on_load(tmp_path):
+    import pytest
+
+    (tmp_path / "settings.json").write_text(json.dumps({"ai_provider": "x"}), "utf-8")
+    with pytest.raises(ValueError, match="ai_provider"):
+        load_settings(tmp_path)

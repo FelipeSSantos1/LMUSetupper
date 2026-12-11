@@ -20,6 +20,9 @@ class CoachSettings:
     max_changes: int = 3
     high_speed_kmh: float = 150.0  # curva "rápida": a asa pode entrar na proposta
     setups_root: str = DEFAULT_SETUPS_ROOT
+    ai_provider: str = "claude_cli"  # claude_cli | deepseek | gemini (a chave fica no cofre, não aqui)
+    ai_model: str = ""  # vazio = o padrão do provedor
+    ai_timeout_s: int = 120
 
 
 def load_settings(app_dir: Path) -> CoachSettings:
@@ -37,4 +40,9 @@ def load_settings(app_dir: Path) -> CoachSettings:
             kwargs[k] = type(default)(v)
         except (TypeError, ValueError):
             raise ValueError(f"settings.json: valor inválido para {k}: {v!r}") from None
+    if "ai_provider" in kwargs:
+        from .llm.base import PROVIDERS
+
+        if kwargs["ai_provider"] not in PROVIDERS:
+            raise ValueError(f"settings.json: valor inválido para ai_provider: {kwargs['ai_provider']!r}")
     return CoachSettings(**kwargs)

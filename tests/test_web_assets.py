@@ -133,7 +133,8 @@ def test_settings_fields_match_core():
     js = read("app.js")
     block = js[js.index("const SETTINGS_FIELDS"): js.index("];", js.index("const SETTINGS_FIELDS"))]
     keys = re.findall(r'key:\s*"(\w+)"', block)
-    assert sorted(keys) == sorted(f.name for f in fields(CoachSettings))
+    # os campos ai_* são editados na seção de IA (própria), não na lista geral
+    assert sorted(keys) == sorted(f.name for f in fields(CoachSettings) if not f.name.startswith("ai_"))
     strings = read("strings.js")
     labels = strings[strings.index("settingLabel:"): strings.index("},", strings.index("settingLabel:"))]
     assert sorted(re.findall(r"(\w+):", labels.split("{", 1)[1])) == sorted(keys)
