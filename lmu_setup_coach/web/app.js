@@ -31,6 +31,11 @@ const SETTINGS_FIELDS = [
   { key: "neutral_min_halfwidth_deg", type: "number", step: "0.05" },
   { key: "max_changes", type: "number", step: "1" },
   { key: "high_speed_kmh", type: "number", step: "5" },
+  { key: "compare_min_laps", type: "number", step: "1" },
+  { key: "compare_std_drop_frac", type: "number", step: "0.01" },
+  { key: "compare_tol_fuel_l", type: "number", step: "1" },
+  { key: "compare_tol_track_c", type: "number", step: "1" },
+  { key: "compare_tol_press_kpa", type: "number", step: "1" },
   { key: "setups_root", type: "text" },
 ];
 

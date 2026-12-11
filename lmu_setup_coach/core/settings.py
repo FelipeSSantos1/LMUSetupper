@@ -24,6 +24,12 @@ class CoachSettings:
     ai_provider: str = "claude_cli"  # claude_cli | deepseek | gemini (a chave fica no cofre, não aqui)
     ai_model: str = ""  # vazio = o padrão do provedor
     ai_timeout_s: int = 120
+    # Comparação de versões
+    compare_min_laps: int = 4  # voltas válidas mínimas de cada lado
+    compare_std_drop_frac: float = 0.10  # queda do desvio do tempo de volta para contar como mais consistente
+    compare_tol_fuel_l: float = 10.0  # diferença de combustível médio que gera aviso
+    compare_tol_track_c: float = 5.0
+    compare_tol_press_kpa: float = 15.0
 
 
 # Nome de modelo vai para a linha de comando do Claude CLI: só caracteres que nenhum shell interpreta.

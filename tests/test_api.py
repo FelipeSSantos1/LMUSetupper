@@ -553,3 +553,14 @@ def test_ai_model_name_is_restricted(ai):
         with pytest.raises(ApiError) as e:
             api.put_settings({"ai_model": bad})
         assert e.value.status == 422, bad
+
+
+def test_put_settings_validates_compare_fields(api):
+    out = api.put_settings({"compare_min_laps": 6, "compare_std_drop_frac": 0.2, "compare_tol_fuel_l": 5})
+    assert (out["compare_min_laps"], out["compare_std_drop_frac"], out["compare_tol_fuel_l"]) == (6, 0.2, 5.0)
+    for bad in ({"compare_min_laps": 1}, {"compare_min_laps": 51}, {"compare_min_laps": 4.5},
+                {"compare_std_drop_frac": 0}, {"compare_std_drop_frac": 1.5}, {"compare_tol_track_c": -1},
+                {"compare_tol_press_kpa": 0}):
+        with pytest.raises(ApiError) as e:
+            api.put_settings(bad)
+        assert _status(e) == 422, bad

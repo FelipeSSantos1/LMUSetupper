@@ -317,6 +317,40 @@ def cmd_suggest(a) -> int:
     return 0
 
 
+def cmd_compare(a) -> int:
+    from .core.compare import compare_by_id, previous_version
+    from .core.settings import load_settings
+    from .core.versions import list_versions
+
+    app = _app_dir()
+    try:
+        settings = load_settings(app)
+        versions = list_versions(app / "recordings", a.car, a.track)
+        named = [v for v in versions if v.named]
+        by_label = {v.label: v for v in named}
+        if a.new:
+            new = by_label.get(a.new)
+        else:  # a mais nova: maior número; empate, a com mais voltas
+            new = max(named, key=lambda v: (v.number, v.valid_laps), default=None)
+        if new is None:
+            raise ValueError("versão nova não encontrada entre as versões com nome e voltas válidas")
+        old = by_label.get(a.old) if a.old else previous_version(versions, new)
+        if old is None:
+            raise ValueError("versão antiga não encontrada" if a.old else "não há versão anterior com voltas")
+        c = compare_by_id(app / "recordings", app, Path(settings.setups_root), a.car, a.track,
+                          old.setup_id, new.setup_id, settings)
+    except (ValueError, OSError) as e:
+        print(f"Não foi possível comparar: {e}", file=sys.stderr)
+        return 2
+    print(f"{c.new_label} × {c.old_label}: {c.verdict.upper()}")
+    for r in c.reasons:
+        print(f"  - {r}")
+    for w in c.warnings:
+        print(f"Aviso: {w}")
+    print(f"Voltas válidas: {c.old.laps} (antiga), {c.new.laps} (nova)")
+    return 0
+
+
 def cmd_feel(a) -> int:
     import json as _json
 
@@ -395,6 +429,13 @@ def build_parser() -> argparse.ArgumentParser:
     fe.add_argument("phase", help="entrada, meio ou saida")
     fe.add_argument("feeling", help="understeer, oversteer ou ok (apaga)")
     fe.set_defaults(func=cmd_feel)
+
+    co = sub.add_parser("compare", help="compara duas versões de setup (consistência e intenções)")
+    co.add_argument("--car", required=True, help="nome do carro como na gravação (vehicle_model)")
+    co.add_argument("--track", required=True)
+    co.add_argument("--old", help="nome da versão antiga (padrão: a anterior à nova)")
+    co.add_argument("--new", help="nome da versão nova (padrão: a de maior número)")
+    co.set_defaults(func=cmd_compare)
 
     an = sub.add_parser("analyze", help="análise por volta e curva de uma sessão gravada")
     an.add_argument("session", nargs="?", help="pasta da sessão (padrão: a mais recente)")

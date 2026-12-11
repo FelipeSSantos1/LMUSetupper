@@ -346,3 +346,28 @@ def test_cli_ai_test_reports_message(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(spike, "_make_provider", no_key)
     assert main(["ai-test"]) == 1
     assert "falta a chave" in capsys.readouterr().out
+
+
+def test_compare_cli_prints_verdict(tmp_path, capsys, monkeypatch):
+    import gzip
+    import json as _json
+    import shutil
+
+    from tests.core.test_compare import _session_with
+    from tests.core.test_versions import CAR, LABEL, TRACK
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    _isolated_settings(tmp_path)
+    app = tmp_path / "appdata" / "LMUSetupCoach"
+    csv = tmp_path / "lap.csv"
+    from pathlib import Path as _P
+    with gzip.open(_P(__file__).parent / "fixtures" / "wg_lap.csv.gz", "rb") as s, open(csv, "wb") as t:
+        shutil.copyfileobj(s, t)
+    rec = app / "recordings"
+    _session_with(rec, "20261211_100000_a", "s1", LABEL, [107.0, 108.0, 109.0, 110.0], csv)
+    _session_with(rec, "20261212_100000_b", "s2", f"{LABEL}_V2", [107.5, 107.6, 107.7, 107.6], csv)
+    assert main(["compare", "--car", CAR, "--track", TRACK]) == 0
+    out = capsys.readouterr().out
+    assert f"{LABEL}_V2" in out and "MELHOR" in out
+    assert main(["compare", "--car", CAR, "--track", TRACK, "--old", "nao existe"]) == 2
+    assert "Traceback" not in capsys.readouterr().err
