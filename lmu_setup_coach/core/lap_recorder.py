@@ -18,6 +18,8 @@ MID_LAP_START_M = 50.0
 # Interrupção dentro da mesma volta: lacuna de tempo ou recuo grande na distância.
 MAX_GAP_S = 1.0
 LAP_DIST_DROP_M = 100.0
+OFF_TRACK_SURFACES = frozenset({2, 3, 4})  # grama, terra, cascalho (0/1 asfalto, 5 zebra, 6 especial)
+CUT_MIN_S = 0.3  # as quatro rodas fora da pista por pelo menos isto = corte
 MIN_LAP_M = 1000.0  # nenhuma volta de verdade é menor que isto
 LAP_COVER_FRAC = 0.9  # e uma volta tem de cobrir ao menos isto da maior volta já fechada na sessão
 WRITE_RETRIES = 50
@@ -39,6 +41,20 @@ def _row(s: Sample) -> dict:
         else:
             row[f.name] = v
     return row
+
+
+def cut_detected(samples: list[Sample]) -> bool:
+    """As quatro rodas ao mesmo tempo em grama, terra ou cascalho por CUT_MIN_S: a volta saiu da pista."""
+    run_start: float | None = None
+    for s in samples:
+        if all(w in OFF_TRACK_SURFACES for w in s.surface):
+            if run_start is None:
+                run_start = s.t
+            if s.t - run_start >= CUT_MIN_S:
+                return True
+        else:
+            run_start = None
+    return False
 
 
 def lap_conditions(samples: list[Sample]) -> dict | None:
@@ -173,6 +189,10 @@ class LapRecorder:
         )
         if complete:
             self._longest = max(self._longest, end_dist)
+        invalid_reason = (
+            "invalidada pelo jogo" if any(s.lap_invalid for s in samples)
+            else "corte de pista" if cut_detected(samples) else None
+        )
         path = self._lap_path(first.lap)
         with open(path, "x", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=list(_row(first)))
@@ -183,7 +203,8 @@ class LapRecorder:
                 "lap": first.lap,
                 "file": path.name,
                 "complete": complete,
-                "invalid": any(s.lap_invalid for s in samples),
+                "invalid": invalid_reason is not None,
+                "invalid_reason": invalid_reason,
                 "lap_time": (next_t - first.t) if complete else None,
                 "setup_id": self._remember_setup(self._lap_setup),
                 "setup_label": getattr(self._lap_setup, "label", None),

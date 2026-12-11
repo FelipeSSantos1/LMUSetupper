@@ -266,3 +266,64 @@ def test_lap_far_shorter_than_the_longest_is_not_complete(tmp_path):
     laps = {l["lap"]: l for l in sess["laps"]}
     assert laps[2]["complete"] is True
     assert laps[3]["complete"] is False and laps[3]["lap_time"] is None
+
+
+def _lap_with_surface(rec, lap, t0, off_from, off_to, wheels=(0, 1, 2, 3), code=2):
+    """100 amostras a 20 Hz (4500 m); as de índice off_from..off_to ficam com as rodas dadas na superfície code."""
+    from dataclasses import replace
+
+    for i in range(100):
+        s = _s(t0 + i * 0.05, lap, i * 45.0)
+        if off_from <= i < off_to:
+            surf = [0, 0, 0, 0]
+            for w in wheels:
+                surf[w] = code
+            s = replace(s, surface=tuple(surf))
+        rec.feed(INFO, s)
+
+
+def _closed_lap(tmp_path, **kw):
+    rec = LapRecorder(tmp_path)
+    _lap_with_surface(rec, 1, 0.0, **kw)
+    rec.feed(INFO, _s(100.0, 2, 0.0))
+    _, sess = _session(tmp_path)
+    return next(l for l in sess["laps"] if l["lap"] == 1)
+
+
+def test_all_four_wheels_on_grass_invalidates_the_lap(tmp_path):
+    lap = _closed_lap(tmp_path, off_from=40, off_to=60)  # 1,0 s com as 4 rodas na grama
+    assert lap["complete"] is True and lap["invalid"] is True
+    assert lap["invalid_reason"] == "corte de pista"
+
+
+def test_a_blip_off_track_does_not_invalidate(tmp_path):
+    lap = _closed_lap(tmp_path, off_from=40, off_to=43)  # 0,1 s
+    assert lap["invalid"] is False and lap["invalid_reason"] is None
+
+
+def test_two_wheels_on_grass_is_legal(tmp_path):
+    lap = _closed_lap(tmp_path, off_from=10, off_to=90, wheels=(0, 2))
+    assert lap["invalid"] is False
+
+
+def test_rumble_strip_is_not_a_cut(tmp_path):
+    lap = _closed_lap(tmp_path, off_from=40, off_to=60, code=5)
+    assert lap["invalid"] is False
+
+
+def test_gravel_and_dirt_count_as_off_track(tmp_path):
+    assert _closed_lap(tmp_path / "a", off_from=40, off_to=60, code=4)["invalid"] is True
+    assert _closed_lap(tmp_path / "b", off_from=40, off_to=60, code=3)["invalid"] is True
+
+
+def test_game_invalidation_still_wins_and_says_so(tmp_path):
+    from dataclasses import replace
+
+    rec = LapRecorder(tmp_path)
+    for i in range(100):
+        s = _s(i * 0.05, 1, i * 45.0)
+        rec.feed(INFO, replace(s, lap_invalid=True) if i == 50 else s)
+    rec.feed(INFO, _s(100.0, 2, 0.0))
+    _, sess = _session(tmp_path)
+    lap = sess["laps"][0]
+    assert lap["invalid"] is True and lap["invalid_reason"] == "invalidada pelo jogo"

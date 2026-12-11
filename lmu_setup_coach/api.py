@@ -20,7 +20,7 @@ from .core.llm import PROVIDERS, KeyStore, ProviderError, make_provider
 from .core.llm.check import check_connection
 from .core.recording_service import RecorderStatus, RecordingService
 from .core.rules import validate
-from .core.session_meta import read_meta
+from .core.session_meta import read_meta, set_excluded
 from .core.session_view import SessionBusy, lap_detail, list_sessions, session_overview
 from .core.settings import MODEL_NAME_RE, CoachSettings, load_settings
 from .core.suggest import KIND_TEXT, SuggestResult, apply, calibrate, describe_change, quiet_categories
@@ -178,6 +178,18 @@ class CoachApi:
                 raise ApiError(422, f"curva inválida: {corner}")
             set_feeling(d, lap, corner, phase, feeling)
             return {str(c): dict(ph) for c, ph in load_feelings(d).get(lap, {}).items()}
+
+    def set_lap_excluded(self, sid: str, lap: int, excluded: bool) -> dict:
+        with _mapped(), self._write_lock:
+            d = self._session_dir(sid)
+            if not isinstance(lap, int) or isinstance(lap, bool):
+                raise ApiError(422, f"volta inválida: {lap}")
+            if not isinstance(excluded, bool):
+                raise ApiError(422, "excluded deve ser verdadeiro ou falso")
+            if lap not in {l["lap"] for l in read_meta(d)["laps"]}:
+                raise ApiError(404, f"volta {lap} não existe nesta sessão")
+            set_excluded(d, lap, excluded)
+            return {"lap": lap, "excluded": excluded}
 
     def calibrate(self, sid: str) -> dict:
         with _mapped():

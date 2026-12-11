@@ -106,6 +106,8 @@ def session_overview(session_dir: Path, app_dir: Path) -> dict:
         "warnings": warnings,
         "laps": [
             {"lap": l["lap"], "lap_time": _num(l.get("lap_time")), "valid": _is_valid(l) and l["lap"] not in short,
+             "excluded": bool(l.get("excluded")),
+             "invalid_reason": l.get("invalid_reason") or ("volta incompleta" if l["lap"] in short else None),
              "setup_id": l.get("setup_id"), "setup_label": l.get("setup_label")}
             for l in meta["laps"]
         ],

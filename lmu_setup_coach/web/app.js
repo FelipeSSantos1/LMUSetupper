@@ -238,7 +238,20 @@ function renderLaps() {
       tabindex: l.valid ? "0" : null,
     },
     h("span", { class: "time" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
-    h("span", { class: "sub" }, l.valid ? (l.setup_label ?? T.setupUnknown) : (l.lap_time == null ? T.lapIncomplete : T.lapInvalid)));
+    h("span", { class: "sub" }, l.valid ? (l.setup_label ?? T.setupUnknown)
+      : (l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid))));
+    if (l.valid) {
+      li.append(h("button", {
+        type: "button", class: "lap-x", title: T.excludeLap(l.lap), "aria-label": T.excludeLap(l.lap),
+        onclick: (e) => { e.stopPropagation(); setLapExcluded(l.lap, true); },
+        onkeydown: (e) => e.stopPropagation(),
+      }, T.excludeGlyph));
+    } else if (l.excluded) {
+      li.append(h("button", {
+        type: "button", class: "lap-restore", "aria-label": T.restoreLap(l.lap),
+        onclick: () => setLapExcluded(l.lap, false),
+      }, T.restoreLap(l.lap)));
+    }
     if (l.valid) {
       const pick = () => guarded(async () => { state.lap = l.lap; await loadLap(++state.seq); });
       li.addEventListener("click", pick);
@@ -247,6 +260,17 @@ function renderLaps() {
     return li;
   }));
   warnings.replaceChildren(...ov.warnings.map((w) => h("li", {}, w)));
+}
+
+async function setLapExcluded(lap, excluded) {
+  const sid = state.sessionId;
+  try {
+    await api("PUT", `/api/sessions/${encodeURIComponent(sid)}/laps/${lap}/excluded`, { excluded });
+    toast(excluded ? T.lapExcluded(lap) : T.lapRestored(lap), true);
+    if (sid === state.sessionId) await guarded(() => loadSession());
+  } catch (e) {
+    toast(e.message);
+  }
 }
 
 function worstSide(corner) {

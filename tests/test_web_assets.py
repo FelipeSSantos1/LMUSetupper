@@ -297,3 +297,10 @@ def test_verdict_badge_has_text_not_only_color():
 def test_compare_values_are_rendered_as_text_not_html():
     js = read("app.js")
     assert "innerHTML" not in js
+
+
+def test_lap_list_has_exclude_button_that_does_not_select_the_lap():
+    js = (WEB / "app.js").read_text("utf-8")
+    assert "/excluded" in js and '"PUT"' in js
+    assert 'class: "lap-x"' in js and "stopPropagation" in js
+    assert "T.excludeLap(" in js and "T.restoreLap(" in js

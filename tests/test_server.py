@@ -37,6 +37,10 @@ class FakeApi:
         self.calls.append(("lap", sid, lap))
         return {"lap": lap}
 
+    def set_lap_excluded(self, sid, lap, excluded):
+        self.calls.append(("excluded", sid, lap, excluded))
+        return {"lap": lap, "excluded": excluded}
+
     def set_feeling(self, sid, lap, corner, phase, feeling):
         self.calls.append(("feeling", sid, lap, corner, phase, feeling))
         return {"ok": True}
@@ -398,3 +402,12 @@ def test_save_unnamed_needs_token_and_json(srv):
     assert not any(c[0] == "save_unnamed" for c in srv.fake.calls)
     assert jreq(srv, "POST", path, None, JSON_H) == (200, {"name": "N_V2"})
     assert ("save_unnamed", "s1", "u1") in srv.fake.calls
+
+
+def test_exclude_lap_route_needs_token_and_json(srv):
+    path = "/api/sessions/s1/laps/3/excluded"
+    assert jreq(srv, "PUT", path, {"excluded": True})[0] == 403  # sem token
+    status, body = jreq(srv, "PUT", path, {"excluded": True}, JSON_H)
+    assert status == 200 and body == {"lap": 3, "excluded": True}
+    assert ("excluded", "s1", 3, True) in srv.fake.calls
+    assert jreq(srv, "PUT", path, {}, JSON_H)[0] == 400  # campo ausente

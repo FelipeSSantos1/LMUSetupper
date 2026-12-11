@@ -645,3 +645,30 @@ def test_save_unnamed_named_version_is_409(vapi):
         api.save_unnamed("20261213_100000_c", "nao_existe")
     assert _status(e) == 409
     assert sorted(p.name for p in track_dir.iterdir()) == before
+
+
+def test_exclude_lap_hides_it_and_can_be_restored(api):
+    before = {l["lap"]: l for l in api.session(SID)["laps"]}
+    assert before[1]["valid"] is True and before[1]["excluded"] is False
+    out = api.set_lap_excluded(SID, 1, True)
+    assert out == {"lap": 1, "excluded": True}
+    after = {l["lap"]: l for l in api.session(SID)["laps"]}
+    assert after[1]["valid"] is False and after[1]["excluded"] is True
+    assert after[1]["invalid_reason"] == "excluída por você"
+    assert api.set_lap_excluded(SID, 1, False) == {"lap": 1, "excluded": False}
+    assert {l["lap"]: l for l in api.session(SID)["laps"]}[1]["valid"] is True
+
+
+def test_exclude_lap_validates(api):
+    for args, status in [((99, True), 404), ((1, "sim"), 422), ((1, None), 422), (("1", True), 422)]:
+        with pytest.raises(ApiError) as e:
+            api.set_lap_excluded(SID, *args)
+        assert _status(e) == status
+    with pytest.raises(ApiError) as e:
+        api.set_lap_excluded("nao-existe", 1, True)
+    assert _status(e) == 404
+
+
+def test_overview_reports_why_a_lap_is_invalid(api):
+    laps = {l["lap"]: l for l in api.session(SID)["laps"]}
+    assert all("invalid_reason" in l and "excluded" in l for l in laps.values())

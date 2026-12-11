@@ -92,3 +92,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .verdict-melhor { background: #12301f; color: var(--good); border-color: var(--good); }
 .verdict-pior { background: #3a1d1d; color: var(--bad); border-color: var(--bad); }
 .verdict-inconclusivo { background: var(--bg); color: var(--os); border-color: var(--os); }
+
+#laps li { position: relative; }
+#laps .lap-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; line-height: 1; border-radius: 6px; background: transparent; border: 1px solid transparent; color: var(--muted); cursor: pointer; }
+#laps .lap-x:hover, #laps .lap-x:focus-visible { border-color: var(--bad); color: var(--bad); }
+#laps .lap-restore { margin-top: 4px; font-size: 12px; }
