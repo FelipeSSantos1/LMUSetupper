@@ -14,3 +14,11 @@ def test_defaults_and_partial_file(tmp_path):
     s = load_settings(tmp_path)
     assert s.floor_min_mm == 12
     assert s.wheelspin_max == CoachSettings().wheelspin_max
+
+
+def test_bad_value_is_clear_error(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"floor_min_mm": "abc"}), "utf-8")
+    import pytest
+
+    with pytest.raises(ValueError, match="floor_min_mm"):
+        load_settings(tmp_path)

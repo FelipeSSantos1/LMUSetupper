@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -222,6 +223,15 @@ def _setting_text(ranges, doc, section: str, key: str, index: int) -> str:
     return f"#{index}"
 
 
+KIND_TEXT = {
+    "mais_rotacao": "mais rotação",
+    "menos_rotacao": "menos rotação",
+    "folga_dianteira": "folga dianteira",
+    "folga_traseira": "folga traseira",
+    "patinacao": "patinação",
+}
+
+
 def cmd_calibrate(a) -> int:
     from .core.settings import load_settings
     from .core.suggest import calibrate
@@ -234,6 +244,8 @@ def cmd_calibrate(a) -> int:
     except ValueError as e:
         print(f"Não foi possível calibrar: {e}", file=sys.stderr)
         return 2
+    if re.search(r"_V\d+$", zone.source_setup or ""):
+        print(f"Aviso: {zone.source_setup} é uma versão derivada; o normal é calibrar com o setup base original.")
     print(f"Zona neutra de {zone.car} · {zone.track}: {zone.describe()} "
           f"(centro {zone.center_deg:+.2f}°, {zone.laps} voltas de {zone.source_setup or 'setup desconhecido'})")
     return 0
@@ -241,15 +253,16 @@ def cmd_calibrate(a) -> int:
 
 def cmd_suggest(a) -> int:
     from .core.settings import load_settings
-    from .core.suggest import apply, suggest_for_session
+    from .core.suggest import apply, suggest_for_session, unaddressed
 
     session = _resolve_session(a.session)
     if session is None:
         return 2
-    app, settings = _app_dir(), load_settings(_app_dir())
+    app = _app_dir()
     try:
+        settings = load_settings(app)
         r = suggest_for_session(session, app, settings, Path(a.base) if a.base else None)
-    except ValueError as e:
+    except (ValueError, RuntimeError) as e:
         print(f"Não foi possível sugerir: {e}", file=sys.stderr)
         return 2
 
@@ -265,19 +278,27 @@ def cmd_suggest(a) -> int:
         print("   " + " · ".join(p.reasons))
     floor = "--" if r.floor_min_mm is None else f"{r.floor_min_mm:.0f} mm"
     spin = "--" if r.wheelspin_max is None else f"{r.wheelspin_max * 100:.0f}%"
-    cats = {p.category for p in r.proposals}
+    with_problem = {p.category for p in r.problems}
     quiet = []
-    if "assoalho" not in cats:
+    if "assoalho" not in with_problem:
         quiet.append(f"assoalho (folga mínima {floor}, limite {settings.floor_min_mm:.0f} mm)")
-    if "balanco" not in cats:
+    if "balanco" not in with_problem:
         quiet.append(f"balanço (dentro da zona neutra {r.zone.describe()})")
-    if "tracao" not in cats:
+    if "tracao" not in with_problem:
         quiet.append(f"tração (patinação máx. {spin}, limite {settings.wheelspin_max * 100:.0f}%)")
-    if not r.proposals:
+    if not r.problems:
         print("Nada a mudar: " + " · ".join(quiet))
         return 0
     if quiet:
-        print("Sem mudança: " + " · ".join(quiet))
+        print("Sem problema: " + " · ".join(quiet))
+    left = unaddressed(r)
+    if left:
+        items = ", ".join(f"C{p.corner} {p.phase} ({KIND_TEXT.get(p.kind, p.kind)})" for p in left)
+        print(f"Sem ajuste nesta rodada: {items} — no limite, sem faixa conhecida, "
+              f"fora do máximo de {settings.max_changes} mudanças ou anulado por pedido oposto")
+    if not r.proposals:
+        print("Nenhum ajuste viável para os problemas encontrados.")
+        return 0
     if not a.save:
         print("Para gravar: suggest --save")
         return 0

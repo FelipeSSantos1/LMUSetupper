@@ -157,3 +157,12 @@ def test_watcher_calls_on_garage(root):
     mapped, files = calls[0]
     assert mapped[("SUSPENSION", "FrontAntiSway")].index == 10
     assert [p.name for p in files] == ["wg_loaded.svm"]
+
+
+def test_on_garage_error_does_not_stop_tracking(root):
+    def boom(mapped, files):
+        raise PermissionError("cars/x.json em uso")
+
+    w = SetupWatcher(root, fetch=lambda: GARAGE, clock=lambda: 1.0, on_garage=boom)
+    active = w.poll(TRACK)
+    assert active is not None and [p.name for p in active.files] == ["wg_loaded.svm"]

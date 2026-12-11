@@ -58,3 +58,8 @@ def test_floor_and_spin():
 def test_min_speed_of_corner():
     laps = [lap(i, [corner(1, entrada=phase(min_speed=180.0), meio=phase(1.2, min_speed=160.0), saida=phase(min_speed=170.0))]) for i in (1, 2)]
     assert diagnose(laps, Z, {}, S)[0].min_speed_kmh == pytest.approx(160.0)
+
+
+def test_select_laps_unknown_setup_takes_only_trailing_unknown():
+    laps = [lap(1, [], setup_id=None), lap(2, [], setup_id="a"), lap(3, [], setup_id=None), lap(4, [], setup_id=None)]
+    assert [l.lap for l in select_laps(laps)] == [3, 4]

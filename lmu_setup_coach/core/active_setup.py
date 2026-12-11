@@ -117,7 +117,10 @@ class SetupWatcher:
             self._active = ActiveSetup(self._active.setup_id, files, self._active.values, self._active.read_at)
             self._track = track_name
         if garage is not None and self._on_garage is not None:
-            self._on_garage(self._last_mapped, self._active.files)
+            try:
+                self._on_garage(self._last_mapped, self._active.files)
+            except Exception:  # noqa: BLE001 - o cache de faixas é opcional; o setup não pode parar
+                pass
         return self._active
 
 

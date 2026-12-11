@@ -85,3 +85,63 @@ def test_apply_refuses_changed_base(env):
     with pytest.raises(ValueError, match="mudou"):
         apply(r, app, settings)
     assert not (setups / TRACK / f"{LABEL}_V2.svm").exists()
+
+
+def _store_values(session, values):
+    meta = json.loads((session / "session.json").read_text("utf-8"))
+    meta["setups"] = {"abc": values}
+    (session / "session.json").write_text(json.dumps(meta), "utf-8")
+
+
+def test_base_edited_after_driving_is_refused(env):
+    session, app, settings, setups = env
+    _store_values(session, {"CONTROLS.RearBrake": 30, "SUSPENSION.FrontAntiSway": 10})
+    suggest_for_session(session, app, settings)  # bate: ok
+    base = setups / TRACK / f"{LABEL}.svm"
+    base.write_text(base.read_text("utf-8").replace("RearBrakeSetting=30", "RearBrakeSetting=33"), "utf-8")
+    with pytest.raises(ValueError, match="CONTROLS.RearBrake"):
+        suggest_for_session(session, app, settings)
+
+
+def test_base_check_also_applies_to_override(env, tmp_path):
+    session, app, settings, _ = env
+    _store_values(session, {"CONTROLS.RearBrake": 30})
+    other = tmp_path / "Outro.svm"
+    other.write_text((FIXT / "wg_loaded.svm").read_text("utf-8").replace("RearBrakeSetting=30", "RearBrakeSetting=12"), "utf-8")
+    with pytest.raises(ValueError, match="não tem os valores"):
+        suggest_for_session(session, app, settings, other)
+
+
+def test_old_session_without_values_warns(env):
+    session, app, settings, _ = env
+    r = suggest_for_session(session, app, settings)
+    assert any("não foi possível conferir" in w for w in r.warnings)
+
+
+def test_no_zone_from_derived_version(env):
+    session, app, settings, setups = env
+    v2 = setups / TRACK / f"{LABEL}_V2.svm"
+    shutil.copyfile(setups / TRACK / f"{LABEL}.svm", v2)
+    with pytest.raises(ValueError, match="calibrate"):
+        suggest_for_session(session, app, settings, v2)
+    assert not zone_path(app, "Chevrolet Corvette Z06 LMGT3.", TRACK).exists()
+
+
+def test_unknown_setup_needs_base(env):
+    session, app, settings, _ = env
+    meta = json.loads((session / "session.json").read_text("utf-8"))
+    for l in meta["laps"]:
+        l["setup_id"] = l["setup_label"] = None
+    (session / "session.json").write_text(json.dumps(meta), "utf-8")
+    with pytest.raises(ValueError, match="--base"):
+        suggest_for_session(session, app, settings)
+
+
+def test_unaddressed_problems_are_reported(env):
+    session, app, settings, _ = env
+    from lmu_setup_coach.core.suggest import unaddressed
+
+    set_feeling(session, 1, 1, "entrada", "understeer")
+    r = suggest_for_session(session, app, replace(settings, max_changes=1))
+    left = unaddressed(r)
+    assert left and all(p not in r.proposals[0].sources for p in left)

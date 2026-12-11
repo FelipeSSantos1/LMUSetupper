@@ -33,5 +33,8 @@ def load_settings(app_dir: Path) -> CoachSettings:
         if k not in known:
             continue
         default = getattr(CoachSettings, k)
-        kwargs[k] = type(default)(v)
+        try:
+            kwargs[k] = type(default)(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"settings.json: valor inválido para {k}: {v!r}") from None
     return CoachSettings(**kwargs)

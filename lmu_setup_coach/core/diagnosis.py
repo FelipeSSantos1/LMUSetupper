@@ -31,10 +31,19 @@ class Problem:
 
 
 def select_laps(laps: list[LapAnalysis]) -> list[LapAnalysis]:
-    """Só as voltas do setup da última volta: nunca misturar setups."""
+    """Só as voltas do setup da última volta: nunca misturar setups. Setup
+    desconhecido (None): só a sequência final de voltas desconhecidas, porque
+    voltas desconhecidas separadas por um setup conhecido podem ser setups diferentes."""
     if not laps:
         return []
     sid = laps[-1].setup_id
+    if sid is None:
+        tail = []
+        for l in reversed(laps):
+            if l.setup_id is not None:
+                break
+            tail.append(l)
+        return tail[::-1]
     return [l for l in laps if l.setup_id == sid]
 
 

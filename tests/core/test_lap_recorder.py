@@ -185,3 +185,13 @@ def test_restart_late_in_lap_still_splits(tmp_path):
     rec.close()
     _, sess = _session(tmp_path)
     assert len([l for l in sess["laps"] if l["lap"] == 2]) == 2
+
+
+def test_setup_values_saved_per_setup_id(tmp_path):
+    a = SimpleNamespace(setup_id="aaa", label="Setup A", values={("SUSPENSION", "FrontAntiSway"): 10})
+    rec = LapRecorder(tmp_path)
+    rec.set_setup(a)
+    _feed_lap(rec, 1, 0.0)
+    rec.close()
+    _, sess = _session(tmp_path)
+    assert sess["setups"] == {"aaa": {"SUSPENSION.FrontAntiSway": 10}}

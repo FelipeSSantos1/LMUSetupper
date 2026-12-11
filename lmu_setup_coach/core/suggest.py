@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
+from .active_setup import INDEX_MISMATCH_KEYS
 from .diagnosis import Problem, diagnose, select_laps
 from .feelings import load_feelings
 from .known_ranges import known_ranges
@@ -46,6 +48,30 @@ def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
     return path
 
 
+DERIVED_VERSION = re.compile(r"_V\d+$")
+
+
+def check_base_matches_laps(base_doc: SvmDocument, base: Path, recorded: dict[str, int]) -> None:
+    """O .svm base precisa ter os valores com que as voltas foram feitas."""
+    for name, idx in recorded.items():
+        section, key = name.split(".", 1)
+        if key in INDEX_MISMATCH_KEYS:
+            continue
+        line = base_doc.get(section, key)
+        if line is not None and line.index != idx:
+            raise ValueError(
+                f"{base.name} não tem os valores usados nas voltas ({name}: arquivo {line.index}, "
+                f"voltas {idx}); o arquivo foi alterado depois ou é outro setup — use --base com o certo"
+            )
+
+
+def unaddressed(result: "SuggestResult") -> list[Problem]:
+    """Problemas que nenhuma proposta atende (no limite, sem faixa, cortados pelo máximo
+    de mudanças ou anulados por um pedido oposto)."""
+    covered = [id(p) for prop in result.proposals for p in prop.sources]
+    return [p for p in result.problems if id(p) not in covered]
+
+
 def _session_meta(session_dir: Path) -> dict:
     return json.loads((Path(session_dir) / "session.json").read_text("utf-8"))
 
@@ -74,11 +100,22 @@ def suggest_for_session(
     base = Path(base_override) if base_override else resolve_base(Path(settings.setups_root), track, label)
     if not base.exists():
         raise ValueError(f"arquivo base não encontrado: {base}")
+    base_doc = read_svm(base)
+    recorded = (meta.get("setups") or {}).get(laps[-1].setup_id or "")
+    if recorded:
+        check_base_matches_laps(base_doc, base, recorded)
+    else:
+        warnings.append(f"não foi possível conferir se {base.name} é o setup das voltas (gravação sem os valores)")
 
     zp = zone_path(app_dir, car, track)
     if zp.exists():
         zone = NeutralZone.load(zp)
     else:
+        if DERIVED_VERSION.search(base.stem):
+            raise ValueError(
+                f"não há zona neutra para {car} em {track}; rode 'calibrate' numa sessão do "
+                f"setup base original (não de um {base.stem[-3:]})"
+            )
         zone = compute_zone(laps, car, track, settings)
         zone.save(zp)
         warnings.append(
@@ -87,7 +124,6 @@ def suggest_for_session(
         )
 
     problems = diagnose(laps, zone, load_feelings(session_dir), settings)
-    base_doc = read_svm(base)
     ranges = known_ranges(app_dir, Path(settings.setups_root), base_doc.vehicle_class)
     proposals = propose(problems, base_doc, ranges, settings)
     errors = validate(proposals, base_doc, ranges, problems, settings)

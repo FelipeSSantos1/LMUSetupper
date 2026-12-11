@@ -51,6 +51,7 @@ class LapRecorder:
         self._fresh_seen = False
         self._setup = None  # ActiveSetup vigente (ou None)
         self._lap_setup = None  # setup no início da volta em curso
+        self._setups: dict[str, dict[str, int]] = {}  # setup_id -> valores (Section.Key -> índice)
 
     def set_setup(self, active) -> None:
         self._setup = active
@@ -144,13 +145,20 @@ class LapRecorder:
                 "complete": complete,
                 "invalid": any(s.lap_invalid for s in samples),
                 "lap_time": (next_t - first.t) if complete else None,
-                "setup_id": getattr(self._lap_setup, "setup_id", None),
+                "setup_id": self._remember_setup(self._lap_setup),
                 "setup_label": getattr(self._lap_setup, "label", None),
             }
         )
         self._write_session()
 
+    def _remember_setup(self, active) -> str | None:
+        sid = getattr(active, "setup_id", None)
+        values = getattr(active, "values", None)
+        if sid is not None and values:
+            self._setups[sid] = {f"{s}.{k}": int(v) for (s, k), v in values.items()}
+        return sid
+
     def _write_session(self) -> None:
         assert self._dir is not None and self._info is not None
-        data = {**asdict(self._info), "laps": self._laps}
+        data = {**asdict(self._info), "laps": self._laps, "setups": self._setups}
         (self._dir / "session.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")

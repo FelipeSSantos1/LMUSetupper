@@ -72,6 +72,7 @@ class Proposal:
     reasons: list[str]
     score: float
     category: str = "balanco"
+    sources: list[Problem] = field(default_factory=list)  # problemas que esta mudança atende
 
 
 def _candidates(p: Problem) -> list[tuple[str, int]]:
@@ -149,7 +150,7 @@ def propose(
                          "; ".join(reasons), corners, "regra")
             for s, k in PARAMS[param].keys
         ]
-        proposals.append(Proposal(param, PARAMS[param].label, delta, changes, reasons, abs(net), category))
+        proposals.append(Proposal(param, PARAMS[param].label, delta, changes, reasons, abs(net), category, voters))
 
     proposals.sort(key=lambda p: (CATEGORY_ORDER.index(p.category), -p.score, p.param))
     return proposals[: settings.max_changes]

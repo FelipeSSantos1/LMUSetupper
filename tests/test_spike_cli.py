@@ -163,3 +163,39 @@ def test_suggest_cli_unresolved_base(tmp_path, capsys, monkeypatch):
     captured = capsys.readouterr()
     assert code == 2 and "Traceback" not in captured.err + captured.out
     assert "--base" in captured.err
+
+
+def test_suggest_cli_nothing_to_change_has_no_save(tmp_path, capsys, monkeypatch):
+    import json as _json
+    import shutil
+
+    from lmu_setup_coach.core.neutral_zone import NeutralZone, zone_path
+    from tests.core.test_session_analysis import TRACK, make_session
+    from tests.core.test_suggest import FIXT
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    _isolated_settings(tmp_path)
+    app = tmp_path / "appdata" / "LMUSetupCoach"
+    cfg = _json.loads((app / "settings.json").read_text("utf-8"))
+    cfg.update(floor_min_mm=0.0, wheelspin_max=1.0)
+    (app / "settings.json").write_text(_json.dumps(cfg), "utf-8")
+    s = make_session(tmp_path)
+    NeutralZone("y", TRACK, 0.5, 9.0, "Base", 2).save(zone_path(app, "y", TRACK))
+    base = tmp_path / "Meu.svm"
+    shutil.copyfile(FIXT / "wg_loaded.svm", base)
+    assert main(["suggest", str(s), "--base", str(base), "--save"]) == 0
+    assert "Nada a mudar" in capsys.readouterr().out
+    assert not (tmp_path / "Meu_V2.svm").exists()
+
+
+def test_suggest_cli_bad_settings_no_traceback(tmp_path, capsys, monkeypatch):
+    import json as _json
+
+    from tests.core.test_session_analysis import make_session
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    _isolated_settings(tmp_path)
+    (tmp_path / "appdata" / "LMUSetupCoach" / "settings.json").write_text(_json.dumps({"max_changes": "três"}), "utf-8")
+    s = make_session(tmp_path)
+    assert main(["suggest", str(s)]) == 2
+    assert "max_changes" in capsys.readouterr().err
