@@ -45,6 +45,7 @@ class RecordingService:
         fetch_garage: Callable[[], dict | None],
         hz: float = 100.0,
         reconnect_s: float = 2.0,
+        stale_s: float = 5.0,
         on_lap: Callable[[dict], None] | None = None,
         on_setup: Callable[[str], None] | None = None,
     ):
@@ -55,6 +56,7 @@ class RecordingService:
         self._fetch_garage = fetch_garage
         self._period = 1.0 / hz
         self._reconnect_s = reconnect_s
+        self._stale_s = stale_s
         self._on_lap = on_lap
         self._on_setup = on_setup
         self._lock = threading.Lock()
@@ -76,6 +78,10 @@ class RecordingService:
         if self._thread is not None:
             self._thread.join(timeout=5.0)
         self._set(state="parado", hz=None)
+
+    @property
+    def setups_root(self) -> Path:
+        return self._setups_root
 
     def status(self) -> RecorderStatus:
         with self._lock:
@@ -143,6 +149,7 @@ class RecordingService:
         track = last_t = last_label = None
         reported = 0
         samples = 0
+        last_change = time.monotonic()
         try:
             while not self._stop.is_set():
                 try:
@@ -156,6 +163,7 @@ class RecordingService:
                         rec = LapRecorder(self._recordings_dir)
                         track = last_t = last_label = None
                         reported = samples = 0
+                        last_change = time.monotonic()
                         with self._lock:
                             self._connected_at = time.monotonic()
                         self._set(state="aguardando_carro", error=None, samples=0, laps_recorded=0)
@@ -165,6 +173,22 @@ class RecordingService:
                         self._stop.wait(self._period)
                         continue
                     info, s = got
+                    now = time.monotonic()
+                    if s.t != last_t:
+                        last_change = now
+                    elif now - last_change > self._stale_s:
+                        # Amostra parada: jogo em pausa ou fechado. Com o jogo fechado o mapeamento
+                        # (mmap) continua vivo e congelado, então read() nunca levanta: reabrimos o
+                        # handle; se o jogo não existe mais, a sessão termina.
+                        self._close(tel, None)
+                        tel = self._open()
+                        last_change = now
+                        if tel is None:
+                            self._close(None, rec)
+                            rec = None
+                        else:
+                            self._stop.wait(self._period)
+                        continue
                     if info.track_name != track:
                         track = info.track_name
                         poller.set_track(track)

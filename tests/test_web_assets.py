@@ -156,3 +156,37 @@ def test_js_api_calls_match_server_routes():
               ("GET", "/api/settings"), ("PUT", "/api/settings")}
     seen = {(m, re.sub(r"\$\{[^}]*\}", "1", p)) for m, p in calls}
     assert needed <= seen, needed - seen
+
+
+def _js_function(src: str, name: str) -> str:
+    start = src.index(name)
+    depth, i = 0, src.index("{", start)
+    for j in range(i, len(src)):
+        depth += src[j] == "{"
+        depth -= src[j] == "}"
+        if depth == 0:
+            return src[start:j + 1]
+    raise AssertionError(name)
+
+
+def test_lap_pick_discards_responses_of_earlier_clicks():
+    js = read("app.js")
+    assert "++state.seq" in _js_function(js, "function renderLaps")
+
+
+def test_load_lap_does_not_blank_the_panel_while_waiting():
+    body = _js_function(read("app.js"), "async function loadLap")
+    before_await = body[: body.index("await")]
+    assert "state.detail = null" not in before_await.replace("if (state.lap == null) state.detail = null;", "")
+
+
+def test_feeling_goes_to_the_lap_that_is_on_screen():
+    body = _js_function(read("app.js"), "function setFeeling")
+    assert "lap: state.lap" not in body
+    assert "state.detail" in body and "shown.lap" in body
+
+
+def test_suggest_button_does_not_pass_the_click_event_as_base():
+    js = read("app.js")
+    assert 'addEventListener("click", runSuggest)' not in js
+    assert 'addEventListener("click", () => runSuggest())' in js

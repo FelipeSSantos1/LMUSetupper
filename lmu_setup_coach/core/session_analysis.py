@@ -10,6 +10,7 @@ import numpy as np
 
 from .corner_stats import CornerStats, corner_stats, packer_limits
 from .lap_data import LapData, load_lap
+from .session_meta import read_meta
 from .track_map import TrackMap, detect_corners, track_map_path
 
 LENGTH_TOLERANCE = 0.015  # volta com comprimento 1,5% diferente = outro traçado
@@ -31,7 +32,7 @@ def analyze_session(
 ) -> tuple[TrackMap, list[LapAnalysis], list[str]]:
     """Devolve (mapa da pista, voltas analisadas, avisos)."""
     session_dir = Path(session_dir)
-    meta = json.loads((session_dir / "session.json").read_text("utf-8"))
+    meta = read_meta(session_dir)
     track = meta["track_name"]
     valid = [l for l in meta["laps"] if l.get("complete") and not l.get("invalid")]
     warnings: list[str] = []

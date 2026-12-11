@@ -71,4 +71,9 @@ const T = {
   saveFailed: (msg) => `Não foi possível salvar: ${msg}.`,
   regenerate: "Gere as sugestões de novo.",
   pickOne: "Marque ao menos uma mudança para salvar.",
+  baseTitle: "Escolha o setup base",
+  baseHelp: "O app parte deste arquivo e grava a nova versão ao lado dele.",
+  baseUse: "Usar este setup base",
+  baseNone: "Não há arquivos .svm na pasta desta pista. Confira a pasta de setups em Configurações.",
+  settingsSavedRestart: "Configurações salvas. Feche e abra o app para a gravação usar a nova pasta de setups.",
 };

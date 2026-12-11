@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
+import time
 from pathlib import Path
 from typing import Literal
+
+from .atomic import atomic_write_text
 
 Feeling = Literal["understeer", "oversteer"]
 Intent = Literal["mais_rotacao", "menos_rotacao"]
@@ -19,11 +21,22 @@ def _path(session_dir: Path) -> Path:
     return Path(session_dir) / "feelings.json"
 
 
+def _read_json(p: Path) -> dict:
+    """Um leitor pode pegar o arquivo no instante da troca (PermissionError no Windows)."""
+    for attempt in range(6):
+        try:
+            return json.loads(p.read_text("utf-8"))
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.02)
+
+
 def load_feelings(session_dir: Path) -> Feelings:
     p = _path(session_dir)
     if not p.exists():
         return {}
-    raw = json.loads(p.read_text("utf-8"))
+    raw = _read_json(p)
     return {int(lap): {int(c): dict(ph) for c, ph in corners.items()} for lap, corners in raw.items()}
 
 
@@ -41,10 +54,7 @@ def set_feeling(session_dir: Path, lap: int, corner: int, phase: str, feeling: F
     data = {l: {c: ph for c, ph in cs.items() if ph} for l, cs in data.items()}
     data = {l: cs for l, cs in data.items() if cs}
     raw = {str(l): {str(c): ph for c, ph in sorted(cs.items())} for l, cs in sorted(data.items())}
-    p = _path(session_dir)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), "utf-8")
-    os.replace(tmp, p)
+    atomic_write_text(_path(session_dir), json.dumps(raw, ensure_ascii=False, indent=2))
 
 
 def intent_of(feeling: Feeling) -> Intent:

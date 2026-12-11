@@ -138,3 +138,14 @@ def test_main_uses_setups_flag_and_settings_default(tmp_path, monkeypatch):
     assert got["cfg"].recordings_dir == a / "recordings" and got["cfg"].browser is True
     assert main(["--browser", "--app-dir", str(a), "--setups", str(tmp_path / "flag")]) == 0
     assert got["cfg"].setups_root == tmp_path / "flag"
+
+
+def test_setups_flag_reaches_the_api_but_settings_do_not_freeze(config, tmp_path):
+    flagged = tmp_path / "da_flag"
+    flagged.mkdir()
+    _, api, _ = build(replace(config, setups_flag=flagged), open_telemetry=lambda: None, fetch_garage=no_garage)
+    assert api.get_settings()["setups_root"] == str(flagged)
+    _, api2, _ = build(config, open_telemetry=lambda: None, fetch_garage=no_garage)
+    nova = tmp_path / "nova"
+    nova.mkdir()
+    assert api2.put_settings({"setups_root": str(nova)})["restart_needed"] is True

@@ -54,6 +54,7 @@ def _routes(api: CoachApi):
         ("GET", r"/api/sessions", lambda g, b: api.sessions()),
         ("GET", r"/api/sessions/([^/]+)", lambda g, b: api.session(g[0])),
         ("GET", r"/api/sessions/([^/]+)/laps/(\d+)", lambda g, b: api.lap(g[0], int(g[1]))),
+        ("GET", r"/api/sessions/([^/]+)/bases", lambda g, b: api.bases(g[0])),
         ("PUT", r"/api/sessions/([^/]+)/feelings",
          lambda g, b: api.set_feeling(g[0], *_need(b, "lap", "corner", "phase", "feeling"))),
         ("POST", r"/api/sessions/([^/]+)/calibrate", lambda g, b: api.calibrate(g[0])),

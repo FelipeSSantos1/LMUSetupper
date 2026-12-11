@@ -36,6 +36,7 @@ class AppConfig:
     setups_root: Path
     port: int = 0
     browser: bool = False
+    setups_flag: Path | None = None  # --setups: vale para tudo e não muda pelas Configurações
 
 
 def default_app_dir() -> Path:
@@ -62,7 +63,10 @@ def build(
         open_telemetry=open_telemetry,
         fetch_garage=fetch_garage,
     )
-    api = CoachApi(app_dir=config.app_dir, recordings_dir=config.recordings_dir, service=service)
+    api = CoachApi(
+        app_dir=config.app_dir, recordings_dir=config.recordings_dir, service=service,
+        setups_root=config.setups_flag,
+    )
     return service, api, CoachServer(api, WEB_DIR, port=config.port)
 
 
@@ -131,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         setups_root=Path(a.setups) if a.setups else Path(settings.setups_root),
         port=a.port,
         browser=a.browser,
+        setups_flag=Path(a.setups) if a.setups else None,
     )
     return run(config)
 

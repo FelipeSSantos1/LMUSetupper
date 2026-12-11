@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
+
 import re
 from pathlib import Path
 
+from .atomic import atomic_write_text
 from .setup_keymap import GarageSetting
 from .setup_ranges import KnownRange, scan_ranges
 
@@ -33,9 +34,7 @@ def save_rest_ranges(
         if g.display:
             entry["displays"][str(g.index)] = g.display
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
-    os.replace(tmp, path)
+    atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def known_ranges(app_dir: Path, setups_root: Path, vehicle_class: str) -> dict[tuple[str, str], KnownRange]:

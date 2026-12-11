@@ -165,3 +165,65 @@ def test_unexpected_error_is_reported_and_service_keeps_running(tmp_path):
         assert [t for t in threading.enumerate() if t.name == "recording-service"]
     finally:
         svc.stop()
+
+
+class FrozenTel:
+    """Como o mmap real com o jogo fechado: read() continua devolvendo a mesma amostra, nunca levanta."""
+
+    def __init__(self, item):
+        self.item = item
+        self.closed = False
+
+    def read(self):
+        return self.item
+
+    def close(self):
+        self.closed = True
+
+
+def test_frozen_telemetry_means_game_closed(tmp_path):
+    frozen = FrozenTel((INFO, _s(1.0, 1, 100.0)))
+    opens = []
+
+    def opener():
+        opens.append(1)
+        return frozen if len(opens) == 1 else None  # depois de congelar, o jogo não existe mais
+
+    svc = RecordingService(
+        recordings_dir=tmp_path / "rec", setups_root=tmp_path / "s", app_dir=tmp_path / "app",
+        open_telemetry=opener, fetch_garage=no_garage, hz=500.0, reconnect_s=0.05, stale_s=0.3,
+    )
+    svc.start()
+    try:
+        assert wait_for(lambda: svc.status().state == "gravando")
+        assert wait_for(lambda: svc.status().state == "sem_jogo", timeout=3.0)
+        assert frozen.closed
+    finally:
+        svc.stop()
+
+
+def test_frozen_telemetry_with_game_still_open_keeps_the_session(tmp_path):
+    """Jogo em pausa: a amostra para, mas o jogo existe; reabrir o handle não pode partir a sessão."""
+    first = FrozenTel((INFO, _s(1.0, 1, 100.0)))
+    handles = [first]
+
+    def opener():
+        h = FrozenTel((INFO, _s(1.0, 1, 100.0)))
+        handles.append(h)
+        return h
+
+    svc = RecordingService(
+        recordings_dir=tmp_path / "rec", setups_root=tmp_path / "s", app_dir=tmp_path / "app",
+        open_telemetry=lambda: handles.pop(0) if handles and handles[0] is first else opener(),
+        fetch_garage=no_garage, hz=500.0, reconnect_s=0.05, stale_s=0.2,
+    )
+    svc.start()
+    try:
+        assert wait_for(lambda: svc.status().state == "gravando")
+        sid = svc.status().session_id
+        assert wait_for(lambda: first.closed, timeout=3.0)
+        time.sleep(0.4)
+        st = svc.status()
+        assert st.state == "gravando" and st.session_id == sid
+    finally:
+        svc.stop()

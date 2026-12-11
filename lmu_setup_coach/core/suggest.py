@@ -16,6 +16,7 @@ from .known_ranges import known_ranges
 from .neutral_zone import NeutralZone, compute_zone, zone_path
 from .rules import Proposal, propose, validate
 from .session_analysis import LapAnalysis, analyze_session
+from .session_meta import read_meta
 from .settings import CoachSettings
 from .setup_ranges import KnownRange
 from .setup_store import save_new_version
@@ -73,7 +74,7 @@ def unaddressed(result: "SuggestResult") -> list[Problem]:
 
 
 def _session_meta(session_dir: Path) -> dict:
-    return json.loads((Path(session_dir) / "session.json").read_text("utf-8"))
+    return read_meta(session_dir)
 
 
 def selected_laps(session_dir: Path, app_dir: Path) -> tuple[dict, list[LapAnalysis], list[str]]:

@@ -205,3 +205,145 @@ def test_subscribe_delivers_status_dicts(tmp_path):
     assert got == [{**api.status(), "state": "gravando", "laps_recorded": 2}]
     unsub()
     assert svc.cbs == []
+
+
+def _meta_locked(monkeypatch, failures):
+    """O gravador está trocando o session.json: as primeiras `failures` leituras dão PermissionError."""
+    real = Path.read_text
+    left = {"n": failures}
+
+    def read_text(self, *a, **k):
+        if self.name == "session.json" and left["n"] > 0:
+            left["n"] -= 1
+            raise PermissionError(13, "em uso")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+
+@pytest.mark.parametrize("call", [
+    lambda api: api.set_feeling(SID, 1, 5, "entrada", "understeer"),
+    lambda api: api.suggest(SID),
+    lambda api: api.calibrate(SID),
+    lambda api: api.session(SID),
+    lambda api: api.lap(SID, 1),
+    lambda api: api.suggest(SID, base="FSS Corvette 1.5.0"),
+])
+def test_session_json_locked_is_503_never_500(api, monkeypatch, call):
+    _meta_locked(monkeypatch, 10_000)
+    with pytest.raises(ApiError) as e:
+        call(api)
+    assert e.value.status == 503
+
+
+def test_session_json_briefly_locked_is_retried(api, monkeypatch):
+    _meta_locked(monkeypatch, 2)
+    assert api.set_feeling(SID, 1, 5, "entrada", "understeer") == {"5": {"entrada": "understeer"}}
+    _meta_locked(monkeypatch, 2)
+    assert api.suggest(SID)["proposals"] is not None
+
+
+def test_concurrent_feelings_are_all_kept(api):
+    from concurrent.futures import ThreadPoolExecutor
+
+    for rnd in range(15):
+        with ThreadPoolExecutor(3) as ex:
+            futs = [ex.submit(api.set_feeling, SID, 1, c, "meio", "understeer" if rnd % 2 == 0 else "oversteer")
+                    for c in (1, 2, 3)]
+            for f in futs:
+                f.result()  # nenhum 500 / PermissionError
+        marks = {c["n"]: c["phases"]["meio"]["feeling"] for c in api.lap(SID, 1)["corners"] if c["n"] in (1, 2, 3)}
+        want = "understeer" if rnd % 2 == 0 else "oversteer"
+        assert marks == {1: want, 2: want, 3: want}, (rnd, marks)
+
+
+def test_concurrent_settings_writes_do_not_fail(api):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(4) as ex:
+        futs = [ex.submit(api.put_settings, {"max_changes": 1 + i % 3}) for i in range(24)]
+        for f in futs:
+            f.result()
+    assert api.get_settings()["max_changes"] in (1, 2, 3)
+
+
+def test_double_save_of_same_suggestion_creates_one_version(api):
+    from concurrent.futures import ThreadPoolExecutor
+
+    _mark(api)
+    sug = api.suggest(SID)
+    assert sug["proposals"]
+    before = _versions(api)
+    with ThreadPoolExecutor(2) as ex:
+        futs = [ex.submit(api.save_suggestion, sug["id"], [0]) for _ in range(2)]
+        outcomes = []
+        for f in futs:
+            try:
+                outcomes.append(f.result()["name"])
+            except ApiError as e:
+                outcomes.append(e.status)
+    assert sum(isinstance(o, str) for o in outcomes) == 1, outcomes
+    assert len(_versions(api)) == len(before) + 1
+
+
+def test_bases_lists_setup_files_of_the_track(api):
+    out = api.bases(SID)
+    assert out["track"] == TRACK
+    assert LABEL in out["files"] and all(not f.endswith(".svm") for f in out["files"])
+    with pytest.raises(ApiError) as e:
+        api.bases("nao-existe")
+    assert e.value.status == 404
+
+
+@pytest.mark.parametrize("raw", [
+    "o setup das voltas não tem arquivo .svm identificado; use --base",
+    "mais de um .svm tem os valores de 'X'; escolha com --base",
+    "arquivo do setup não encontrado: C:\\x.svm; use --base",
+    "voltas 3); o arquivo foi alterado depois ou é outro setup — use --base com o certo",
+])
+def test_suggest_errors_do_not_mention_the_cli_flag(api, monkeypatch, raw):
+    def boom(*a, **k):
+        raise ValueError(raw)
+
+    monkeypatch.setattr("lmu_setup_coach.api.suggest_for_session", boom)
+    with pytest.raises(ApiError) as e:
+        api.suggest(SID)
+    assert e.value.status == 422 and "--base" not in e.value.message and "base" in e.value.message
+
+
+def test_cli_setups_override_is_used_by_the_api(env, tmp_path):
+    session, app, settings, setups = env
+    app.mkdir(exist_ok=True)
+    (app / "settings.json").write_text(json.dumps({"setups_root": settings.setups_root}), "utf-8")
+    other = tmp_path / "outra"
+    other.mkdir()
+    api2 = CoachApi(app_dir=app, recordings_dir=session.parent, service=None, setups_root=other)
+    assert api2.get_settings()["setups_root"] == str(other)
+    assert api2.bases(SID)["files"] == []
+
+
+def test_changing_setups_root_asks_for_restart(env, tmp_path):
+    class Svc:
+        setups_root = Path("C:/em/uso")
+
+        def status(self):
+            from lmu_setup_coach.core.recording_service import RecorderStatus
+            return RecorderStatus()
+
+    session, app, settings, setups = env
+    app.mkdir(exist_ok=True)
+    api2 = CoachApi(app_dir=app, recordings_dir=session.parent, service=Svc())
+    nova = tmp_path / "nova"
+    nova.mkdir()
+    out = api2.put_settings({"setups_root": str(nova)})
+    assert out["restart_needed"] is True
+    assert api2.put_settings({"max_changes": 2})["restart_needed"] is True  # continua diferente da pasta em uso
+    Svc.setups_root = nova
+    assert api2.put_settings({"max_changes": 2})["restart_needed"] is False
+
+
+@pytest.mark.parametrize("bad", [{"isTrusted": True}, 5, ["x"], True])
+def test_suggest_base_must_be_text(api, bad):
+    with pytest.raises(ApiError) as e:
+        api.suggest(SID, base=bad)
+    assert e.value.status == 422

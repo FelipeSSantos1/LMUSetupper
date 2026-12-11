@@ -16,6 +16,7 @@ const state = {
   seq: 0,
   statusVersion: null,
   suggestion: null,
+  baseChoice: null,
   accept: new Set(),
   saved: null,
   saveError: null,
@@ -192,8 +193,9 @@ async function loadSession() {
 }
 
 async function loadLap(my = state.seq) {
-  state.detail = null;
-  if (state.lap != null) {
+  // O painel só troca quando a resposta nova chega: assim ele nunca fica vazio no meio de uma marcação.
+  if (state.lap == null) state.detail = null;
+  else {
     const detail = await apiRetry("GET", `/api/sessions/${encodeURIComponent(state.sessionId)}/laps/${state.lap}`);
     if (my !== state.seq) return;
     state.detail = detail;
@@ -225,7 +227,7 @@ function renderLaps() {
     h("span", { class: "time" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
     h("span", { class: "sub" }, l.valid ? (l.setup_label ?? T.setupUnknown) : (l.lap_time == null ? T.lapIncomplete : T.lapInvalid)));
     if (l.valid) {
-      const pick = () => guarded(async () => { state.lap = l.lap; await loadLap(); });
+      const pick = () => guarded(async () => { state.lap = l.lap; await loadLap(++state.seq); });
       li.addEventListener("click", pick);
       li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
     }
@@ -326,10 +328,21 @@ function feelButtons(cornerNumber, phase, current) {
 
 function setFeeling(cornerNumber, phase, feeling) {
   return guarded(async () => {
-    await api("PUT", `/api/sessions/${encodeURIComponent(state.sessionId)}/feelings`,
-      { lap: state.lap, corner: cornerNumber, phase, feeling });
-    const corner = state.detail.corners.find((c) => c.n === cornerNumber);
-    corner.phases[phase].feeling = feeling;
+    // A marcação vale para a volta que está na tela, não para a que acabou de ser clicada.
+    const shown = state.detail;
+    if (!shown) return;
+    const lap = shown.lap;
+    const sid = state.sessionId;
+    await api("PUT", `/api/sessions/${encodeURIComponent(sid)}/feelings`,
+      { lap, corner: cornerNumber, phase, feeling });
+    if (sid !== state.sessionId) return;
+    const now = state.detail;
+    if (now !== shown) {
+      await loadLap(++state.seq);  // o painel foi recarregado no meio: confere o que o servidor gravou
+      return;
+    }
+    const corner = now.corners.find((c) => c.n === cornerNumber);
+    if (corner) corner.phases[phase].feeling = feeling;
     renderMinimap();
     renderPanel();
   });
@@ -351,24 +364,52 @@ function setupCalibration() {
 
 // ---------- sugestões ----------
 
-async function runSuggest() {
+async function runSuggest(base = null) {
   if (!state.sessionId) return;
+  const sid = state.sessionId;
   const btn = $("#btn-suggest");
   btn.disabled = true;
   btn.textContent = T.suggesting;
   try {
-    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(state.sessionId)}/suggest`);
+    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, base ? { base } : undefined);
+    if (sid !== state.sessionId) return;  // o piloto trocou de sessão no meio
+    state.baseChoice = null;
     state.suggestion = r;
     state.accept = new Set(r.proposals.map((p) => p.index));
     state.saved = null;
     state.saveError = null;
     renderSuggestions();
   } catch (e) {
-    toast(e.message);
+    if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
+    else toast(e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = T.suggest;
   }
+}
+
+async function offerBaseChoice(sid, message) {
+  // Setup sem arquivo identificado, ambíguo ou alterado: o piloto escolhe o .svm base na tela.
+  const { files } = await api("GET", `/api/sessions/${encodeURIComponent(sid)}/bases`);
+  if (sid !== state.sessionId) return;
+  state.suggestion = null;
+  state.baseChoice = { message, files };
+  renderSuggestions();
+}
+
+function renderBaseChoice(box) {
+  const { message, files } = state.baseChoice;
+  const parts = [h("h2", {}, T.baseTitle), h("p", { class: "error", role: "alert" }, message)];
+  if (!files.length) {
+    parts.push(h("p", {}, T.baseNone));
+  } else {
+    const select = h("select", { id: "base-select", "aria-label": T.baseTitle },
+      files.map((f) => h("option", { value: f }, f)));
+    parts.push(h("p", { class: "muted" }, T.baseHelp), select,
+      h("button", { type: "button", onclick: () => runSuggest(select.value) }, T.baseUse));
+  }
+  box.hidden = false;
+  box.replaceChildren(...parts);
 }
 
 function selectCornerByRef(ref) {
@@ -398,6 +439,7 @@ function proposalItem(p) {
 
 function renderSuggestions() {
   const box = $("#suggestions");
+  if (state.baseChoice) { renderBaseChoice(box); return; }
   const r = state.suggestion;
   if (!r) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
@@ -466,9 +508,9 @@ function setupSettings() {
     for (const el of dialog.querySelectorAll("small[data-field]")) el.textContent = "";
     $("#settings-error").hidden = true;
     try {
-      await api("PUT", "/api/settings", body);
+      const saved = await api("PUT", "/api/settings", body);
       dialog.close();
-      toast(T.settingsSaved, true);
+      toast(saved.restart_needed ? T.settingsSavedRestart : T.settingsSaved, true);
     } catch (e) {
       const m = /^(\w+):\s*(.*)$/.exec(e.message);
       const small = m && dialog.querySelector(`small[data-field="${m[1]}"]`);
@@ -492,11 +534,12 @@ function init() {
     state.lap = null;
     state.corner = null;
     state.suggestion = null;
+    state.baseChoice = null;
     renderSuggestions();
     await loadSession();
   }));
   setupCalibration();
-  $("#btn-suggest").addEventListener("click", runSuggest);
+  $("#btn-suggest").addEventListener("click", () => runSuggest());
   setupSettings();
   connectEvents();
   guarded(async () => {

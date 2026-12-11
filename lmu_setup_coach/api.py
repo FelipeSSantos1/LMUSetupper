@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-import os
+import threading
 import secrets
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -12,9 +12,11 @@ from dataclasses import asdict, fields, replace
 from pathlib import Path
 from typing import Callable
 
+from .core.atomic import atomic_write_text
 from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
 from .core.recording_service import RecorderStatus, RecordingService
 from .core.rules import validate
+from .core.session_meta import read_meta
 from .core.session_view import SessionBusy, lap_detail, list_sessions, session_overview
 from .core.settings import CoachSettings, load_settings
 from .core.suggest import KIND_TEXT, SuggestResult, apply, calibrate, describe_change, quiet_categories
@@ -29,6 +31,13 @@ class ApiError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+def _ui_text(msg: str) -> str:
+    """As mensagens do núcleo citam a opção --base da linha de comando; na janela é uma escolha na tela."""
+    return (msg.replace("use --base com o certo", "escolha o setup base certo")
+               .replace("; use --base", "; escolha o setup base")
+               .replace("; escolha com --base", "; escolha o setup base"))
 
 
 @contextmanager
@@ -56,10 +65,15 @@ def _num(v) -> float | None:
 
 
 class CoachApi:
-    def __init__(self, *, app_dir: Path, recordings_dir: Path, service: RecordingService | None):
+    def __init__(
+        self, *, app_dir: Path, recordings_dir: Path, service: RecordingService | None,
+        setups_root: Path | None = None,
+    ):
+        self._setups_override = Path(setups_root) if setups_root is not None else None
         self._app_dir = Path(app_dir)
         self._recordings = Path(recordings_dir)
         self._service = service
+        self._write_lock = threading.RLock()  # sensações, configurações e gravação de _Vn não se atropelam
         self._suggestions: OrderedDict[str, tuple[SuggestResult, CoachSettings]] = OrderedDict()
 
     # --- estado e sessões ---------------------------------------------------
@@ -97,9 +111,9 @@ class CoachApi:
     # --- sensações e zona ---------------------------------------------------
 
     def set_feeling(self, sid: str, lap: int, corner: int, phase: str, feeling: str | None) -> dict:
-        with _mapped():
+        with _mapped(), self._write_lock:
             d = self._session_dir(sid)
-            laps = {l["lap"] for l in json.loads((d / "session.json").read_text("utf-8"))["laps"]}
+            laps = {l["lap"] for l in read_meta(d)["laps"]}
             if lap not in laps:
                 raise ApiError(404, f"volta {lap} não existe nesta sessão")
             if phase not in PHASES:
@@ -122,12 +136,18 @@ class CoachApi:
         with _mapped():
             d = self._session_dir(sid)
             settings = self._settings()
+            if base is not None and not isinstance(base, str):
+                raise ApiError(422, "nome do setup base inválido")
             base_path = self._base_path(d, settings, base) if base else None
-            r = suggest_for_session(d, self._app_dir, settings, base_path)
+            try:
+                r = suggest_for_session(d, self._app_dir, settings, base_path)
+            except ValueError as e:
+                raise ApiError(422, _ui_text(str(e))) from None
             sid_ = secrets.token_urlsafe(9)
-            self._suggestions[sid_] = (r, settings)
-            while len(self._suggestions) > KEEP_SUGGESTIONS:
-                self._suggestions.popitem(last=False)
+            with self._write_lock:
+                self._suggestions[sid_] = (r, settings)
+                while len(self._suggestions) > KEEP_SUGGESTIONS:
+                    self._suggestions.popitem(last=False)
             proposals = []
             for i, p in enumerate(r.proposals):
                 old, new = describe_change(r, p.changes[0])
@@ -153,18 +173,26 @@ class CoachApi:
                 "wheelspin_max": _num(r.wheelspin_max),
             }
 
+    def bases(self, sid: str) -> dict:
+        """Arquivos .svm da pasta da pista (mais recentes primeiro), para escolher o setup base."""
+        with _mapped():
+            track = read_meta(self._session_dir(sid))["track_name"]
+            folder = Path(self._settings().setups_root) / track
+            files = sorted(folder.glob("*.svm"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
+            return {"track": track, "files": [p.stem for p in files]}
+
     def _base_path(self, session_dir: Path, settings: CoachSettings, base: str) -> Path:
         name = base[:-4] if base.lower().endswith(".svm") else base
         if not name or name != Path(name).name or any(c in name for c in "/\\:"):
             raise ApiError(422, "nome do setup base inválido")
-        track = json.loads((session_dir / "session.json").read_text("utf-8"))["track_name"]
+        track = read_meta(session_dir)["track_name"]
         path = Path(settings.setups_root) / track / f"{name}.svm"
         if not path.is_file():
             raise ApiError(404, f"setup base não encontrado: {name}")
         return path
 
     def save_suggestion(self, suggestion_id: str, accept) -> dict:
-        with _mapped():
+        with _mapped(), self._write_lock:
             entry = self._suggestions.get(suggestion_id)
             if entry is None:
                 raise ApiError(404, "sugestão expirada ou já usada; gere as sugestões de novo")
@@ -192,14 +220,16 @@ class CoachApi:
     # --- configurações ------------------------------------------------------
 
     def _settings(self) -> CoachSettings:
-        return load_settings(self._app_dir)
+        s = load_settings(self._app_dir)
+        # --setups na linha de comando vale para tudo (gravação e sugestões)
+        return replace(s, setups_root=str(self._setups_override)) if self._setups_override else s
 
     def get_settings(self) -> dict:
         with _mapped():
             return asdict(self._settings())
 
     def put_settings(self, values: dict) -> dict:
-        with _mapped():
+        with _mapped(), self._write_lock:
             if not isinstance(values, dict):
                 raise ApiError(422, "configurações devem ser um objeto")
             known = {f.name for f in fields(CoachSettings)}
@@ -214,10 +244,11 @@ class CoachApi:
                 raise ApiError(422, "settings.json está inválido; corrija ou apague o arquivo") from None
             current.update(clean)
             self._app_dir.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(current, ensure_ascii=False, indent=2), "utf-8")
-            os.replace(tmp, path)
-            return asdict(self._settings())
+            atomic_write_text(path, json.dumps(current, ensure_ascii=False, indent=2))
+            out = asdict(self._settings())
+            in_use = self._service.setups_root if self._service is not None else None
+            out["restart_needed"] = in_use is not None and Path(in_use) != Path(out["setups_root"])
+            return out
 
     @staticmethod
     def _coerce(key: str, v):

@@ -14,14 +14,10 @@ from .feelings import load_feelings
 from .lap_data import LapData, load_lap
 from .neutral_zone import NeutralZone, zone_path
 from .session_analysis import LapAnalysis, analyze_session
+from .session_meta import SessionBusy, read_meta  # noqa: F401  (SessionBusy é re-exportado)
 from .track_map import TrackMap
 
 PHASES = ("entrada", "meio", "saida")
-RETRY_S = 0.05
-
-
-class SessionBusy(Exception):
-    """session.json ilegível agora (o gravador está reescrevendo): tente de novo."""
 
 
 def _num(v) -> float | None:
@@ -29,17 +25,6 @@ def _num(v) -> float | None:
         return None
     f = float(v)
     return f if math.isfinite(f) else None
-
-
-def _load_meta(session_dir: Path) -> dict:
-    path = Path(session_dir) / "session.json"
-    for attempt in (0, 1):
-        try:
-            return json.loads(path.read_text("utf-8"))
-        except (json.JSONDecodeError, PermissionError):  # reescrita em andamento
-            if attempt == 0:
-                time.sleep(RETRY_S)
-    raise SessionBusy(f"{path.parent.name}: sessão em gravação, tente de novo")
 
 
 def _started(name: str) -> str | None:
@@ -60,8 +45,8 @@ def list_sessions(recordings_dir: Path) -> list[dict]:
     items = []
     for d in sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True):
         try:
-            meta = json.loads((d / "session.json").read_text("utf-8"))
-        except (OSError, json.JSONDecodeError):
+            meta = read_meta(d)
+        except (OSError, SessionBusy):
             continue
         laps = meta.get("laps", [])
         items.append({
@@ -110,7 +95,7 @@ def _minimap(session_dir: Path, track_map: TrackMap, laps: list[LapAnalysis]) ->
 
 def session_overview(session_dir: Path, app_dir: Path) -> dict:
     session_dir = Path(session_dir)
-    meta = _load_meta(session_dir)
+    meta = read_meta(session_dir)
     track_map, laps, warnings = analyze_session(session_dir, app_dir)
     zone = _zone(meta, app_dir)
     return {
@@ -134,7 +119,7 @@ def session_overview(session_dir: Path, app_dir: Path) -> dict:
 
 def lap_detail(session_dir: Path, app_dir: Path, lap: int) -> dict:
     session_dir = Path(session_dir)
-    meta = _load_meta(session_dir)
+    meta = read_meta(session_dir)
     _, laps, _ = analyze_session(session_dir, app_dir)
     found = next((l for l in laps if l.lap == lap), None)
     if found is None:
