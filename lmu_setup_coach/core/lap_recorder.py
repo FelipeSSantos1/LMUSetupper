@@ -40,6 +40,10 @@ class LapRecorder:
         self._laps: list[dict] = []
         self._cur: list[Sample] = []
 
+    @property
+    def laps(self) -> list[dict]:
+        return list(self._laps)
+
     def feed(self, info: SessionInfo, s: Sample) -> None:
         if info != self._info:
             self._finish_lap(next_t=None)
