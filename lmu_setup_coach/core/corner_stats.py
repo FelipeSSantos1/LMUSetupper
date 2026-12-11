@@ -21,7 +21,7 @@ ASPHALT = (0.0, 1.0)  # surface: seco, molhado
 @dataclass
 class PhaseStats:
     balance_deg: float | None  # + understeer, − oversteer
-    min_speed_kmh: float
+    min_speed_kmh: float | None
     wheelspin_max: float | None
     floor_clearance_mm: float | None
     packer_frac: tuple[float, float, float, float]
@@ -35,6 +35,9 @@ class CornerStats:
 
 
 PACKER_MIN_ABOVE_MEDIAN_M = 0.005
+PACKER_MIN_PLATEAU_FRAC = 0.005  # batente = platô: >= 0,5% das amostras perto do máximo
+WHEELSPIN_PERCENTILE = 90
+STRAIGHT_MAX_LAT = 2.0  # m/s²
 
 
 def packer_limits(laps: list[LapData]) -> tuple[float | None, ...]:
@@ -46,7 +49,9 @@ def packer_limits(laps: list[LapData]) -> tuple[float | None, ...]:
     for w in W:
         x = np.concatenate([lap[f"susp_deflection_{w}"] for lap in laps])
         top = float(np.max(x))
-        out.append(top if top - float(np.median(x)) >= PACKER_MIN_ABOVE_MEDIAN_M else None)
+        plateau = float(np.mean(x >= top - PACKER_MARGIN_M))
+        is_packer = top - float(np.median(x)) >= PACKER_MIN_ABOVE_MEDIAN_M and plateau >= PACKER_MIN_PLATEAU_FRAC
+        out.append(top if is_packer else None)
     return tuple(out)
 
 
@@ -62,7 +67,7 @@ def _phase_masks(d: np.ndarray, c: Corner) -> dict[str, np.ndarray]:
 def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseStats:
     speed = lap["speed"][mask]
     if not len(speed):
-        return PhaseStats(None, float("nan"), None, None, (0.0, 0.0, 0.0, 0.0))
+        return PhaseStats(None, None, None, None, (0.0, 0.0, 0.0, 0.0))
 
     fast = speed > MIN_SPEED_FOR_BALANCE
     balance = None
@@ -76,8 +81,10 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
         slips = []
         for w in ("rl", "rr"):
             v = np.abs(lap[f"long_ground_vel_{w}"][mask])
-            slips.append((lap[f"wheel_speed_{w}"][mask] - v) / np.maximum(v, 1.0))
-        wheelspin = float(np.max((slips[0] + slips[1]) / 2))
+            ratio = lap[f"wheel_speed_{w}"][mask] / np.maximum(v, 1.0)
+            slips.append(ratio / _wheel_calibration(lap, w) - 1.0)
+        # Percentil alto em vez do máximo: picos isolados (zebra, roda no ar) não dominam.
+        wheelspin = float(np.percentile((slips[0] + slips[1]) / 2, WHEELSPIN_PERCENTILE))
 
     on_asphalt = np.ones(int(mask.sum()), dtype=bool)
     for w in W:
@@ -95,6 +102,15 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
     return PhaseStats(balance, float(np.min(speed) * 3.6), wheelspin, clearance, frac)  # type: ignore[arg-type]
 
 
+def _wheel_calibration(lap: LapData, w: str) -> float:
+    """Razão roda/chão em reta (o raio estático tem viés): divide a medição da curva."""
+    v = np.abs(lap[f"long_ground_vel_{w}"])
+    straight = (np.abs(lap["accel_lat"]) < STRAIGHT_MAX_LAT) & (lap["brake"] < BRAKE_POINT_ON) & (v > 15.0)
+    if straight.sum() < 20:
+        return 1.0
+    return float(np.median(lap[f"wheel_speed_{w}"][straight] / v[straight]))
+
+
 def corner_stats(lap: LapData, track: TrackMap, packer) -> list[CornerStats]:
     d = lap.dist
     out = []
@@ -103,6 +119,9 @@ def corner_stats(lap: LapData, track: TrackMap, packer) -> list[CornerStats]:
         lo = max(c.start - BRAKE_LOOKBACK_M, prev_end)
         window = (d >= lo) & (d <= c.apex) & (lap["brake"] > BRAKE_POINT_ON)
         brake_point = float(d[np.argmax(window)] - c.apex) if window.any() else None
+        start_i = int(np.searchsorted(d, lo))
+        if brake_point is not None and start_i < len(d) and lap["brake"][start_i] > BRAKE_POINT_ON:
+            brake_point = None  # já freando desde a curva anterior: início real desconhecido
         masks = _phase_masks(d, c)
         out.append(CornerStats(c.number, brake_point,
                                {p: _phase_stats(lap, masks[p], p, packer) for p in PHASES}))

@@ -26,7 +26,7 @@ def setup_values(mapped: dict[tuple[str, str], GarageSetting]) -> Values:
     return {
         k: v.index
         for k, v in mapped.items()
-        if k not in NON_SETUP_KEYS and k[1] not in INDEX_MISMATCH_KEYS
+        if k not in NON_SETUP_KEYS
     }
 
 
@@ -45,6 +45,8 @@ def identify_files(values: Values, track_dir: Path) -> list[Path]:
         compared = 0
         ok = True
         for (section, key), idx in values.items():
+            if key in INDEX_MISMATCH_KEYS:  # índice do REST não bate com o do .svm
+                continue
             line = doc.get(section, key)
             if line is None:
                 continue
@@ -90,15 +92,24 @@ class SetupWatcher:
         self._active: ActiveSetup | None = None
         self._track: str | None = None
 
-    def poll(self, track_name: str) -> ActiveSetup | None:
+    def poll(self, track_name: str | None) -> ActiveSetup | None:
+        """Lê o REST; track_name None = pista ainda desconhecida (sem telemetria)."""
         try:
             garage = self._fetch()
         except GarageUnavailable:
-            return self._active  # fora da tela de setup: mantém o último
-        values = setup_values(garage_to_svm(garage))
-        sid = setup_id(values)
-        if self._active is None or sid != self._active.setup_id or track_name != self._track:
-            files = tuple(identify_files(values, self.setups_root / track_name))
-            self._active = ActiveSetup(sid, files, values, self._clock())
+            garage = None  # fora da tela de setup: mantém os últimos valores
+        if garage is not None:
+            values = setup_values(garage_to_svm(garage))
+            sid = setup_id(values)
+            if self._active is None or sid != self._active.setup_id:
+                self._active = ActiveSetup(sid, (), values, self._clock())
+                self._track = None
+        if self._active is None or track_name is None:
+            return self._active
+        # Procura o arquivo quando a pista muda ou quando ainda não há um único
+        # arquivo (o setup pode ter sido salvo depois da primeira leitura).
+        if track_name != self._track or (garage is not None and self._active.ambiguous):
+            files = tuple(identify_files(self._active.values, self.setups_root / track_name))
+            self._active = ActiveSetup(self._active.setup_id, files, self._active.values, self._active.read_at)
             self._track = track_name
         return self._active

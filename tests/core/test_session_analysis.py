@@ -30,7 +30,7 @@ def make_session(root: Path) -> Path:
 
 
 def test_only_valid_complete_laps(tmp_path):
-    tm, laps = analyze_session(make_session(tmp_path), tmp_path / "app")
+    tm, laps, _ = analyze_session(make_session(tmp_path), tmp_path / "app")
     assert [l.lap for l in laps] == [1]
     assert laps[0].setup_label == "FSS Corvette 1.5.0"
     assert laps[0].lap_time == pytest.approx(108.42)
@@ -39,11 +39,11 @@ def test_only_valid_complete_laps(tmp_path):
 
 def test_track_map_saved_and_reused(tmp_path):
     app = tmp_path / "app"
-    tm1, _ = analyze_session(make_session(tmp_path), app)
+    tm1, _, _ = analyze_session(make_session(tmp_path), app)
     saved = app / "tracks" / "Watkins_Glen_International.json"
     assert saved.exists()
     before = saved.read_bytes()
-    tm2, _ = analyze_session(tmp_path / "sess", app)
+    tm2, _, _ = analyze_session(tmp_path / "sess", app)
     assert saved.read_bytes() == before
     assert tm2 == tm1
 
@@ -53,5 +53,32 @@ def test_missing_setup_fields_are_none(tmp_path):
     meta = json.loads((s / "session.json").read_text("utf-8"))
     del meta["laps"][0]["setup_id"], meta["laps"][0]["setup_label"]
     (s / "session.json").write_text(json.dumps(meta), "utf-8")
-    _, laps = analyze_session(s, tmp_path / "app")
+    _, laps, _ = analyze_session(s, tmp_path / "app")
     assert laps[0].setup_label is None
+
+
+def test_lap_of_other_length_is_skipped(tmp_path):
+    # Final #3: mapa de outra configuração da pista (mesmo nome) não é aplicado em silêncio.
+    from lmu_setup_coach.core.track_map import Corner, TrackMap, track_map_path
+
+    app = tmp_path / "app"
+    TrackMap(TRACK, 3400.0, [Corner(1, 100, 150, 200)]).save(track_map_path(app, TRACK))
+    tm, laps, warnings = analyze_session(make_session(tmp_path), app)
+    assert laps == []
+    assert any("comprimento" in w for w in warnings)
+
+
+def test_map_without_corners_is_not_saved(tmp_path):
+    s = make_session(tmp_path)
+    import csv as _csv
+    rows = list(_csv.DictReader(open(s / "lap_001.csv", encoding="utf-8")))
+    for r in rows:
+        r["accel_lat"] = "0.0"
+    with open(s / "lap_001.csv", "w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    app = tmp_path / "app"
+    _, laps, warnings = analyze_session(s, app)
+    assert not (app / "tracks").exists()
+    assert warnings

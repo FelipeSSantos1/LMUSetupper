@@ -74,3 +74,34 @@ def test_labels(root):
     assert a.ambiguous and a.label == "wg_copy (ou outros 1)"
     w2 = SetupWatcher(root, fetch=lambda: GARAGE, clock=lambda: 1.0)
     assert w2.poll("Pista Sem Pasta").label == "setup sem arquivo"
+
+
+def test_saved_after_identification_is_found(tmp_path):
+    # Final #1: ajuste sem arquivo, depois "Save" -> na leitura seguinte o arquivo aparece.
+    (tmp_path / TRACK).mkdir()
+    w = SetupWatcher(tmp_path, fetch=lambda: GARAGE, clock=lambda: 1.0)
+    assert w.poll(TRACK).label == "setup sem arquivo"
+    shutil.copyfile(FIXT / "wg_loaded.svm", tmp_path / TRACK / "saved.svm")
+    assert w.poll(TRACK).label == "saved"
+
+
+def test_poll_without_track_resolves_later(root):
+    # Final #2: REST lido antes de haver telemetria (track desconhecida).
+    w = SetupWatcher(root, fetch=lambda: GARAGE, clock=lambda: 1.0)
+    a = w.poll(None)
+    assert a is not None and a.files == ()
+    assert w.poll(TRACK).label == "wg_loaded"
+
+
+def test_compound_change_is_new_setup():
+    # Final minor #5: trocar o composto é outra versão de setup.
+    g = copy.deepcopy(GARAGE)
+    g["WM_COMPOUND-W_FL"]["value"] = 2
+    assert setup_id(_values(g)) != setup_id(_values())
+
+
+def test_identify_ignores_compound(root):
+    g = copy.deepcopy(GARAGE)
+    for w in ("FL", "FR", "RL", "RR"):
+        g[f"WM_COMPOUND-W_{w}"]["value"] = 1  # REST "Medium" = 1, .svm = 0
+    assert [p.name for p in identify_files(_values(g), root / TRACK)] == ["wg_loaded.svm"]

@@ -53,3 +53,32 @@ def test_analyze_missing_dir(tmp_path, capsys):
     captured = capsys.readouterr()
     assert code == 2
     assert "Traceback" not in captured.err + captured.out
+
+
+def test_unknown_setup_label(tmp_path, capsys, monkeypatch):
+    import json as _json
+    from tests.core.test_session_analysis import make_session
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    s = make_session(tmp_path)
+    meta = _json.loads((s / "session.json").read_text("utf-8"))
+    meta["laps"][0]["setup_label"] = None
+    (s / "session.json").write_text(_json.dumps(meta), "utf-8")
+    assert main(["analyze", str(s)]) == 0
+    assert "setup desconhecido" in capsys.readouterr().out
+
+
+def test_output_survives_cp1252_console(tmp_path, monkeypatch):
+    # Final minor #3: saída redirecionada em cp1252 não pode derrubar o comando.
+    import io
+    import sys as _sys
+    from tests.core.test_session_analysis import make_session
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    buf = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(_sys, "stdout", buf)
+    s = make_session(tmp_path)
+    meta = __import__("json").loads((s / "session.json").read_text("utf-8"))
+    meta["laps"][0]["setup_label"] = "Setup → ☃"
+    (s / "session.json").write_text(__import__("json").dumps(meta), "utf-8")
+    assert main(["analyze", str(s)]) == 0

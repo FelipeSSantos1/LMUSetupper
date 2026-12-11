@@ -98,3 +98,49 @@ def test_real_lap_sane():
         assert 60 <= min(speeds) <= 260, cs
         for p in cs.phases.values():
             assert p.balance_deg is None or math.isfinite(p.balance_deg)
+
+
+def test_isolated_spike_is_not_packer(tmp_path):
+    # Final #4: um pico isolado (zebra) não é batente; precisa de platô.
+    rows = make_lap()
+    for i, r in enumerate(rows):
+        r["susp_deflection_rr"] = 0.030 + 0.002 * ((i % 50) / 50)
+    rows[len(rows) // 2]["susp_deflection_rr"] = 0.060
+    lap = load_lap(write_csv(rows, tmp_path / "lap.csv"))
+    assert packer_limits([lap])[3] is None
+
+
+def test_brake_carried_from_previous_corner_is_none(tmp_path):
+    # Final minor #2: frenagem já ativa no fim da curva anterior -> ponto desconhecido.
+    rows = make_lap(corners=((200.0, 300.0), (330.0, 400.0)), brake_len=60.0)
+    lap0 = load_lap(write_csv(rows, tmp_path / "a.csv"))
+    for r, d in zip(rows, lap0.dist):
+        if 280 <= d < 330:
+            r["brake"] = 0.8
+        if 330 <= d <= 400 and r["accel_lat"]:
+            r["accel_lat"] = -10.0  # chicane: segunda curva para o outro lado
+    _, tm, stats = _analyze(rows, tmp_path, "b.csv")
+    assert len(stats) == 2
+    assert stats[1].brake_point_m is None
+
+
+def test_wheelspin_calibrated_and_robust(tmp_path):
+    # Final #5: raio estático com viés de 2% não vira patinação; um pico isolado não domina.
+    rows = make_lap()
+    lap0 = load_lap(write_csv(rows, tmp_path / "a.csv"))
+    for i, (r, d) in enumerate(zip(rows, lap0.dist)):
+        for w in W:
+            r[f"wheel_speed_{w}"] = 1.02 * r["speed"]
+        if 270 <= d <= 300 and i % 40 == 0:
+            r["wheel_speed_rl"] = r["wheel_speed_rr"] = 2.0 * r["speed"]
+    _, _, stats = _analyze(rows, tmp_path, "b.csv")
+    assert stats[0].phases["saida"].wheelspin_max == pytest.approx(0.0, abs=0.01)
+
+
+def test_empty_phase_min_speed_is_none(tmp_path):
+    from lmu_setup_coach.core.corner_stats import _phase_stats
+    import numpy as np
+
+    lap = load_lap(write_csv(make_lap(), tmp_path / "lap.csv"))
+    p = _phase_stats(lap, np.zeros(len(lap.dist), dtype=bool), "entrada", (None,) * 4)
+    assert p.min_speed_kmh is None

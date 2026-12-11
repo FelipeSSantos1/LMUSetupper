@@ -109,19 +109,26 @@ def cmd_record(a) -> int:
     n, last_t, started = 0, None, time.perf_counter()
     reported = 0
     print(f"Gravando em {out} (Ctrl+C para parar)...")
+    track_name = None
+    last_label = None
     try:
         while True:
             got = tel.read()
+            now = time.perf_counter()
+            if got is not None:
+                track_name = got[0].track_name
+            # O REST só responde com a tela de setup aberta, quando pode não haver
+            # telemetria: consulta a cada 2 s independentemente dela.
+            if now - last_poll >= SETUP_POLL_S:
+                last_poll = now
+                active = watcher.poll(track_name)
+                rec.set_setup(active)
+                if active is not None and (active.setup_id, active.label) != (last_sid, last_label):
+                    last_sid, last_label = active.setup_id, active.label
+                    if track_name is not None:
+                        print(f"Setup: {active.label}")
             if got is not None:
                 info, s = got
-                now = time.perf_counter()
-                if now - last_poll >= SETUP_POLL_S:
-                    last_poll = now
-                    active = watcher.poll(info.track_name)
-                    rec.set_setup(active)
-                    if active is not None and active.setup_id != last_sid:
-                        last_sid = active.setup_id
-                        print(f"Setup: {active.label}")
                 if s.t != last_t:  # só amostras novas
                     rec.feed(info, s)
                     last_t = s.t
@@ -162,14 +169,17 @@ def cmd_analyze(a) -> int:
         print(f"Sessão não encontrada: {session}", file=sys.stderr)
         return 2
 
-    track, laps = analyze_session(session, _app_dir())
+    track, laps, warnings = analyze_session(session, _app_dir())
     print(f"{track.track_name} · {len(track.corners)} curvas · {len(laps)} voltas válidas")
+    for w in warnings:
+        print(f"Aviso: {w}")
     for lap in laps:
         t = _fmt_time(lap.lap_time) if lap.lap_time else "--"
-        print(f"Volta {lap.lap} · {t} · setup {lap.setup_label or '--'}")
+        print(f"Volta {lap.lap} · {t} · setup {lap.setup_label or 'desconhecido'}")
         for cs in lap.corners:
             ph = cs.phases
-            min_speed = min(p.min_speed_kmh for p in ph.values())
+            speeds = [p.min_speed_kmh for p in ph.values() if p.min_speed_kmh is not None]
+            min_speed = min(speeds) if speeds else None
             clearances = [p.floor_clearance_mm for p in ph.values() if p.floor_clearance_mm is not None]
             balance = " ".join(
                 f"{name} {_fmt(ph[key].balance_deg, '{:+.1f}°')}"
@@ -177,7 +187,7 @@ def cmd_analyze(a) -> int:
             )
             spin = ph["saida"].wheelspin_max
             print(
-                f"  C{cs.corner:<2} frenagem {_fmt(cs.brake_point_m, '{:+.0f} m')} · mín {min_speed:.0f} km/h"
+                f"  C{cs.corner:<2} frenagem {_fmt(cs.brake_point_m, '{:+.0f} m')} · mín {_fmt(min_speed, '{:.0f} km/h')}"
                 f" · balanço {balance} · folga {_fmt(min(clearances) if clearances else None, '{:.0f} mm')}"
                 f" · patinação {_fmt(None if spin is None else max(spin, 0.0) * 100, '{:.0f}%')}"
             )
@@ -218,6 +228,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Console/arquivo em cp1252 não pode derrubar o programa por um caractere.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     a = build_parser().parse_args(argv)
     return a.func(a)
 
