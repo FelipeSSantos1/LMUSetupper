@@ -1,0 +1,143 @@
+import json
+import math
+import shutil
+from pathlib import Path
+
+import pytest
+
+from lmu_setup_coach.core.feelings import set_feeling
+from lmu_setup_coach.core.lap_data import load_lap
+from lmu_setup_coach.core.neutral_zone import NeutralZone, zone_path
+from lmu_setup_coach.core.session_analysis import analyze_session
+from lmu_setup_coach.core.session_view import (
+    SessionBusy,
+    build_minimap,
+    lap_detail,
+    list_sessions,
+    session_overview,
+)
+from tests.core.test_session_analysis import TRACK, make_session
+
+
+def _meta(root: Path, name: str, **extra) -> Path:
+    d = root / name
+    d.mkdir(parents=True)
+    meta = {"vehicle_name": "Corvette", "vehicle_model": "y", "vehicle_class": "GT3",
+            "track_name": "Bahrain", "laps": [
+                {"lap": 1, "file": "lap_001.csv", "complete": True, "invalid": False,
+                 "lap_time": 100.0, "setup_label": "A"},
+                {"lap": 2, "file": "lap_002.csv", "complete": False, "invalid": False, "lap_time": None},
+            ], **extra}
+    (d / "session.json").write_text(json.dumps(meta), "utf-8")
+    return d
+
+
+def test_list_sessions_newest_first_and_skips_broken(tmp_path):
+    rec = tmp_path / "rec"
+    _meta(rec, "20261211_100000_Bahrain_Corvette")
+    _meta(rec, "20261211_120000_Bahrain_Corvette")
+    (rec / "20261211_130000_sem_json").mkdir()
+    broken = rec / "20261211_140000_truncado"
+    broken.mkdir()
+    (broken / "session.json").write_text('{"vehicle_name": "x", "lap', "utf-8")
+    items = list_sessions(rec)
+    assert [i["id"] for i in items] == ["20261211_120000_Bahrain_Corvette", "20261211_100000_Bahrain_Corvette"]
+    first = items[0]
+    assert first["track"] == "Bahrain" and first["car"] == "Corvette"
+    assert first["laps_total"] == 2 and first["laps_valid"] == 1
+    assert first["setups"] == ["A"]
+    assert first["started"].startswith("2026-12-11T12:00:00")
+
+
+def test_list_sessions_missing_dir(tmp_path):
+    assert list_sessions(tmp_path / "nada") == []
+
+
+def test_overview_lists_all_laps_with_valid_flag(tmp_path):
+    s = make_session(tmp_path)
+    ov = session_overview(s, tmp_path / "app")
+    assert [l["valid"] for l in ov["laps"]] == [True, False, False]
+    assert ov["track"] == TRACK and ov["id"] == "sess"
+    assert len(ov["corners"]) >= 8
+    assert {"n", "start", "apex", "end"} <= set(ov["corners"][0])
+    assert 0 < len(ov["minimap"]["points"]) <= 300
+    assert ov["zone"] is None
+
+
+def test_overview_reports_zone(tmp_path):
+    s = make_session(tmp_path)
+    app = tmp_path / "app"
+    NeutralZone("y", TRACK, 0.5, 0.4, "Base", 5).save(zone_path(app, "y", TRACK))
+    z = session_overview(s, app)["zone"]
+    assert z["low"] == pytest.approx(0.1) and z["high"] == pytest.approx(0.9)
+    assert z["text"] == "+0.1°..+0.9°" and z["laps"] == 5 and z["source_setup"] == "Base"
+
+
+def test_lap_detail_side_follows_zone(tmp_path):
+    s = make_session(tmp_path)
+    app = tmp_path / "app"
+    assert all(
+        ph["side"] is None
+        for c in lap_detail(s, app, 1)["corners"] for ph in c["phases"].values()
+    )
+    zone = NeutralZone("y", TRACK, 0.0, 0.5, "Base", 5)
+    zone.save(zone_path(app, "y", TRACK))
+    detail = lap_detail(s, app, 1)
+    assert detail["lap_time"] == pytest.approx(108.42) and detail["setup_label"] == "FSS Corvette 1.5.0"
+    seen = 0
+    for c in detail["corners"]:
+        assert set(c["phases"]) == {"entrada", "meio", "saida"}
+        for ph in c["phases"].values():
+            if ph["balance_deg"] is None:
+                assert ph["side"] is None
+            else:
+                assert ph["side"] == zone.side(ph["balance_deg"])
+                seen += 1
+    assert seen > 0
+
+
+def test_lap_detail_includes_feeling(tmp_path):
+    s = make_session(tmp_path)
+    app = tmp_path / "app"
+    set_feeling(s, 1, 5, "entrada", "understeer")
+    c5 = next(c for c in lap_detail(s, app, 1)["corners"] if c["n"] == 5)
+    assert c5["phases"]["entrada"]["feeling"] == "understeer"
+    assert c5["phases"]["meio"]["feeling"] is None
+
+
+@pytest.mark.parametrize("lap", [3, 2, 99])
+def test_lap_detail_rejects_invalid_lap(tmp_path, lap):
+    s = make_session(tmp_path)
+    with pytest.raises(LookupError):
+        lap_detail(s, tmp_path / "app", lap)
+
+
+def test_minimap_is_normalized_and_closed(tmp_path):
+    s = make_session(tmp_path)
+    tm, laps, _ = analyze_session(s, tmp_path / "app")
+    lap = load_lap(s / laps[0].file, track_length=tm.length)
+    mm = build_minimap(lap, tm, max_points=200)
+    pts = mm["points"]
+    assert 50 < len(pts) <= 200
+    assert all(0 <= x <= 1000 and 0 <= y <= 1000 for x, y in pts)
+    assert max(max(x for x, _ in pts), max(y for _, y in pts)) == pytest.approx(1000, abs=1)
+    assert math.dist(pts[0], pts[-1]) < 50
+    assert [c["n"] for c in mm["corners"]] == [c.number for c in tm.corners]
+    assert all(0 <= c["x"] <= 1000 and 0 <= c["y"] <= 1000 for c in mm["corners"])
+
+
+def test_views_are_strict_json(tmp_path):
+    s = make_session(tmp_path)
+    app = tmp_path / "app"
+    json.dumps(session_overview(s, app), allow_nan=False)
+    json.dumps(lap_detail(s, app, 1), allow_nan=False)
+
+
+def test_truncated_session_json_raises_session_busy(tmp_path):
+    s = make_session(tmp_path)
+    text = (s / "session.json").read_text("utf-8")
+    (s / "session.json").write_text(text[: len(text) // 2], "utf-8")
+    with pytest.raises(SessionBusy):
+        session_overview(s, tmp_path / "app")
+    with pytest.raises(SessionBusy):
+        lap_detail(s, tmp_path / "app", 1)

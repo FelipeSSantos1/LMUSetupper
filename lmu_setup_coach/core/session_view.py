@@ -1,0 +1,159 @@
+"""Visões de uma sessão gravada, prontas para virar JSON (lista, resumo, detalhe, minimapa)."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from .feelings import load_feelings
+from .lap_data import LapData, load_lap
+from .neutral_zone import NeutralZone, zone_path
+from .session_analysis import LapAnalysis, analyze_session
+from .track_map import TrackMap
+
+PHASES = ("entrada", "meio", "saida")
+RETRY_S = 0.05
+
+
+class SessionBusy(Exception):
+    """session.json ilegível agora (o gravador está reescrevendo): tente de novo."""
+
+
+def _num(v) -> float | None:
+    if v is None:
+        return None
+    f = float(v)
+    return f if math.isfinite(f) else None
+
+
+def _load_meta(session_dir: Path) -> dict:
+    path = Path(session_dir) / "session.json"
+    for attempt in (0, 1):
+        try:
+            return json.loads(path.read_text("utf-8"))
+        except json.JSONDecodeError:
+            if attempt == 0:
+                time.sleep(RETRY_S)
+    raise SessionBusy(f"{path.parent.name}: sessão em gravação, tente de novo")
+
+
+def _started(name: str) -> str | None:
+    try:
+        return datetime.strptime(name[:15], "%Y%m%d_%H%M%S").isoformat()
+    except ValueError:
+        return None
+
+
+def _is_valid(lap: dict) -> bool:
+    return bool(lap.get("complete")) and not lap.get("invalid")
+
+
+def list_sessions(recordings_dir: Path) -> list[dict]:
+    root = Path(recordings_dir)
+    if not root.is_dir():
+        return []
+    items = []
+    for d in sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True):
+        try:
+            meta = json.loads((d / "session.json").read_text("utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        laps = meta.get("laps", [])
+        items.append({
+            "id": d.name,
+            "started": _started(d.name),
+            "track": meta.get("track_name"),
+            "car": meta.get("vehicle_name"),
+            "laps_total": len(laps),
+            "laps_valid": sum(1 for l in laps if _is_valid(l)),
+            "setups": sorted({l["setup_label"] for l in laps if l.get("setup_label")}),
+        })
+    return items
+
+
+def _zone(meta: dict, app_dir: Path) -> NeutralZone | None:
+    p = zone_path(app_dir, meta.get("vehicle_model", "carro"), meta["track_name"])
+    return NeutralZone.load(p) if p.exists() else None
+
+
+def build_minimap(lap: LapData, track_map: TrackMap, max_points: int = 300) -> dict:
+    x, y = lap["pos_x"], lap["pos_z"]
+    min_x, min_y = float(np.min(x)), float(np.min(y))
+    span = max(float(np.max(x)) - min_x, float(np.max(y)) - min_y) or 1.0
+    scale = 1000.0 / span
+
+    def tf(px: float, py: float) -> list[float]:
+        return [round((px - min_x) * scale, 1), round((py - min_y) * scale, 1)]
+
+    idx = np.searchsorted(lap.dist, np.linspace(0.0, lap.length, max_points))
+    idx = np.unique(np.clip(idx, 0, len(x) - 1))
+    corners = [
+        {"n": c.number, **dict(zip("xy", tf(float(np.interp(c.apex, lap.dist, x)),
+                                              float(np.interp(c.apex, lap.dist, y)))))}
+        for c in track_map.corners
+    ]
+    return {"points": [tf(float(x[i]), float(y[i])) for i in idx], "corners": corners}
+
+
+def _minimap(session_dir: Path, track_map: TrackMap, laps: list[LapAnalysis]) -> dict:
+    timed = [l for l in laps if l.lap_time]
+    if not timed:
+        return {"points": [], "corners": []}
+    best = min(timed, key=lambda l: l.lap_time)
+    return build_minimap(load_lap(session_dir / best.file, track_length=track_map.length), track_map)
+
+
+def session_overview(session_dir: Path, app_dir: Path) -> dict:
+    session_dir = Path(session_dir)
+    meta = _load_meta(session_dir)
+    track_map, laps, warnings = analyze_session(session_dir, app_dir)
+    zone = _zone(meta, app_dir)
+    return {
+        "id": session_dir.name,
+        "track": meta["track_name"],
+        "car": meta.get("vehicle_name"),
+        "warnings": warnings,
+        "laps": [
+            {"lap": l["lap"], "lap_time": _num(l.get("lap_time")), "valid": _is_valid(l),
+             "setup_id": l.get("setup_id"), "setup_label": l.get("setup_label")}
+            for l in meta["laps"]
+        ],
+        "corners": [{"n": c.number, "start": c.start, "apex": c.apex, "end": c.end} for c in track_map.corners],
+        "minimap": _minimap(session_dir, track_map, laps),
+        "zone": None if zone is None else {
+            "low": zone.low, "high": zone.high, "text": zone.describe(),
+            "laps": zone.laps, "source_setup": zone.source_setup,
+        },
+    }
+
+
+def lap_detail(session_dir: Path, app_dir: Path, lap: int) -> dict:
+    session_dir = Path(session_dir)
+    meta = _load_meta(session_dir)
+    _, laps, _ = analyze_session(session_dir, app_dir)
+    found = next((l for l in laps if l.lap == lap), None)
+    if found is None:
+        raise LookupError(f"volta {lap} não existe ou não é válida")
+    zone = _zone(meta, app_dir)
+    feelings = load_feelings(session_dir).get(lap, {})
+    corners = []
+    for cs in found.corners:
+        phases = {}
+        for name in PHASES:
+            p = cs.phases[name]
+            balance = _num(p.balance_deg)
+            phases[name] = {
+                "balance_deg": balance,
+                "side": zone.side(balance) if zone is not None and balance is not None else None,
+                "min_speed_kmh": _num(p.min_speed_kmh),
+                "wheelspin_max": _num(p.wheelspin_max),
+                "floor_clearance_mm": _num(p.floor_clearance_mm),
+                "feeling": feelings.get(cs.corner, {}).get(name),
+            }
+        corners.append({"n": cs.corner, "brake_point_m": _num(cs.brake_point_m), "phases": phases})
+    return {"lap": lap, "lap_time": _num(found.lap_time), "setup_label": found.setup_label, "corners": corners}
