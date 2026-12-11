@@ -191,3 +191,85 @@ def test_suggest_button_does_not_pass_the_click_event_as_base():
     js = read("app.js")
     assert 'addEventListener("click", runSuggest)' not in js
     assert 'addEventListener("click", () => runSuggest())' in js
+
+
+# ---------- IA (Plano 5, Tarefa 6) ----------
+
+
+def test_ai_button_exists_and_uses_mode_ia():
+    html, js = read("index.html"), read("app.js")
+    assert re.search(r'<button id="btn-suggest-ai"[^>]*data-t="suggestAi"', html)
+    assert 'addEventListener("click", () => runSuggest(null, "ia"))' in js
+    assert 'addEventListener("click", runSuggest' not in js
+    body = _js_function(js, "async function runSuggest")
+    assert 'mode: "ia"' in body and "state.suggestMode = mode" in body
+    # a escolha do setup base repete o modo que o piloto usou
+    assert "runSuggest(select.value, state.suggestMode)" in _js_function(js, "function renderBaseChoice")
+
+
+def test_ai_strings_exist_in_strings_js():
+    keys = _keys()
+    for needed in ("suggestAi", "suggestingAi", "originRules", "originAi", "aiTitle", "aiProvider", "aiModel",
+                   "aiTimeout", "aiKey", "aiKeySave", "aiKeyDelete", "aiKeySaved", "aiKeyMissing", "aiTest",
+                   "aiTesting", "aiPrivacyCommon", "aiNoKeyNeeded"):
+        assert needed in keys, needed
+    p = _Visible()
+    p.feed(read("index.html"))
+    assert {"suggestAi", "aiTitle", "aiTest"} <= p.data_t
+
+
+def test_key_field_is_write_only():
+    html, js = read("index.html"), read("app.js")
+    field = re.search(r'<input[^>]*id="ai-key"[^>]*>', html).group(0)
+    assert 'type="password"' in field and 'autocomplete="off"' in field and "value=" not in field
+    # o campo só recebe "" (limpar); nada vindo da API é jogado nele
+    assigns = re.findall(r'\$\("#ai-key"\)\.value\s*=\s*([^;]+);', js)
+    assert assigns and all(a.strip() == '""' for a in assigns), assigns
+    assert 'setAttribute("value"' not in js
+
+
+def test_ai_privacy_text_mentions_gemini_free_tier():
+    from lmu_setup_coach.core.llm.base import PROVIDERS
+
+    assert "plano gratuito" in PROVIDERS["gemini"].privacy and "estatísticas" in PROVIDERS["gemini"].privacy
+    # a página mostra o texto que o servidor manda, e o aviso comum fica sempre visível
+    js = read("app.js")
+    assert re.search(r"\.privacy\b", js) and "T.aiPrivacyCommon" in js
+    assert "#ai-privacy" in js
+
+
+def test_ai_routes_are_called_from_the_page():
+    js = read("app.js")
+    seen = set(re.findall(r'api(?:Retry)?\("(GET|POST|PUT)",\s*[`"](/api/ai[^`"?]*)[`"]', js))
+    assert {("GET", "/api/ai"), ("PUT", "/api/ai/key"), ("POST", "/api/ai/test")} <= seen, seen
+
+
+def test_ai_settings_validation_errors_show_next_to_their_field():
+    html = read("index.html")
+    for key in ("ai_provider", "ai_model", "ai_timeout_s"):
+        assert f'data-field="{key}"' in html, key
+
+
+def test_ai_test_button_saves_ai_fields_before_testing():
+    body = _js_function(read("app.js"), "async function testAi")
+    assert body.index('"PUT", "/api/settings"') < body.index('"POST", "/api/ai/test"')
+    assert "aiSettingsBody()" in body
+    fields = _js_function(read("app.js"), "function aiSettingsBody")
+    assert "ai_provider" in fields and "ai_model" in fields and "ai_timeout_s" in fields
+
+
+def test_origin_label_and_note_are_rendered():
+    body = _js_function(read("app.js"), "function renderSuggestions")
+    assert "T.originAi" in body and "T.originRules" in body and "ai_note" in body
+
+
+def test_provider_label_is_shortened_in_the_origin_line():
+    js = read("app.js")
+    assert "T.originAi(shortProvider(r.provider))" in js
+    assert "function shortProvider" in js
+
+
+def test_hidden_attribute_wins_over_display_rules():
+    # .field { display: grid } esconderia o rótulo da chave se o [hidden] perdesse a disputa
+    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", read("style.css"))
+    assert '$("#ai-key").closest("label").hidden = !needsKey' in read("app.js")

@@ -12,6 +12,7 @@
     <span id="state-text"></span>
     <nav id="actions">
       <button id="btn-suggest" type="button" data-t="suggest"></button>
+      <button id="btn-suggest-ai" type="button" data-t="suggestAi"></button>
       <button id="btn-settings" type="button" data-t="settings"></button>
     </nav>
   </header>
@@ -48,6 +49,30 @@
   <dialog id="settings-dialog">
     <h2 data-t="settings"></h2>
     <div id="settings-fields"></div>
+    <fieldset id="ai-section">
+      <legend data-t="aiTitle"></legend>
+      <label class="field"><span data-t="aiProvider"></span>
+        <select id="ai-provider"></select>
+        <small class="error" data-field="ai_provider"></small></label>
+      <label class="field"><span data-t="aiModel"></span>
+        <input id="ai-model" type="text" maxlength="100" autocomplete="off">
+        <small class="error" data-field="ai_model"></small></label>
+      <label class="field"><span data-t="aiTimeout"></span>
+        <input id="ai-timeout" type="number" min="10" max="600" step="10">
+        <small class="error" data-field="ai_timeout_s"></small></label>
+      <div id="ai-key-box">
+        <label class="field"><span data-t="aiKey"></span>
+          <input id="ai-key" type="password" autocomplete="off" spellcheck="false"></label>
+        <p id="ai-key-state" class="muted" role="status"></p>
+        <div class="dialog-buttons">
+          <button id="ai-key-save" type="button" data-t="aiKeySave"></button>
+          <button id="ai-key-delete" type="button" data-t="aiKeyDelete"></button>
+        </div>
+      </div>
+      <p id="ai-privacy" class="muted"></p>
+      <button id="ai-test" type="button" data-t="aiTest"></button>
+      <p id="ai-test-result" role="status"></p>
+    </fieldset>
     <p id="settings-error" class="error" role="alert" hidden></p>
     <div class="dialog-buttons">
       <button id="settings-save" type="button" data-t="settingsSave"></button>

@@ -20,6 +20,8 @@ const state = {
   accept: new Set(),
   saved: null,
   saveError: null,
+  suggestMode: "regras",
+  ai: null,
 };
 
 const SETTINGS_FIELDS = [
@@ -206,7 +208,9 @@ async function loadLap(my = state.seq) {
 // ---------- desenho ----------
 
 function renderAll() {
-  $("#btn-suggest").disabled = !state.overview || state.lap == null;
+  const noLap = !state.overview || state.lap == null;
+  $("#btn-suggest").disabled = noLap;
+  $("#btn-suggest-ai").disabled = noLap;
   renderLaps();
   renderMinimap();
   renderZone();
@@ -364,14 +368,18 @@ function setupCalibration() {
 
 // ---------- sugestões ----------
 
-async function runSuggest(base = null) {
+async function runSuggest(base = null, mode = "regras") {
   if (!state.sessionId) return;
   const sid = state.sessionId;
-  const btn = $("#btn-suggest");
-  btn.disabled = true;
-  btn.textContent = T.suggesting;
+  const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
+  const buttons = [$("#btn-suggest"), $("#btn-suggest-ai")];
+  state.suggestMode = mode;
+  for (const b of buttons) b.disabled = true;
+  btn.textContent = mode === "ia" ? T.suggestingAi : T.suggesting;
   try {
-    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, base ? { base } : undefined);
+    const body = mode === "ia" ? { mode: "ia" } : {};
+    if (base) body.base = base;
+    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, body);
     if (sid !== state.sessionId) return;  // o piloto trocou de sessão no meio
     state.baseChoice = null;
     state.suggestion = r;
@@ -383,8 +391,9 @@ async function runSuggest(base = null) {
     if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
     else toast(e.message);
   } finally {
-    btn.disabled = false;
-    btn.textContent = T.suggest;
+    for (const b of buttons) b.disabled = false;
+    $("#btn-suggest").textContent = T.suggest;
+    $("#btn-suggest-ai").textContent = T.suggestAi;
   }
 }
 
@@ -406,7 +415,7 @@ function renderBaseChoice(box) {
     const select = h("select", { id: "base-select", "aria-label": T.baseTitle },
       files.map((f) => h("option", { value: f }, f)));
     parts.push(h("p", { class: "muted" }, T.baseHelp), select,
-      h("button", { type: "button", onclick: () => runSuggest(select.value) }, T.baseUse));
+      h("button", { type: "button", onclick: () => runSuggest(select.value, state.suggestMode) }, T.baseUse));
   }
   box.hidden = false;
   box.replaceChildren(...parts);
@@ -437,6 +446,11 @@ function proposalItem(p) {
     }, c))));
 }
 
+// "Claude CLI (assinatura do seu Claude)" -> "Claude CLI": evita parênteses dentro de parênteses
+function shortProvider(label) {
+  return String(label ?? "").replace(/\s*\(.*\)\s*$/, "");
+}
+
 function renderSuggestions() {
   const box = $("#suggestions");
   if (state.baseChoice) { renderBaseChoice(box); return; }
@@ -444,12 +458,14 @@ function renderSuggestions() {
   if (!r) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
   const parts = [h("h2", {}, T.suggestionsTitle(r.setup_label ?? r.base_file, r.laps_used, r.zone.text))];
+  parts.push(h("p", { class: "origin" }, r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : T.originRules));
+  if (r.ai_note) parts.push(h("p", { class: r.origin === "ia" ? "muted" : "warn-note", role: "status" }, r.ai_note));
   if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", {}, w))));
   if (r.nothing_to_change) {
     parts.push(h("p", {}, T.nothingToChange(r.quiet.join(" · "))));
   } else {
     if (r.proposals.length) parts.push(h("ul", { class: "proposals" }, r.proposals.map(proposalItem)));
-    else parts.push(h("p", {}, T.noViable));
+    else if (r.origin !== "ia") parts.push(h("p", {}, T.noViable));  // com IA vazia, a nota já explica
     if (r.quiet.length) parts.push(h("p", { class: "muted" }, T.quietLine(r.quiet.join(" · "))));
     if (r.unaddressed.length) {
       const items = r.unaddressed.map((u) => `C${u.corner} ${(T.phase[u.phase] ?? u.phase).toLowerCase()} (${u.text})`);
@@ -485,6 +501,84 @@ async function saveSuggestion() {
   renderSuggestions();
 }
 
+// ---------- IA (provedor, chave, teste) ----------
+
+function aiProvider(id = $("#ai-provider").value) {
+  return state.ai?.providers.find((p) => p.id === id);
+}
+
+function aiSettingsBody() {
+  return {
+    ai_provider: $("#ai-provider").value,
+    ai_model: $("#ai-model").value,
+    ai_timeout_s: Number($("#ai-timeout").value),
+  };
+}
+
+function renderAiSection() {
+  const info = aiProvider();
+  const needsKey = info?.needs_key ?? false;
+  const stateEl = $("#ai-key-state");
+  if (needsKey) stateEl.textContent = info.has_key ? T.aiKeySaved : T.aiKeyMissing;
+  else stateEl.textContent = T.aiNoKeyNeeded;
+  $("#ai-key").closest("label").hidden = !needsKey;
+  $("#ai-key-save").hidden = !needsKey;
+  $("#ai-key-delete").hidden = !needsKey || !info.has_key;
+  const unavailable = info && !info.available ? ` — ${T.aiUnavailable}` : "";
+  $("#ai-privacy").replaceChildren(
+    h("span", {}, `${info?.privacy ?? ""}${unavailable}`), h("br"), h("span", {}, T.aiPrivacyCommon));
+  $("#ai-test-result").textContent = "";
+}
+
+async function loadAiSection() {
+  state.ai = await api("GET", "/api/ai");
+  $("#ai-provider").replaceChildren(...state.ai.providers.map((p) => h("option", {
+    value: p.id, selected: p.id === state.ai.provider,
+  }, p.label)));
+  $("#ai-model").value = state.ai.model;
+  $("#ai-timeout").value = String(state.ai.timeout_s);
+  $("#ai-key").value = "";
+  renderAiSection();
+}
+
+async function saveAiKey(clear = false) {
+  const provider = $("#ai-provider").value;
+  const typed = $("#ai-key").value.trim();
+  if (!clear && !typed) { toast(T.aiKeyEmpty); return; }
+  state.ai = await api("PUT", "/api/ai/key", { provider, key: clear ? "" : typed });
+  $("#ai-key").value = "";  // a chave nunca volta da API; o campo só serve para digitar
+  renderAiSection();
+  toast(clear ? T.aiKeyDeleted : T.aiKeyStored, true);
+}
+
+async function testAi() {
+  const out = $("#ai-test-result");
+  const btn = $("#ai-test");
+  btn.disabled = true;
+  btn.textContent = T.aiTesting;
+  out.textContent = "";
+  try {
+    // o teste usa o provedor salvo; grava só os campos de IA antes, para testar o que está na tela
+    await api("PUT", "/api/settings", aiSettingsBody());
+    const r = await api("POST", "/api/ai/test", {});
+    out.className = r.ok ? "ok" : "error";
+    out.textContent = r.message;
+  } catch (e) {
+    out.className = "error";
+    out.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = T.aiTest;
+  }
+}
+
+function setupAiSection() {
+  $("#ai-provider").addEventListener("change", renderAiSection);
+  $("#ai-key-save").addEventListener("click", () => guarded(() => saveAiKey(false)));
+  $("#ai-key-delete").addEventListener("click", () => guarded(() => saveAiKey(true)));
+  $("#ai-test").addEventListener("click", testAi);
+}
+
 // ---------- configurações ----------
 
 function setupSettings() {
@@ -496,15 +590,18 @@ function setupSettings() {
       h("input", { name: f.key, type: f.type, step: f.step, value: String(values[f.key]), required: true }),
       h("small", { class: "error", "data-field": f.key }))));
     $("#settings-error").hidden = true;
+    await loadAiSection();
     dialog.showModal();
   }));
   $("#settings-cancel").addEventListener("click", () => dialog.close());
+  setupAiSection();
   $("#settings-save").addEventListener("click", async () => {
     const body = {};
     for (const f of SETTINGS_FIELDS) {
       const raw = $(`#settings-fields [name="${f.key}"]`).value;
       body[f.key] = f.type === "number" ? Number(raw) : raw;
     }
+    Object.assign(body, aiSettingsBody());
     for (const el of dialog.querySelectorAll("small[data-field]")) el.textContent = "";
     $("#settings-error").hidden = true;
     try {
@@ -540,6 +637,7 @@ function init() {
   }));
   setupCalibration();
   $("#btn-suggest").addEventListener("click", () => runSuggest());
+  $("#btn-suggest-ai").addEventListener("click", () => runSuggest(null, "ia"));
   setupSettings();
   connectEvents();
   guarded(async () => {

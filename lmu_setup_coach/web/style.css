@@ -52,6 +52,7 @@ button[aria-pressed="true"].over { background: var(--os); color: #1a1004; border
   #right { grid-column: 1 / -1; }
 }
 
+[hidden] { display: none !important; }
 #actions { margin-left: auto; display: flex; gap: 8px; }
 #toast.info { background: #16301f; border-color: var(--good); }
 .error { color: var(--bad); }
@@ -64,7 +65,12 @@ button[aria-pressed="true"].over { background: var(--os); color: #1a1004; border
 .reasons { margin: 6px 0 4px 24px; padding: 0; color: var(--muted); font-size: 12px; }
 .chips { margin: 4px 0 0 24px; display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { padding: 1px 8px; font-size: 12px; border-radius: 999px; }
-#btn-save:disabled, #btn-suggest:disabled { opacity: .5; cursor: default; }
+#btn-save:disabled, #btn-suggest:disabled, #btn-suggest-ai:disabled { opacity: .5; cursor: default; }
+.origin { margin: 4px 0; font-size: 12px; color: var(--muted); }
+.warn-note { color: var(--os); font-size: 12px; margin: 4px 0; }
+#ai-section { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 0; padding: 8px 12px 12px; }
+#ai-section select, #ai-section input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+#ai-privacy { font-size: 12px; }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(520px, 92vw); }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .field { display: grid; gap: 2px; margin-bottom: 10px; }
