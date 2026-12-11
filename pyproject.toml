@@ -12,9 +12,13 @@ dependencies = ["numpy"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+app = ["pywebview"]
 
 [tool.setuptools.packages.find]
 include = ["lmu_setup_coach*"]
+
+[tool.setuptools.package-data]
+lmu_setup_coach = ["web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

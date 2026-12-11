@@ -1,0 +1,140 @@
+import http.client
+import json
+import socket
+import sys
+import threading
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from lmu_setup_coach import app
+from lmu_setup_coach.app import AppConfig, build, main, run
+from lmu_setup_coach.core.garage_client import GarageUnavailable
+from tests.core.test_recording_service import FakeTel, two_laps, wait_for
+
+
+def no_garage():
+    raise GarageUnavailable("fora da tela de setup")
+
+
+@pytest.fixture
+def config(tmp_path):
+    return AppConfig(app_dir=tmp_path / "app", recordings_dir=tmp_path / "app" / "recordings",
+                     setups_root=tmp_path / "setups")
+
+
+def get(url: str, path: str = "/") -> tuple[int, bytes]:
+    host, port = url.removeprefix("http://").rstrip("/").split(":")
+    c = http.client.HTTPConnection(host, int(port), timeout=5)
+    c.request("GET", path)
+    r = c.getresponse()
+    body = r.read()
+    c.close()
+    return r.status, body
+
+
+def test_build_wires_service_api_server(config):
+    service, api, server = build(config, open_telemetry=lambda: None, fetch_garage=no_garage)
+    server.start()
+    try:
+        status, body = get(server.url, "/api/status")
+        assert status == 200 and json.loads(body)["state"] == "parado"
+        assert api.sessions() == []
+    finally:
+        server.stop()
+
+
+def test_run_stops_server_and_service_when_window_closes(config):
+    seen = {}
+
+    def open_window(url):
+        seen["url"] = url
+        seen["status"] = get(url, "/api/status")[0]
+        assert wait_for(lambda: json.loads(get(url, "/api/status")[1])["laps_recorded"] == 2)
+
+    code = run(config, open_window=open_window, open_telemetry=lambda: FakeTel(two_laps()), fetch_garage=no_garage)
+    assert code == 0 and seen["status"] == 200
+    host, port = seen["url"].removeprefix("http://").rstrip("/").split(":")
+    with pytest.raises(OSError):
+        socket.create_connection((host, int(port)), timeout=1)
+    assert not [t for t in threading.enumerate() if t.name in ("recording-service", "coach-server")]
+    (d,) = [p for p in config.recordings_dir.iterdir() if p.is_dir()]
+    assert len(json.loads((d / "session.json").read_text("utf-8"))["laps"]) >= 2
+
+
+def test_window_error_still_stops_everything(config):
+    def open_window(url):
+        raise RuntimeError("janela falhou")
+
+    with pytest.raises(RuntimeError):
+        run(config, open_window=open_window, open_telemetry=lambda: None, fetch_garage=no_garage)
+    assert not [t for t in threading.enumerate() if t.name in ("recording-service", "coach-server")]
+
+
+def test_port_in_use_is_friendly(tmp_path, capsys):
+    busy = socket.socket()
+    busy.bind(("127.0.0.1", 0))
+    busy.listen()
+    try:
+        code = main(["--port", str(busy.getsockname()[1]), "--browser", "--app-dir", str(tmp_path / "a")])
+    finally:
+        busy.close()
+    out = capsys.readouterr()
+    assert code == 2
+    assert "--port" in out.err and "Traceback" not in out.err + out.out
+
+
+def test_missing_pywebview_suggests_browser(tmp_path, capsys, monkeypatch):
+    monkeypatch.setitem(sys.modules, "webview", None)
+    code = main(["--app-dir", str(tmp_path / "a")])
+    err = capsys.readouterr().err
+    assert code == 2
+    assert 'pip install -e ".[app]"' in err and "--browser" in err and "Traceback" not in err
+
+
+def test_browser_flag_uses_default_browser(config):
+    seen = {}
+
+    def opener(url):
+        status, body = get(url)
+        seen.update(url=url, status=status, body=body)
+
+    code = run(replace(config, browser=True), open_browser=opener, wait=lambda: None, open_telemetry=lambda: None, fetch_garage=no_garage)
+    assert code == 0 and seen["status"] == 200
+    assert seen["url"].startswith("http://127.0.0.1:")
+    assert b'name="coach-token"' in seen["body"]
+    assert "token" not in seen["url"]
+
+
+def test_bad_settings_json_is_friendly(tmp_path, capsys):
+    a = tmp_path / "a"
+    a.mkdir()
+    (a / "settings.json").write_text('{"max_changes": "muitas"}', "utf-8")
+    code = main(["--browser", "--app-dir", str(a)])
+    err = capsys.readouterr().err
+    assert code == 2 and "max_changes" in err and "Traceback" not in err
+
+
+def test_web_dir_is_packaged():
+    assert (app.WEB_DIR / "index.html").is_file()
+    pyproject = (Path(__file__).parent.parent / "pyproject.toml").read_text("utf-8")
+    assert "web/*" in pyproject and "pywebview" in pyproject
+
+
+def test_main_uses_setups_flag_and_settings_default(tmp_path, monkeypatch):
+    got = {}
+
+    def fake_run(cfg, **kw):
+        got["cfg"] = cfg
+        return 0
+
+    monkeypatch.setattr(app, "run", fake_run)
+    a = tmp_path / "a"
+    a.mkdir()
+    (a / "settings.json").write_text(json.dumps({"setups_root": str(tmp_path / "do_json")}), "utf-8")
+    assert main(["--browser", "--app-dir", str(a)]) == 0
+    assert got["cfg"].setups_root == tmp_path / "do_json"
+    assert got["cfg"].recordings_dir == a / "recordings" and got["cfg"].browser is True
+    assert main(["--browser", "--app-dir", str(a), "--setups", str(tmp_path / "flag")]) == 0
+    assert got["cfg"].setups_root == tmp_path / "flag"
