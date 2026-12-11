@@ -154,3 +154,34 @@ def test_unknown_setup_is_none(tmp_path):
     rec.close()
     _, sess = _session(tmp_path)
     assert sess["laps"][0]["setup_id"] is None and sess["laps"][0]["setup_label"] is None
+
+
+def test_stale_lap_dist_updated_at_line_does_not_split(tmp_path):
+    # Dado real (WG, 2ª gravação): o scoring atualizou entre a última amostra da
+    # volta 4 (5438 m) e a primeira da volta 5 (5450 m, ainda do fim da volta).
+    rec = LapRecorder(tmp_path)
+    for i in range(10):
+        rec.feed(INFO, _s(i * 0.5, 4, i * 540.0))
+    rec.feed(INFO, _s(5.00, 4, 5438.2))
+    rec.feed(INFO, _s(5.33, 5, 5450.7))  # cruzou a linha, distância ainda do fim
+    for i in range(10):
+        rec.feed(INFO, _s(5.64 + i * 0.5, 5, 21.2 + i * 500.0))
+    rec.feed(INFO, _s(110.0, 6, 0.0))
+    d, sess = _session(tmp_path)
+    lap5 = [l for l in sess["laps"] if l["lap"] == 5]
+    assert len(lap5) == 1
+    assert lap5[0]["complete"] is True
+    assert not (d / "lap_005_b.csv").exists()
+
+
+def test_restart_late_in_lap_still_splits(tmp_path):
+    # A tolerância vale só no começo da volta: um reinício depois disso continua dividindo.
+    rec = LapRecorder(tmp_path)
+    rec.feed(INFO, _s(0.0, 1, 5440.0))
+    rec.feed(INFO, _s(0.1, 2, 5445.0))  # atrasada
+    for i in range(10):
+        rec.feed(INFO, _s(0.5 + i * 0.5, 2, 20.0 + i * 500.0))
+    rec.feed(INFO, _s(5.6, 2, 3.0))  # reinício sem trocar o número da volta
+    rec.close()
+    _, sess = _session(tmp_path)
+    assert len([l for l in sess["laps"] if l["lap"] == 2]) == 2

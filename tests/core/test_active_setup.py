@@ -105,3 +105,35 @@ def test_identify_ignores_compound(root):
     for w in ("FL", "FR", "RL", "RR"):
         g[f"WM_COMPOUND-W_{w}"]["value"] = 1  # REST "Medium" = 1, .svm = 0
     assert [p.name for p in identify_files(_values(g), root / TRACK)] == ["wg_loaded.svm"]
+
+
+def test_background_poller_never_blocks(root):
+    # Gravação real: com o carro na pista o REST fica pendurado ~0,3 s a cada consulta,
+    # abrindo buracos na telemetria. A consulta roda em outra thread.
+    import threading
+    import time
+
+    from lmu_setup_coach.core.active_setup import BackgroundSetupPoller
+
+    release = threading.Event()
+
+    def slow_fetch():
+        release.wait(5)
+        return GARAGE
+
+    poller = BackgroundSetupPoller(SetupWatcher(root, fetch=slow_fetch, clock=lambda: 1.0), period=0.01)
+    poller.start()
+    try:
+        poller.set_track(TRACK)
+        t0 = time.perf_counter()
+        for _ in range(100):
+            assert poller.latest() is None  # REST ainda pendurado: nada bloqueia
+        assert time.perf_counter() - t0 < 0.1
+        release.set()
+        deadline = time.perf_counter() + 2
+        while (poller.latest() is None or poller.latest().label != "wg_loaded") and time.perf_counter() < deadline:
+            time.sleep(0.01)  # a 1ª leitura pode ter saído antes de a pista ser conhecida
+        assert poller.latest().label == "wg_loaded"
+    finally:
+        release.set()
+        poller.stop()

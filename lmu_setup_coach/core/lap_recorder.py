@@ -44,8 +44,11 @@ class LapRecorder:
         self._cur: list[Sample] = []
         # lap_dist vem do scoring (~5 Hz) e o número da volta da telemetria (~100 Hz):
         # logo após cruzar a linha, as amostras ainda trazem a distância do fim da
-        # volta anterior. Guardamos esse valor "atrasado" para ignorá-lo.
-        self._stale_dist: float | None = None
+        # volta anterior (o scoring pode até atualizar uma vez antes de zerar).
+        # Até a primeira leitura "fresca" da volta, distâncias >= este limite são
+        # tratadas como atrasadas.
+        self._stale_min: float | None = None
+        self._fresh_seen = False
         self._setup = None  # ActiveSetup vigente (ou None)
         self._lap_setup = None  # setup no início da volta em curso
 
@@ -65,21 +68,25 @@ class LapRecorder:
             if s.lap != first.lap:
                 crossed_line = s.lap == first.lap + 1
                 self._finish_lap(next_t=s.t if crossed_line else None)
-                self._stale_dist = last.lap_dist if crossed_line else None
+                self._stale_min = last.lap_dist - LAP_DIST_DROP_M if crossed_line else None
+                self._fresh_seen = False
             elif (
                 s.t < last.t
                 or s.t - last.t > MAX_GAP_S
-                or (
-                    s.lap_dist < last.lap_dist - LAP_DIST_DROP_M
-                    and last.lap_dist != self._stale_dist
-                )
+                or (s.lap_dist < last.lap_dist - LAP_DIST_DROP_M and not self._is_stale(last.lap_dist))
             ):
                 # Mesmo número de volta, mas houve interrupção (garagem, reinício).
                 self._finish_lap(next_t=None)
-                self._stale_dist = None
+                self._stale_min = None
+                self._fresh_seen = False
         if not self._cur:
             self._lap_setup = self._setup
+        if not self._is_stale(s.lap_dist):
+            self._fresh_seen = True
         self._cur.append(s)
+
+    def _is_stale(self, lap_dist: float) -> bool:
+        return not self._fresh_seen and self._stale_min is not None and lap_dist >= self._stale_min
 
     def close(self) -> None:
         self._finish_lap(next_t=None)
@@ -115,8 +122,10 @@ class LapRecorder:
         samples = self._cur
         self._cur = []
         first = samples[0]
+        stale_min = self._stale_min
         start_dist = next(
-            (x.lap_dist for x in samples if x.lap_dist != self._stale_dist), first.lap_dist
+            (x.lap_dist for x in samples if stale_min is None or x.lap_dist < stale_min),
+            first.lap_dist,
         )
         complete = (
             next_t is not None

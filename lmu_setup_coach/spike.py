@@ -94,7 +94,7 @@ def cmd_session_info(a) -> int:
 
 
 def cmd_record(a) -> int:
-    from .core.active_setup import SetupWatcher
+    from .core.active_setup import BackgroundSetupPoller, SetupWatcher
     from .core.lap_recorder import LapRecorder
 
     tel = _open_telemetry()
@@ -102,9 +102,13 @@ def cmd_record(a) -> int:
         return 2
     out = Path(a.out) if a.out else _app_dir() / "recordings"
     rec = LapRecorder(out)
-    # Timeout curto: fora da tela de setup o REST responde 404 rápido; não travar a gravação.
-    watcher = SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=0.3))
-    last_poll, last_sid = -SETUP_POLL_S, None
+    # A consulta ao REST roda em outra thread: com o carro na pista ela pode ficar
+    # pendurada e não pode abrir buracos na telemetria.
+    poller = BackgroundSetupPoller(
+        SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=1.0)), period=SETUP_POLL_S
+    )
+    poller.start()
+    last_sid = None
     period = 1.0 / a.hz
     n, last_t, started = 0, None, time.perf_counter()
     reported = 0
@@ -114,19 +118,15 @@ def cmd_record(a) -> int:
     try:
         while True:
             got = tel.read()
-            now = time.perf_counter()
-            if got is not None:
+            if got is not None and got[0].track_name != track_name:
                 track_name = got[0].track_name
-            # O REST só responde com a tela de setup aberta, quando pode não haver
-            # telemetria: consulta a cada 2 s independentemente dela.
-            if now - last_poll >= SETUP_POLL_S:
-                last_poll = now
-                active = watcher.poll(track_name)
-                rec.set_setup(active)
-                if active is not None and (active.setup_id, active.label) != (last_sid, last_label):
-                    last_sid, last_label = active.setup_id, active.label
-                    if track_name is not None:
-                        print(f"Setup: {active.label}")
+                poller.set_track(track_name)
+            active = poller.latest()
+            rec.set_setup(active)
+            if active is not None and (active.setup_id, active.label) != (last_sid, last_label):
+                last_sid, last_label = active.setup_id, active.label
+                if track_name is not None:
+                    print(f"Setup: {active.label}")
             if got is not None:
                 info, s = got
                 if s.t != last_t:  # só amostras novas
@@ -142,6 +142,7 @@ def cmd_record(a) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        poller.stop()
         rec.close()
         tel.close()
         elapsed = time.perf_counter() - started

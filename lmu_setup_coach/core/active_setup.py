@@ -113,3 +113,47 @@ class SetupWatcher:
             self._active = ActiveSetup(self._active.setup_id, files, self._active.values, self._active.read_at)
             self._track = track_name
         return self._active
+
+
+class BackgroundSetupPoller:
+    """Roda SetupWatcher.poll numa thread: o REST pode ficar pendurado por centenas
+    de ms com o carro na pista, e isso não pode atrasar a leitura da telemetria."""
+
+    def __init__(self, watcher: SetupWatcher, period: float = 2.0):
+        import threading
+
+        self._watcher = watcher
+        self._period = period
+        self._lock = threading.Lock()
+        self._track: str | None = None
+        self._latest: ActiveSetup | None = None
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="setup-poller", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=1.0)
+
+    def set_track(self, track_name: str | None) -> None:
+        with self._lock:
+            self._track = track_name
+
+    def latest(self) -> ActiveSetup | None:
+        with self._lock:
+            return self._latest
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            with self._lock:
+                track = self._track
+            try:
+                active = self._watcher.poll(track)
+            except Exception:  # REST inesperado: tenta de novo no próximo ciclo
+                active = None
+            if active is not None:
+                with self._lock:
+                    self._latest = active
+            self._stop.wait(self._period)
