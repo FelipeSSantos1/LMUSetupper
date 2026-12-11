@@ -1,0 +1,53 @@
+:root {
+  --bg: #12151a; --panel: #1b2027; --line: #2d343f; --text: #e6e9ee; --muted: #9aa4b2;
+  --us: #5aa9ff; --os: #ffb347; --ok: #6c7686; --good: #4cc38a; --bad: #ff6b6b; --accent: #7cc4ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; }
+.muted { color: var(--muted); }
+#statusbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+.dot.rec { background: var(--bad); }
+.dot.wait { background: var(--os); }
+#toast { position: fixed; right: 16px; top: 52px; max-width: 420px; background: #3a1d1d; border: 1px solid var(--bad); padding: 10px 14px; border-radius: 6px; z-index: 5; }
+main { display: grid; grid-template-columns: 280px minmax(320px, 1fr) 440px; gap: 16px; padding: 16px; height: calc(100vh - 45px); }
+aside, #center, #right { min-width: 0; overflow: auto; }
+select, button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; }
+select { width: 100%; margin-top: 4px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, select:focus-visible, .corner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"].under { background: var(--us); color: #06101a; border-color: var(--us); }
+button[aria-pressed="true"].over { background: var(--os); color: #1a1004; border-color: var(--os); }
+#laps { list-style: none; padding: 0; margin: 0; }
+#laps li { padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
+#laps li:hover { border-color: var(--line); }
+#laps li[aria-selected="true"] { background: var(--panel); border-color: var(--accent); }
+#laps li.invalid { color: var(--muted); cursor: default; }
+#laps .time { font-variant-numeric: tabular-nums; font-weight: 600; }
+#laps .sub { display: block; font-size: 12px; color: var(--muted); }
+#warnings { color: var(--os); font-size: 12px; padding-left: 16px; }
+#minimap { width: 100%; max-height: 62vh; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.track { fill: none; stroke: #4a5361; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.corner { cursor: pointer; }
+.corner circle { stroke: var(--bg); stroke-width: 4; }
+.corner .num { font: 700 30px system-ui; fill: #0b0e12; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.corner .badge { font: 700 22px system-ui; fill: var(--text); text-anchor: middle; pointer-events: none; }
+.corner.under circle.fill { fill: var(--us); } .corner.over circle.fill { fill: var(--os); }
+.corner.neutro circle.fill { fill: var(--ok); } .corner.none circle.fill { fill: #3b4350; }
+.corner.none .num { fill: var(--text); }
+.corner .ring { fill: none; stroke: var(--accent); stroke-width: 5; stroke-dasharray: 8 6; }
+.corner.selected circle.sel { fill: none; stroke: var(--text); stroke-width: 6; }
+#zone { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#calibrate-box { flex-basis: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+#corner-panel table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+#corner-panel th, #corner-panel td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+#corner-panel th { color: var(--muted); font-weight: 500; font-size: 12px; }
+.side-understeer { color: var(--us); } .side-oversteer { color: var(--os); } .side-neutro { color: var(--muted); }
+.feel-buttons { display: flex; gap: 4px; }
+.feel-buttons button { padding: 4px 8px; font-size: 12px; }
+@media (max-width: 1100px) {
+  main { grid-template-columns: 240px minmax(0, 1fr); height: auto; }
+  #right { grid-column: 1 / -1; }
+}

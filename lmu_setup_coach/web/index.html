@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-t="appTitle"></title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="statusbar">
+    <span id="state-dot" class="dot"></span>
+    <span id="state-text"></span>
+  </header>
+  <div id="toast" role="alert" hidden></div>
+  <main>
+    <aside id="left">
+      <label for="session-select" data-t="session"></label>
+      <select id="session-select"></select>
+      <h2 data-t="laps"></h2>
+      <ol id="laps"></ol>
+      <ul id="warnings"></ul>
+    </aside>
+    <section id="center">
+      <h2 data-t="minimap"></h2>
+      <svg id="minimap" viewBox="-60 -60 1120 1120" role="img" aria-labelledby="minimap-title">
+        <title id="minimap-title" data-t="minimap"></title>
+      </svg>
+      <p id="legend" class="muted" data-t="legend"></p>
+      <div id="zone">
+        <span id="zone-line"></span>
+        <button id="calibrate" type="button" data-t="calibrate"></button>
+        <div id="calibrate-box" hidden>
+          <p class="muted" data-t="calibrateHelp"></p>
+          <button id="calibrate-go" type="button" data-t="calibrateGo"></button>
+          <button id="calibrate-cancel" type="button" data-t="cancel"></button>
+        </div>
+      </div>
+    </section>
+    <section id="right">
+      <div id="corner-panel"></div>
+    </section>
+  </main>
+  <script src="strings.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
