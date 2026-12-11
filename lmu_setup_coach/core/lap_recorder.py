@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
+import time
 from dataclasses import asdict, fields
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +18,8 @@ MID_LAP_START_M = 50.0
 # Interrupção dentro da mesma volta: lacuna de tempo ou recuo grande na distância.
 MAX_GAP_S = 1.0
 LAP_DIST_DROP_M = 100.0
+WRITE_RETRIES = 50
+WRITE_RETRY_S = 0.02
 _WHEEL_SUFFIX = ("fl", "fr", "rl", "rr")
 
 
@@ -59,6 +63,10 @@ class LapRecorder:
     @property
     def laps(self) -> list[dict]:
         return list(self._laps)
+
+    @property
+    def session_id(self) -> str | None:
+        return self._dir.name if self._dir is not None else None
 
     def feed(self, info: SessionInfo, s: Sample) -> None:
         if info != self._info:
@@ -161,4 +169,16 @@ class LapRecorder:
     def _write_session(self) -> None:
         assert self._dir is not None and self._info is not None
         data = {**asdict(self._info), "laps": self._laps, "setups": self._setups}
-        (self._dir / "session.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+        final = self._dir / "session.json"
+        tmp = self._dir / "session.json.tmp"
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+        # Troca atômica: quem lê (a janela) nunca vê JSON pela metade. No Windows a troca é
+        # recusada enquanto um leitor está com o arquivo aberto; tenta de novo por ~1 s.
+        for attempt in range(WRITE_RETRIES):
+            try:
+                os.replace(tmp, final)
+                return
+            except PermissionError:
+                if attempt == WRITE_RETRIES - 1:
+                    raise
+                time.sleep(WRITE_RETRY_S)

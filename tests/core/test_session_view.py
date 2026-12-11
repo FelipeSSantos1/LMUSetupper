@@ -141,3 +141,17 @@ def test_truncated_session_json_raises_session_busy(tmp_path):
         session_overview(s, tmp_path / "app")
     with pytest.raises(SessionBusy):
         lap_detail(s, tmp_path / "app", 1)
+
+
+def test_unreadable_session_json_is_busy(tmp_path, monkeypatch):
+    s = make_session(tmp_path)
+    real = Path.read_text
+
+    def flaky(self, *a, **k):
+        if self.name == "session.json":
+            raise PermissionError("em uso")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", flaky)
+    with pytest.raises(SessionBusy):
+        session_overview(s, tmp_path / "app")

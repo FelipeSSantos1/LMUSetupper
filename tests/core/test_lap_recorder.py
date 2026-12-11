@@ -195,3 +195,43 @@ def test_setup_values_saved_per_setup_id(tmp_path):
     rec.close()
     _, sess = _session(tmp_path)
     assert sess["setups"] == {"aaa": {"SUSPENSION.FrontAntiSway": 10}}
+
+
+def test_session_json_is_never_partial(tmp_path):
+    import threading
+
+    rec = LapRecorder(tmp_path)
+    rec.feed(INFO, _s(0.0, 1, 0.0))
+    rec._laps.extend({"lap": i, "file": f"lap_{i:03d}.csv", "complete": True, "invalid": False,
+                      "lap_time": 100.0 + i, "setup_id": "x", "setup_label": "Base"} for i in range(200))
+    path = next(p for p in tmp_path.iterdir() if p.is_dir()) / "session.json"
+    bad: list[str] = []
+    done = threading.Event()
+
+    def reader():
+        while not done.is_set():
+            try:
+                json.loads(path.read_text("utf-8"))
+            except json.JSONDecodeError as e:
+                bad.append(str(e))
+            except OSError:
+                pass  # Windows pode recusar a abertura durante a troca; só JSON pela metade importa
+
+    t = threading.Thread(target=reader)
+    t.start()
+    try:
+        for _ in range(300):
+            rec._write_session()
+    finally:
+        done.set()
+        t.join()
+    assert bad == []
+    assert len(json.loads(path.read_text("utf-8"))["laps"]) == 200
+    assert not path.with_name("session.json.tmp").exists()
+
+
+def test_session_id_property(tmp_path):
+    rec = LapRecorder(tmp_path)
+    assert rec.session_id is None
+    rec.feed(INFO, _s(0.0, 1, 0.0))
+    assert rec.session_id == next(p for p in tmp_path.iterdir() if p.is_dir()).name

@@ -36,7 +36,7 @@ def _load_meta(session_dir: Path) -> dict:
     for attempt in (0, 1):
         try:
             return json.loads(path.read_text("utf-8"))
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, PermissionError):  # reescrita em andamento
             if attempt == 0:
                 time.sleep(RETRY_S)
     raise SessionBusy(f"{path.parent.name}: sessão em gravação, tente de novo")

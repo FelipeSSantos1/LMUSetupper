@@ -20,7 +20,6 @@ from .core.svm import is_adjustable, read_svm
 DEFAULT_SETUPS = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Le Mans Ultimate\UserData\player\Settings"
 )
-SETUP_POLL_S = 2.0
 NO_GAME = "LMU não encontrado. Abra o jogo e ative Settings > Gameplay > Enable Plugins."
 
 
@@ -94,67 +93,56 @@ def cmd_session_info(a) -> int:
         tel.close()
 
 
-def cmd_record(a) -> int:
-    from .core.active_setup import BackgroundSetupPoller, SetupWatcher
-    from .core.lap_recorder import LapRecorder
+def _reopen_telemetry():
+    """Reabre a telemetria depois que o jogo foi fechado (sem mensagens)."""
+    from .core.telemetry import LmuTelemetry
 
-    tel = _open_telemetry()
-    if tel is None:
+    tel = LmuTelemetry()
+    return tel if tel.open() else None
+
+
+def _wait(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def cmd_record(a) -> int:
+    from .core.recording_service import RecordingService
+
+    first = _open_telemetry()
+    if first is None:
         return 2
     out = Path(a.out) if a.out else _app_dir() / "recordings"
-    rec = LapRecorder(out)
-    # A consulta ao REST roda em outra thread: com o carro na pista ela pode ficar
-    # pendurada e não pode abrir buracos na telemetria.
-    def remember_ranges(mapped, files) -> None:
-        # Guarda faixa e texto legível que a garagem informa, por carro (VehicleClassSetting).
-        if files:
-            from .core.known_ranges import save_rest_ranges
-            from .core.svm import read_svm
+    pending = [first]  # a primeira abertura já foi feita; as seguintes reabrem o jogo
 
-            save_rest_ranges(_app_dir(), read_svm(files[0]).vehicle_class, mapped)
+    def open_telemetry():
+        return pending.pop() if pending else _reopen_telemetry()
 
-    poller = BackgroundSetupPoller(
-        SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=1.0), on_garage=remember_ranges),
-        period=SETUP_POLL_S,
+    def on_lap(lap: dict) -> None:
+        status = "válida" if lap["complete"] and not lap["invalid"] else "incompleta/inválida"
+        t = _fmt_time(lap["lap_time"]) if lap["lap_time"] else "--"
+        print(f"Volta {lap['lap']} · {t} · {status}")
+
+    svc = RecordingService(
+        recordings_dir=out,
+        setups_root=Path(a.setups),
+        app_dir=_app_dir(),
+        open_telemetry=open_telemetry,
+        fetch_garage=lambda: fetch_garage_data(timeout=1.0),
+        hz=a.hz,
+        on_lap=on_lap,
+        on_setup=lambda label: print(f"Setup: {label}"),
     )
-    poller.start()
-    last_sid = None
-    period = 1.0 / a.hz
-    n, last_t, started = 0, None, time.perf_counter()
-    reported = 0
     print(f"Gravando em {out} (Ctrl+C para parar)...")
-    track_name = None
-    last_label = None
+    started = time.perf_counter()
+    svc.start()
     try:
         while True:
-            got = tel.read()
-            if got is not None and got[0].track_name != track_name:
-                track_name = got[0].track_name
-                poller.set_track(track_name)
-            active = poller.latest()
-            rec.set_setup(active)
-            if active is not None and (active.setup_id, active.label) != (last_sid, last_label):
-                last_sid, last_label = active.setup_id, active.label
-                if track_name is not None:
-                    print(f"Setup: {active.label}")
-            if got is not None:
-                info, s = got
-                if s.t != last_t:  # só amostras novas
-                    rec.feed(info, s)
-                    last_t = s.t
-                    n += 1
-                for lap in rec.laps[reported:]:
-                    status = "válida" if lap["complete"] and not lap["invalid"] else "incompleta/inválida"
-                    t = _fmt_time(lap["lap_time"]) if lap["lap_time"] else "--"
-                    print(f"Volta {lap['lap']} · {t} · {status}")
-                reported = len(rec.laps)
-            time.sleep(period)
+            _wait(0.2)
     except KeyboardInterrupt:
         pass
     finally:
-        poller.stop()
-        rec.close()
-        tel.close()
+        svc.stop()
+        n = svc.status().samples
         elapsed = time.perf_counter() - started
         print(f"Amostras novas: {n} em {elapsed:.1f}s → {n / elapsed if elapsed else 0:.1f} Hz")
     return 0

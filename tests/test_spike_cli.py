@@ -199,3 +199,30 @@ def test_suggest_cli_bad_settings_no_traceback(tmp_path, capsys, monkeypatch):
     s = make_session(tmp_path)
     assert main(["suggest", str(s)]) == 2
     assert "max_changes" in capsys.readouterr().err
+
+
+def test_cli_record_still_prints_laps_and_hz(tmp_path, capsys, monkeypatch):
+    import time as _time
+
+    from lmu_setup_coach import spike
+    from tests.core.test_recording_service import FakeTel, two_laps
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    tel = FakeTel(two_laps())
+    monkeypatch.setattr(spike, "_open_telemetry", lambda: tel)
+    monkeypatch.setattr(spike, "_reopen_telemetry", lambda: None)
+    monkeypatch.setattr(spike, "fetch_garage_data", lambda timeout=1.0: (_ for _ in ()).throw(
+        spike.GarageUnavailable("fora da tela de setup")))
+
+    def fake_wait(seconds):
+        end = _time.monotonic() + 5
+        while _time.monotonic() < end and tel.script:
+            _time.sleep(0.01)
+        _time.sleep(0.3)  # deixa o serviço processar a última amostra
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(spike, "_wait", fake_wait)
+    assert main(["record", "--out", str(tmp_path / "rec"), "--setups", str(tmp_path / "s"), "--hz", "2000"]) == 0
+    out = capsys.readouterr().out
+    assert "Volta 1 ·" in out and "Volta 2 ·" in out
+    assert "Hz" in out and "Amostras novas:" in out
