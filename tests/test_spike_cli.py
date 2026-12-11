@@ -226,3 +226,123 @@ def test_cli_record_still_prints_laps_and_hz(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "Volta 1 ·" in out and "Volta 2 ·" in out
     assert "Hz" in out and "Amostras novas:" in out
+
+
+# ---------- IA: suggest --ia e ai-test ----------
+
+
+class FakeAi:
+    id = "falso"
+
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), 0
+
+    def complete(self, system, user):
+        self.calls += 1
+        item = self.answers.pop(0) if self.answers else self.answers_default
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    answers_default = '{"changes": []}'
+
+
+AI_GOOD = ('{"changes": [{"param": "front_arb", "delta": -1, "reason": "C1 entrada: understeer", '
+           '"corners": ["C1 entrada"]}]}')
+
+
+def _suggest_env(tmp_path, monkeypatch):
+    import json as _json
+    import shutil
+
+    from lmu_setup_coach.core.feelings import set_feeling
+    from lmu_setup_coach.core.known_ranges import save_rest_ranges
+    from lmu_setup_coach.core.setup_keymap import garage_to_svm
+    from lmu_setup_coach.core.svm import read_svm
+    from tests.core.test_session_analysis import make_session
+    from tests.core.test_suggest import FIXT
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    s = make_session(tmp_path)
+    meta = _json.loads((s / "session.json").read_text("utf-8"))
+    meta["laps"][1].update(complete=True, lap_time=108.5, setup_id="abc", setup_label="FSS Corvette 1.5.0")
+    (s / "session.json").write_text(_json.dumps(meta), "utf-8")
+    set_feeling(s, 1, 1, "entrada", "understeer")
+    base = tmp_path / "Meu.svm"
+    shutil.copyfile(FIXT / "wg_loaded.svm", base)
+    save_rest_ranges(tmp_path / "appdata" / "LMUSetupCoach", read_svm(base).vehicle_class,
+                     garage_to_svm(_json.loads((FIXT / "garage_wg.json").read_text("utf-8"))))
+    return s, base
+
+
+def test_cli_suggest_ia_prints_origin_and_falls_back(tmp_path, capsys, monkeypatch):
+    from lmu_setup_coach import spike
+    from lmu_setup_coach.core.llm.base import ProviderError
+
+    s, base = _suggest_env(tmp_path, monkeypatch)
+    ai = FakeAi(AI_GOOD)
+    monkeypatch.setattr(spike, "_make_provider", lambda settings: ai)
+    assert main(["suggest", str(s), "--base", str(base), "--ia"]) == 0
+    out = capsys.readouterr().out
+    assert "Origem: IA (Claude CLI)" in out and "Barra estabilizadora dianteira" in out
+    assert "Balanço de freio" not in out  # as propostas são as da IA, não as das regras
+
+    bad = FakeAi(ProviderError("DeepSeek: limite de uso atingido (429)."))
+    monkeypatch.setattr(spike, "_make_provider", lambda settings: bad)
+    assert main(["suggest", str(s), "--base", str(base), "--ia"]) == 0
+    out = capsys.readouterr().out
+    assert "Origem: regras — DeepSeek: limite de uso atingido (429)." in out and "Balanço de freio" in out
+
+    def no_key(settings):
+        raise ProviderError("DeepSeek: falta a chave de API. Salve a chave em Configurações.")
+
+    monkeypatch.setattr(spike, "_make_provider", no_key)
+    assert main(["suggest", str(s), "--base", str(base), "--ia"]) == 0
+    assert "Origem: regras — DeepSeek: falta a chave" in capsys.readouterr().out
+    # sem --ia o comando não mostra origem e nunca chama o provedor
+    assert main(["suggest", str(s), "--base", str(base)]) == 0
+    assert "Origem:" not in capsys.readouterr().out
+
+
+def test_cli_suggest_ia_save_marks_origin(tmp_path, capsys, monkeypatch):
+    import json as _json
+
+    from lmu_setup_coach import spike
+
+    s, base = _suggest_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(spike, "_make_provider", lambda settings: FakeAi(AI_GOOD))
+    assert main(["suggest", str(s), "--base", str(base), "--ia", "--save"]) == 0
+    assert "Gravado:" in capsys.readouterr().out
+    meta = _json.loads((tmp_path / "Meu_V2.json").read_text("utf-8"))
+    assert [c["origin"] for c in meta["changes"]] == ["ia"]
+
+    # origem "regras" (a IA falhou) grava com origin "regra", nunca "ia"
+    (tmp_path / "Meu_V2.svm").unlink()
+    (tmp_path / "Meu_V2.json").unlink()
+    monkeypatch.setattr(spike, "_make_provider", lambda settings: FakeAi(RuntimeError("caiu")))
+    assert main(["suggest", str(s), "--base", str(base), "--ia", "--save"]) == 0
+    capsys.readouterr()
+    meta = _json.loads((tmp_path / "Meu_V2.json").read_text("utf-8"))
+    assert {c["origin"] for c in meta["changes"]} == {"regra"}
+
+
+def test_cli_ai_test_reports_message(tmp_path, capsys, monkeypatch):
+    from lmu_setup_coach import spike
+    from lmu_setup_coach.core.llm.base import ProviderError
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    _isolated_settings(tmp_path)
+    monkeypatch.setattr(spike, "_make_provider", lambda settings: FakeAi('{"ok": true}'))
+    assert main(["ai-test"]) == 0
+    assert "respondeu em" in capsys.readouterr().out
+
+    monkeypatch.setattr(spike, "_make_provider", lambda settings: FakeAi(ProviderError("Claude CLI não encontrado.")))
+    assert main(["ai-test"]) == 1
+    assert "Claude CLI não encontrado." in capsys.readouterr().out
+
+    def no_key(settings):
+        raise ProviderError("Gemini: falta a chave de API. Salve a chave em Configurações.")
+
+    monkeypatch.setattr(spike, "_make_provider", no_key)
+    assert main(["ai-test"]) == 1
+    assert "falta a chave" in capsys.readouterr().out

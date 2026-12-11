@@ -16,6 +16,7 @@ from .core.advisor import ask
 from .core.atomic import atomic_write_text
 from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
 from .core.llm import PROVIDERS, KeyStore, ProviderError, make_provider
+from .core.llm.check import check_connection
 from .core.recording_service import RecorderStatus, RecordingService
 from .core.rules import validate
 from .core.session_meta import read_meta
@@ -314,17 +315,13 @@ class CoachApi:
 
     def test_ai(self) -> dict:
         """Pede um "ok" ao provedor ativo. O erro do provedor é conteúdo (200), não falha de HTTP."""
-        import time
-
         settings = self._settings()
-        t0 = time.monotonic()
         try:
             provider = self._provider_factory(settings, self._keys())
-            provider.complete("Responda só com JSON.", 'Responda apenas com o JSON {"ok": true}')
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001 - sem chave, cofre indisponível...
             return {"ok": False, "message": str(e) or type(e).__name__}
-        label = PROVIDERS[settings.ai_provider].label
-        return {"ok": True, "message": f"{label}: respondeu em {time.monotonic() - t0:.1f} s."}
+        ok, message = check_connection(provider, PROVIDERS[settings.ai_provider].label)
+        return {"ok": ok, "message": message}
 
     @staticmethod
     def _coerce(key: str, v):

@@ -32,3 +32,24 @@ def test_factories_are_used():
     ks.set("deepseek", "k")
     assert make_provider(CoachSettings(ai_provider="deepseek"), ks,
                          factories={"deepseek": lambda s, k: "falso"}) == "falso"
+
+
+def test_check_connection_reports_ok_and_errors():
+    from lmu_setup_coach.core.llm.check import check_connection
+
+    class Ok:
+        def complete(self, system, user):
+            return '{"ok": true}'
+
+    class Bad:
+        def complete(self, system, user):
+            raise ProviderError("DeepSeek: chave recusada (401).")
+
+    class Odd:
+        def complete(self, system, user):
+            raise RuntimeError()
+
+    ok, msg = check_connection(Ok(), "Gemini (chave de API)")
+    assert ok and msg.startswith("Gemini (chave de API): respondeu em ") and msg.endswith(" s.")
+    assert check_connection(Bad(), "x") == (False, "DeepSeek: chave recusada (401).")
+    assert check_connection(Odd(), "x") == (False, "RuntimeError")

@@ -220,7 +220,43 @@ def cmd_calibrate(a) -> int:
     return 0
 
 
+def _make_provider(settings):
+    """Provedor de IA das configurações (a chave vem do cofre do Windows). Os testes trocam esta função."""
+    from .core.llm import KeyStore, make_provider
+
+    return make_provider(settings, KeyStore())
+
+
+def _short_provider(settings) -> str:
+    from .core.llm import PROVIDERS
+
+    return PROVIDERS[settings.ai_provider].label.split(" (")[0]
+
+
+def cmd_ai_test(a) -> int:
+    from .core.llm import PROVIDERS, ProviderError
+    from .core.llm.check import check_connection
+    from .core.settings import load_settings
+
+    try:
+        settings = load_settings(_app_dir())
+        provider = _make_provider(settings)
+    except ProviderError as e:
+        print(e)
+        return 1
+    except ValueError as e:
+        print(f"Configurações inválidas: {e}", file=sys.stderr)
+        return 2
+    ok, message = check_connection(provider, PROVIDERS[settings.ai_provider].label)
+    print(message)
+    return 0 if ok else 1
+
+
 def cmd_suggest(a) -> int:
+    from dataclasses import replace
+
+    from .core.advisor import ask
+    from .core.llm import ProviderError
     from .core.settings import load_settings
     from .core.suggest import (
         KIND_TEXT, apply, describe_change, quiet_categories, suggest_for_session, unaddressed,
@@ -238,6 +274,15 @@ def cmd_suggest(a) -> int:
         return 2
 
     print(f"Sugestões para {r.setup_label or r.base_path.stem} · {r.laps_used} voltas · zona neutra {r.zone.describe()}")
+    if a.ia:
+        note = None
+        try:
+            outcome = ask(_make_provider(settings), r, settings)
+            r, origin, note = replace(r, proposals=outcome.proposals), outcome.origin, outcome.note
+        except ProviderError as e:  # sem chave, provedor desconhecido...
+            origin, note = "regras", str(e)
+        head = f"Origem: IA ({_short_provider(settings)})" if origin == "ia" else "Origem: regras"
+        print(head + (f" — {note}" if note else ""))
     for w in r.warnings:
         print(f"Aviso: {w}")
     for i, p in enumerate(r.proposals, 1):
@@ -336,8 +381,12 @@ def build_parser() -> argparse.ArgumentParser:
     su = sub.add_parser("suggest", help="propõe até 3 ajustes de setup para a sessão")
     su.add_argument("session", nargs="?")
     su.add_argument("--base", help="arquivo .svm base (quando o setup não foi identificado)")
+    su.add_argument("--ia", action="store_true", help="pede os ajustes à IA configurada (cai para as regras se falhar)")
     su.add_argument("--save", action="store_true", help="grava o _Vn ao lado do setup base")
     su.set_defaults(func=cmd_suggest)
+
+    at = sub.add_parser("ai-test", help="testa a conexão com o provedor de IA configurado")
+    at.set_defaults(func=cmd_ai_test)
 
     fe = sub.add_parser("feel", help="marca o que você sentiu numa curva/fase")
     fe.add_argument("session")

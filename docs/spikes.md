@@ -92,6 +92,25 @@ Se souber abrir `http://localhost:6397/` no navegador com o jogo aberto, veja se
 
 **Achado:**
 
+## Q10 — IA: chaves e modelos reais (DeepSeek, Gemini e Claude CLI)
+Os testes automáticos nunca chamam a rede nem usam a sua chave: DeepSeek e Gemini só foram exercitados com provedores falsos. Este passo confere os de verdade.
+
+1. Instale os pacotes opcionais (só o Claude CLI dispensa isso):
+   ```powershell
+   .venv\Scripts\pip install -e ".[ai]"
+   ```
+2. Abra o app (`.venv\Scripts\python -m lmu_setup_coach.app`) → **Configurações** → seção **IA**.
+3. **Claude CLI** (padrão, sem chave): clique em **Testar conexão**. Pelo terminal dá o mesmo: `.venv\Scripts\python -m lmu_setup_coach.spike ai-test`.
+4. **DeepSeek**: escolha o provedor, cole a chave, **Salvar chave** (ela vai para o Credential Manager do Windows e nunca mais aparece na tela), **Testar conexão**. O modelo padrão é `deepseek-flash`; se a conta não tiver esse nome, escreva o nome certo no campo **Modelo**.
+5. **Gemini**: o mesmo. O modelo padrão é `gemini-2.5-flash`. **Atenção:** no plano gratuito, o Google pode usar os dados enviados para melhorar os produtos dele. O app envia só estatísticas agregadas por curva e fase.
+6. Numa sessão real, com algumas sensações marcadas, clique em **Ajustes recomendados (IA)** e compare com **Sugestões** (as regras). Pelo terminal: `suggest --ia`.
+
+**Achado — Claude CLI (2026-12-11, chamada real, cópia temporária da gravação de Watkins Glen, setup FSS Corvette 1.5.0, sensação marcada: C3 meio = understeer, `claude` 2.1.345):** respondeu em cerca de 9 s e a resposta passou pelo validador (`Origem: IA (Claude CLI)`), com 3 mudanças de 1 clique cada: barra dianteira −1, asa traseira −1 e controle de tração +1, cada uma com o motivo. O comando rodou sem `--save` e nada foi criado fora da pasta temporária.
+
+**Achado — DeepSeek (modelo que funcionou, limite de uso, tempo de resposta):**
+
+**Achado — Gemini (modelo que funcionou, limites do plano gratuito, tempo de resposta):**
+
 ---
 
 ## Decisão (preencher no fim)
