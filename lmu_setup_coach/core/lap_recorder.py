@@ -47,7 +47,7 @@ class LapRecorder:
         # volta anterior. Guardamos esse valor "atrasado" para ignorá-lo.
         self._stale_dist: float | None = None
         self._setup = None  # ActiveSetup vigente (ou None)
-        self._lap_setup = None  # setup no in�cio da volta em curso
+        self._lap_setup = None  # setup no início da volta em curso
 
     def set_setup(self, active) -> None:
         self._setup = active

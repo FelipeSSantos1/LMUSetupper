@@ -40,7 +40,7 @@ class Sample:
     surface: tuple[int, int, int, int] = (0, 0, 0, 0)  # 5 = zebra
     last_impact_t: float = 0.0  # s (tempo de sess√£o)
     last_impact_mag: float = 0.0
-    # PatinaÁ„o: velocidade da roda (|rotaÁ„o| x raio) vs. velocidade longitudinal no contato.
+    # Patina√ß√£o: velocidade da roda (|rota√ß√£o| x raio) vs. velocidade longitudinal no contato.
     wheel_speed: Wheels = (0.0, 0.0, 0.0, 0.0)  # m/s
     long_ground_vel: Wheels = (0.0, 0.0, 0.0, 0.0)  # m/s
 

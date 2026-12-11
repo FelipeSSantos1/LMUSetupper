@@ -81,8 +81,8 @@ GENERAL_SECTION: dict[str, tuple[str, ...]] = {
         "GearAutoDownShift"),
 }
 
-# Chaves cujo Ìndice no REST n„o È o mesmo do .svm (ex.: pneu "Medium" = 1 no REST, 0 no .svm).
-# N„o servem para comparar REST x .svm nem para identificar o arquivo carregado.
+# Chaves cujo √≠ndice no REST n√£o √© o mesmo do .svm (ex.: pneu "Medium" = 1 no REST, 0 no .svm).
+# N√£o servem para comparar REST x .svm nem para identificar o arquivo carregado.
 INDEX_MISMATCH_KEYS = frozenset({"Compound"})
 
 _WHEEL_RE = re.compile(r"^WM_(?P<x>[A-Z]+)-W_(?P<w>FL|FR|RL|RR)$")

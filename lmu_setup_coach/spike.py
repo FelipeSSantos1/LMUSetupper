@@ -102,7 +102,7 @@ def cmd_record(a) -> int:
         return 2
     out = Path(a.out) if a.out else _app_dir() / "recordings"
     rec = LapRecorder(out)
-    # Timeout curto: fora da tela de setup o REST responde 404 r·pido; n„o travar a gravaÁ„o.
+    # Timeout curto: fora da tela de setup o REST responde 404 r√°pido; n√£o travar a grava√ß√£o.
     watcher = SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=0.3))
     last_poll, last_sid = -SETUP_POLL_S, None
     period = 1.0 / a.hz
