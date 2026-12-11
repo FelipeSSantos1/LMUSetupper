@@ -111,6 +111,14 @@ Não existe `lmu_setup_coach.py`. A Fase 1 começa do zero; a Fase 0 passa a inc
 ### 5.6 IA
 Como no plano original (seção 8): `LLMProvider`, DeepSeek (SDK `openai` com `base_url`) e Gemini (`google-genai`); o LLM recebe só resumo por curva + setup + faixas + intenções; resposta em JSON validada; 1 nova tentativa e depois cai para regras. Chave no `keyring`. Confirmar modelos/preços/limites na documentação na hora de implementar.
 
+**Provedor "Claude CLI" (decidido em 2026-12-11):** terceira opção, ao lado de DeepSeek e Gemini, selecionável nas Configurações. Em vez de chamar uma API com chave, o app executa o Claude Code instalado no PC (`claude`) em modo não interativo, enviando o mesmo pedido (resumo por curva + setup + faixas + sensações) e lendo a resposta JSON — usa o login/assinatura do Claude do próprio usuário, **sem chave guardada no app**. Requisitos:
+- Detectar se `claude` está no PATH e logado; se não, o provedor aparece desabilitado com a explicação.
+- Rodar numa pasta temporária vazia e sem permissão de ferramentas (só responder texto), com timeout configurável (as respostas podem levar dezenas de segundos).
+- A resposta passa pelo **mesmo validador** dos outros provedores (faixa, passo, máx. 3 mudanças, coerência com as sensações); falha → 1 nova tentativa → regras.
+- As flags exatas do modo não interativo (prompt, formato JSON, restrição de ferramentas, modelo) são confirmadas na documentação do Claude Code na hora de implementar.
+
+As chaves de DeepSeek/Gemini continuam configuráveis; o usuário escolhe o provedor ativo.
+
 ## 6. Questões a validar na Fase 0 (spikes, com o jogo aberto)
 
 Mantêm-se Q1, Q2, Q4, Q5, Q6, Q7 do plano. Atualizações:
