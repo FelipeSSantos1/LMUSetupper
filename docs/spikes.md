@@ -21,7 +21,7 @@ Entre na pista (no carro) em 2–3 pistas diferentes e rode:
 
 Compare `track_name` com o nome da subpasta em `...\UserData\player\Settings`.
 
-**Achado:**
+**Achado (2026-12-11, da sessão gravada):** `track_name = "Watkins Glen International"` — igual à subpasta. Carro: `vehicle_name = "Z06GT3R Custom Team 2026 #397:CS"`, `vehicle_model = "Chevrolet Corvette Z06 LMGT3."`, `vehicle_class = "GT3"`. **Nenhum bate com o `VehicleClassSetting` do .svm** (`"Corvette_Z06_LMGT3R GT3 WEC2026"`) → o vínculo carro ↔ .svm tem de vir do REST da garagem (Q8) ou do .svm carregado. Falta conferir outras pistas.
 
 ## Q6 + Q1 — Sessão de gravação (taxa da telemetria e toque do assoalho)
 Uma sessão só responde as duas:
@@ -37,7 +37,14 @@ Uma sessão só responde as duas:
 
 O toque do assoalho é detectado pelos dados, não pelo piloto: o gravador salva altura do carro por roda, aceleração vertical, curso da suspensão e do 3º elemento, carga dos pneus, tipo de superfície (para separar zebra de assoalho) e o registro de impacto do jogo. As voltas ficam em `%APPDATA%\LMUSetupCoach\recordings\`.
 
-**Achado (só a linha `→ NN Hz`):**
+**Achado (2026-12-11, Watkins Glen, Corvette, 5 voltas válidas 1:47.6–1:49.0):**
+- **Q6:** `81672 amostras em 870.4s → 93.8 Hz`. Modo "copy" estável durante ~15 min.
+- **`lap_dist` (scoring) só atualiza a ~5 Hz**; número da volta e telemetria a ~94 Hz. Isso causava corte de volta na linha de chegada (corrigido, `fix: não corta a volta...`). Na análise (Plano 2), a posição ao longo da volta deve ser interpolada (por `mPos`/velocidade), não lida direto de `lap_dist`.
+- **Q1 — o jogo não informa toque do assoalho diretamente.** `last_impact_mag` ficou 0 a sessão inteira (só registra batidas).
+- Alturas por roda perto de 0 (até −5 mm) e picos de aceleração vertical (+13 m/s²) aconteceram **só em zebra** (`surface = 5`; ex.: volta 4 a ~2500 m lado esquerdo, volta 5 a ~2960 m lado direito). → filtrar zebra/grama (`surface` 5 e 2) é obrigatório.
+- No asfalto, a menor altura dianteira (`front_ride_height`) foi **17–23 mm**, sempre nos mesmos pontos: frenagem da T1 (~240 m), trecho rápido ~1820 m e frenagem do Inner Loop/Bus Stop (~3175–3240 m). Nada perto de 0 → nesta sessão, com este setup HYMO, provavelmente o assoalho não tocou no asfalto.
+- **Batente (packer) é visível:** a deflexão da suspensão dianteira esquerda encosta num teto (~42 mm) em centenas de amostras por volta.
+- **Decisão proposta para o Plano 2:** em vez de "tocou / não tocou", mostrar por curva a **folga mínima até o chão no asfalto** (e o uso do batente), com alerta abaixo de um limite configurável, e comparar essa folga entre versões do setup.
 
 ## Q2 / Q5 / Q8 — JSON da garagem
 Com o carro **na garagem** (tela de setup aberta), rode:
