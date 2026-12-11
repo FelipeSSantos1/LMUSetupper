@@ -40,6 +40,9 @@ class Sample:
     surface: tuple[int, int, int, int] = (0, 0, 0, 0)  # 5 = zebra
     last_impact_t: float = 0.0  # s (tempo de sessÃ£o)
     last_impact_mag: float = 0.0
+    # Patinação: velocidade da roda (|rotação| x raio) vs. velocidade longitudinal no contato.
+    wheel_speed: Wheels = (0.0, 0.0, 0.0, 0.0)  # m/s
+    long_ground_vel: Wheels = (0.0, 0.0, 0.0, 0.0)  # m/s
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,8 @@ def sample_from_raw(telem, scoring, t: float) -> Sample:
         surface=tuple(int(w[i].mSurfaceType) for i in range(4)),  # type: ignore[arg-type]
         last_impact_t=float(telem.mLastImpactET),
         last_impact_mag=float(telem.mLastImpactMagnitude),
+        wheel_speed=tuple(abs(float(w[i].mRotation)) * float(w[i].mStaticUndeflectedRadius) / 100.0 for i in range(4)),  # type: ignore[arg-type]
+        long_ground_vel=_wheels(w, "mLongitudinalGroundVel"),
     )
 
 

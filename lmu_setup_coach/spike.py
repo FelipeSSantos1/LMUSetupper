@@ -19,6 +19,7 @@ from .core.svm import is_adjustable, read_svm
 DEFAULT_SETUPS = Path(
     r"C:\Program Files (x86)\Steam\steamapps\common\Le Mans Ultimate\UserData\player\Settings"
 )
+SETUP_POLL_S = 2.0
 NO_GAME = "LMU n√£o encontrado. Abra o jogo e ative Settings > Gameplay > Enable Plugins."
 
 
@@ -93,6 +94,7 @@ def cmd_session_info(a) -> int:
 
 
 def cmd_record(a) -> int:
+    from .core.active_setup import SetupWatcher
     from .core.lap_recorder import LapRecorder
 
     tel = _open_telemetry()
@@ -100,6 +102,9 @@ def cmd_record(a) -> int:
         return 2
     out = Path(a.out) if a.out else _app_dir() / "recordings"
     rec = LapRecorder(out)
+    # Timeout curto: fora da tela de setup o REST responde 404 r·pido; n„o travar a gravaÁ„o.
+    watcher = SetupWatcher(Path(a.setups), fetch=lambda: fetch_garage_data(timeout=0.3))
+    last_poll, last_sid = -SETUP_POLL_S, None
     period = 1.0 / a.hz
     n, last_t, started = 0, None, time.perf_counter()
     reported = 0
@@ -109,6 +114,14 @@ def cmd_record(a) -> int:
             got = tel.read()
             if got is not None:
                 info, s = got
+                now = time.perf_counter()
+                if now - last_poll >= SETUP_POLL_S:
+                    last_poll = now
+                    active = watcher.poll(info.track_name)
+                    rec.set_setup(active)
+                    if active is not None and active.setup_id != last_sid:
+                        last_sid = active.setup_id
+                        print(f"Setup: {active.label}")
                 if s.t != last_t:  # s√≥ amostras novas
                     rec.feed(info, s)
                     last_t = s.t
@@ -136,6 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("record", help="grava voltas at√© Ctrl+C")
     r.add_argument("--hz", type=float, default=100.0)
     r.add_argument("--out")
+    r.add_argument("--setups", default=str(DEFAULT_SETUPS))
     r.set_defaults(func=cmd_record)
 
     d = sub.add_parser("dump-garage", help="salva o JSON do REST da garagem")

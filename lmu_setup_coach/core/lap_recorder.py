@@ -46,6 +46,11 @@ class LapRecorder:
         # logo após cruzar a linha, as amostras ainda trazem a distância do fim da
         # volta anterior. Guardamos esse valor "atrasado" para ignorá-lo.
         self._stale_dist: float | None = None
+        self._setup = None  # ActiveSetup vigente (ou None)
+        self._lap_setup = None  # setup no in�cio da volta em curso
+
+    def set_setup(self, active) -> None:
+        self._setup = active
 
     @property
     def laps(self) -> list[dict]:
@@ -72,6 +77,8 @@ class LapRecorder:
                 # Mesmo número de volta, mas houve interrupção (garagem, reinício).
                 self._finish_lap(next_t=None)
                 self._stale_dist = None
+        if not self._cur:
+            self._lap_setup = self._setup
         self._cur.append(s)
 
     def close(self) -> None:
@@ -128,6 +135,8 @@ class LapRecorder:
                 "complete": complete,
                 "invalid": any(s.lap_invalid for s in samples),
                 "lap_time": (next_t - first.t) if complete else None,
+                "setup_id": getattr(self._lap_setup, "setup_id", None),
+                "setup_label": getattr(self._lap_setup, "label", None),
             }
         )
         self._write_session()

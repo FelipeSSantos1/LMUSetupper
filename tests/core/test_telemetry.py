@@ -10,7 +10,8 @@ def _v(x=0.0, y=0.0, z=0.0):
 
 def _wheel(lat, lon, rh=0.05, surface=0):
     return NS(mLateralGroundVel=lat, mLongitudinalGroundVel=lon, mRideHeight=rh, mSuspForce=1000.0,
-              mSuspensionDeflection=0.03, mTireLoad=4000.0, mSurfaceType=surface)
+              mSuspensionDeflection=0.03, mTireLoad=4000.0, mSurfaceType=surface,
+              mRotation=-100.0, mStaticUndeflectedRadius=34)
 
 
 def _telem(wheels):
@@ -47,3 +48,10 @@ def test_sample_fields():
     assert math.isclose(s.slip_angle[2], math.atan2(-1.0, 10.0))
     assert s.ride_height[3] == 0.002
     assert s.yaw_rate == 0.3 and s.front_ride_height == 0.04
+
+
+def test_wheel_speed_signals():
+    wheels = [_wheel(0.0, -30.0) for _ in range(4)]
+    s = sample_from_raw(_telem(wheels), NS(mLapDist=0.0, mInPits=False), t=1.0)
+    assert s.wheel_speed == (34.0, 34.0, 34.0, 34.0)
+    assert s.long_ground_vel == (-30.0, -30.0, -30.0, -30.0)

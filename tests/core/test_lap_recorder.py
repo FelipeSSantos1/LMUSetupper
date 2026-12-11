@@ -1,6 +1,8 @@
 import csv
 import json
 
+from types import SimpleNamespace
+
 from lmu_setup_coach.core.lap_recorder import LapRecorder
 from lmu_setup_coach.core.telemetry import Sample, SessionInfo
 
@@ -127,3 +129,28 @@ def test_lap_reset_never_overwrites(tmp_path):
     lap2 = [l for l in sess["laps"] if l["lap"] == 2][0]
     assert lap2["complete"] is False
     assert len(sess["laps"]) == 3
+
+
+def test_setup_at_lap_start_is_recorded(tmp_path):
+    a = SimpleNamespace(setup_id="aaa", label="Setup A")
+    b = SimpleNamespace(setup_id="bbb", label="Setup B")
+    rec = LapRecorder(tmp_path)
+    rec.set_setup(a)
+    for i in range(10):
+        rec.feed(INFO, _s(i * 0.5, 1, i * 500.0))
+        if i == 5:
+            rec.set_setup(b)
+    _feed_lap(rec, 2, 100.0)
+    rec.close()
+    _, sess = _session(tmp_path)
+    laps = {l["lap"]: l for l in sess["laps"]}
+    assert (laps[1]["setup_id"], laps[1]["setup_label"]) == ("aaa", "Setup A")
+    assert laps[2]["setup_id"] == "bbb"
+
+
+def test_unknown_setup_is_none(tmp_path):
+    rec = LapRecorder(tmp_path)
+    _feed_lap(rec, 1, 0.0)
+    rec.close()
+    _, sess = _session(tmp_path)
+    assert sess["laps"][0]["setup_id"] is None and sess["laps"][0]["setup_label"] is None
