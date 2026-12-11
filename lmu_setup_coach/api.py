@@ -12,8 +12,10 @@ from dataclasses import asdict, fields, replace
 from pathlib import Path
 from typing import Callable
 
+from .core.advisor import ask
 from .core.atomic import atomic_write_text
 from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
+from .core.llm import PROVIDERS, KeyStore, ProviderError, make_provider
 from .core.recording_service import RecorderStatus, RecordingService
 from .core.rules import validate
 from .core.session_meta import read_meta
@@ -67,8 +69,10 @@ def _num(v) -> float | None:
 class CoachApi:
     def __init__(
         self, *, app_dir: Path, recordings_dir: Path, service: RecordingService | None,
-        setups_root: Path | None = None,
+        setups_root: Path | None = None, keys: KeyStore | None = None, provider_factory=None,
     ):
+        self._keys_store = keys
+        self._provider_factory = provider_factory or make_provider
         self._setups_override = Path(setups_root) if setups_root is not None else None
         self._app_dir = Path(app_dir)
         self._recordings = Path(recordings_dir)
@@ -132,8 +136,10 @@ class CoachApi:
 
     # --- sugestões ----------------------------------------------------------
 
-    def suggest(self, sid: str, base: str | None = None) -> dict:
+    def suggest(self, sid: str, base: str | None = None, mode: str = "regras") -> dict:
         with _mapped():
+            if mode not in ("regras", "ia"):
+                raise ApiError(422, f"modo inválido: {mode}")
             d = self._session_dir(sid)
             settings = self._settings()
             if base is not None and not isinstance(base, str):
@@ -143,6 +149,17 @@ class CoachApi:
                 r = suggest_for_session(d, self._app_dir, settings, base_path)
             except ValueError as e:
                 raise ApiError(422, _ui_text(str(e))) from None
+            origin, ai_note, provider_label = "regras", None, None
+            if mode == "ia":
+                provider_label = PROVIDERS[settings.ai_provider].label
+                try:
+                    provider = self._provider_factory(settings, self._keys())
+                except ProviderError as e:
+                    ai_note = str(e)
+                else:
+                    outcome = ask(provider, r, settings)  # demora: fora do lock
+                    origin, ai_note = outcome.origin, outcome.note
+                    r = replace(r, proposals=outcome.proposals)
             sid_ = secrets.token_urlsafe(9)
             with self._write_lock:
                 self._suggestions[sid_] = (r, settings)
@@ -171,6 +188,9 @@ class CoachApi:
                                  "text": KIND_TEXT.get(p.kind, p.kind)} for p in unaddressed(r)],
                 "floor_min_mm": _num(r.floor_min_mm),
                 "wheelspin_max": _num(r.wheelspin_max),
+                "origin": origin,
+                "ai_note": ai_note,
+                "provider": provider_label,
             }
 
     def bases(self, sid: str) -> dict:
@@ -250,11 +270,79 @@ class CoachApi:
             out["restart_needed"] = in_use is not None and Path(in_use) != Path(out["setups_root"])
             return out
 
+    # --- IA -----------------------------------------------------------------
+
+    def _keys(self) -> KeyStore:
+        if self._keys_store is None:
+            self._keys_store = KeyStore()
+        return self._keys_store
+
+    def _has_key(self, provider: str) -> bool:
+        try:
+            return self._keys().has(provider)
+        except Exception:  # noqa: BLE001 - cofre indisponível = sem chave
+            return False
+
+    def ai_status(self) -> dict:
+        """Provedor ativo e o que cada um precisa. Nunca devolve uma chave."""
+        s = self._settings()
+        providers = []
+        for p in PROVIDERS.values():
+            has = self._has_key(p.id) if p.needs_key else False
+            if p.needs_key:
+                available = has
+            else:
+                from .core.llm.claude_cli import find_claude
+
+                available = find_claude() is not None
+            providers.append({"id": p.id, "label": p.label, "needs_key": p.needs_key, "has_key": has,
+                              "available": available, "privacy": p.privacy})
+        return {"provider": s.ai_provider, "model": s.ai_model, "timeout_s": s.ai_timeout_s, "providers": providers}
+
+    def put_ai_key(self, provider, key) -> dict:
+        with _mapped(), self._write_lock:
+            info = PROVIDERS.get(provider) if isinstance(provider, str) else None
+            if info is None or not info.needs_key:
+                raise ApiError(422, "este provedor não usa chave de API")
+            if not isinstance(key, str):
+                raise ApiError(422, "a chave deve ser um texto")
+            try:
+                self._keys().set(info.id, key.strip())
+            except Exception:  # noqa: BLE001 - nada do erro do cofre vaza (poderia conter a chave)
+                raise ApiError(503, "o cofre de chaves do Windows não respondeu; tente de novo") from None
+            return self.ai_status()
+
+    def test_ai(self) -> dict:
+        """Pede um "ok" ao provedor ativo. O erro do provedor é conteúdo (200), não falha de HTTP."""
+        import time
+
+        settings = self._settings()
+        t0 = time.monotonic()
+        try:
+            provider = self._provider_factory(settings, self._keys())
+            provider.complete("Responda só com JSON.", 'Responda apenas com o JSON {"ok": true}')
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "message": str(e) or type(e).__name__}
+        label = PROVIDERS[settings.ai_provider].label
+        return {"ok": True, "message": f"{label}: respondeu em {time.monotonic() - t0:.1f} s."}
+
     @staticmethod
     def _coerce(key: str, v):
         default = getattr(CoachSettings, key)
         if isinstance(v, bool):
             raise ApiError(422, f"{key}: valor inválido")
+        if key == "ai_provider":
+            if v not in PROVIDERS:
+                raise ApiError(422, f"{key}: escolha um dos provedores da lista")
+            return v
+        if key == "ai_model":
+            if not isinstance(v, str) or len(v.strip()) > 100:
+                raise ApiError(422, f"{key}: informe um nome de modelo (até 100 caracteres) ou deixe vazio")
+            return v.strip()
+        if key == "ai_timeout_s":
+            if not isinstance(v, int) or not 10 <= v <= 600:
+                raise ApiError(422, f"{key}: entre 10 e 600 segundos")
+            return v
         if isinstance(default, str):
             if not isinstance(v, str) or not v.strip():
                 raise ApiError(422, f"{key}: informe um texto")

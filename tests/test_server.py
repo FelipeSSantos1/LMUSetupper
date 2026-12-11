@@ -45,9 +45,20 @@ class FakeApi:
         self.calls.append(("calibrate", sid))
         return {"text": "z"}
 
-    def suggest(self, sid, base=None):
-        self.calls.append(("suggest", sid, base))
+    def suggest(self, sid, base=None, mode="regras"):
+        self.calls.append(("suggest", sid, base, mode))
         return {"id": "x"}
+
+    def ai_status(self):
+        return {"provider": "claude_cli"}
+
+    def put_ai_key(self, provider, key):
+        self.calls.append(("ai_key", provider, key))
+        return {"provider": "claude_cli"}
+
+    def test_ai(self):
+        self.calls.append(("ai_test",))
+        return {"ok": True, "message": "ok"}
 
     def save_suggestion(self, suggestion_id, accept):
         self.calls.append(("save", suggestion_id, accept))
@@ -164,8 +175,8 @@ def test_writes_with_token_reach_api(srv):
     assert srv.fake.calls == [
         ("feeling", "s", 1, 5, "entrada", "understeer"),
         ("calibrate", "s"),
-        ("suggest", "s", "B"),
-        ("suggest", "s", None),
+        ("suggest", "s", "B", "regras"),
+        ("suggest", "s", None, "regras"),
         ("save", "x1", [0, 2]),
         ("settings", {"max_changes": 2}),
     ]
@@ -299,3 +310,19 @@ def test_port_in_use_raises_oserror(web):
             s.start()
     finally:
         busy.close()
+
+
+def test_ai_routes_exist_and_writes_need_the_token(srv):
+    assert jreq(srv, "GET", "/api/ai")[0] == 200
+    assert jreq(srv, "PUT", "/api/ai/key", {"provider": "gemini", "key": "k"})[0] == 403  # sem token
+    assert jreq(srv, "POST", "/api/ai/test", {})[0] == 403
+    s, _ = jreq(srv, "PUT", "/api/ai/key", {"provider": "gemini", "key": "k"}, JSON_H)
+    assert s == 200 and ("ai_key", "gemini", "k") in srv.fake.calls
+    assert jreq(srv, "POST", "/api/ai/test", {}, JSON_H)[0] == 200
+    assert jreq(srv, "PUT", "/api/ai/key", {"provider": "gemini"}, JSON_H)[0] == 400  # falta a chave
+
+
+def test_suggest_route_passes_mode(srv):
+    jreq(srv, "POST", "/api/sessions/s1/suggest", {"mode": "ia"}, JSON_H)
+    jreq(srv, "POST", "/api/sessions/s1/suggest", {}, JSON_H)
+    assert ("suggest", "s1", None, "ia") in srv.fake.calls and ("suggest", "s1", None, "regras") in srv.fake.calls

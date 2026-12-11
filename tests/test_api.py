@@ -347,3 +347,166 @@ def test_suggest_base_must_be_text(api, bad):
     with pytest.raises(ApiError) as e:
         api.suggest(SID, base=bad)
     assert e.value.status == 422
+
+
+# ---------- IA: modo ia, chaves e teste de conexão ----------
+
+from lmu_setup_coach.core.llm.base import ProviderError  # noqa: E402
+from lmu_setup_coach.core.llm.keys import KeyStore  # noqa: E402
+from tests.core.llm.test_keys import FakeBackend  # noqa: E402
+
+def _mark_under(api):
+    # só understeer: "mais rotação" em C1 entrada e C3 meio (front_arb -1 não contraria nada)
+    api.set_feeling(SID, 1, 1, "entrada", "understeer")
+    api.set_feeling(SID, 1, 3, "meio", "understeer")
+
+
+GOOD_AI = json.dumps({"changes": [{"param": "front_arb", "delta": -1, "reason": "C3 meio: understeer", "corners": ["C3 meio"]}]})
+
+
+class Provider:
+    id = "falso"
+
+    def __init__(self, *script):
+        self.script = list(script)
+        self.calls = 0
+
+    def complete(self, system, user):
+        self.calls += 1
+        item = self.script.pop(0) if self.script else GOOD_AI
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+@pytest.fixture
+def ai(env):  # noqa: F811
+    session, app, settings, setups = env
+    app.mkdir(exist_ok=True)
+    (app / "settings.json").write_text(json.dumps({"setups_root": settings.setups_root}), "utf-8")
+    box = {"provider": Provider(), "keys": KeyStore(FakeBackend())}
+    api = CoachApi(app_dir=app, recordings_dir=session.parent, service=None, keys=box["keys"],
+                   provider_factory=lambda s, k: box["provider"])
+    box["api"] = api
+    return box
+
+
+def test_suggest_ia_uses_ai_proposals_and_marks_origin(ai):
+    api = ai["api"]
+    _mark_under(api)
+    out = api.suggest(SID, mode="ia")
+    assert out["origin"] == "ia", out["ai_note"]
+    assert out["ai_note"] is None and out["provider"]
+    assert [p["label"] for p in out["proposals"]] == ["Barra estabilizadora dianteira"]
+    assert out["proposals"][0]["clicks"] == 1 and out["proposals"][0]["corners"] == ["C3 meio"]
+    assert api.suggest(SID)["origin"] == "regras"  # o modo padrão continua sendo as regras
+
+
+def test_suggest_ia_falls_back_with_note_when_provider_fails(ai):
+    api = ai["api"]
+    _mark_under(api)
+    ai["provider"] = Provider(ProviderError("DeepSeek: limite de uso atingido (429)."))
+    out = api.suggest(SID, mode="ia")
+    assert out["origin"] == "regras" and "429" in out["ai_note"]
+    assert [p["label"] for p in out["proposals"]] == [p["label"] for p in api.suggest(SID)["proposals"]]
+
+
+def test_suggest_ia_without_key_falls_back_with_note(env):  # noqa: F811
+    session, app, settings, _ = env
+    app.mkdir(exist_ok=True)
+    (app / "settings.json").write_text(json.dumps({"setups_root": settings.setups_root, "ai_provider": "deepseek"}), "utf-8")
+    api = CoachApi(app_dir=app, recordings_dir=session.parent, service=None, keys=KeyStore(FakeBackend()))
+    _mark_under(api)
+    out = api.suggest(SID, mode="ia")
+    assert out["origin"] == "regras" and "chave" in out["ai_note"] and "DeepSeek" in out["ai_note"]
+
+
+def test_save_after_ia_writes_ai_changes_with_origin_ia(ai):
+    api = ai["api"]
+    _mark_under(api)
+    out = api.suggest(SID, mode="ia")
+    saved = api.save_suggestion(out["id"], [0])
+    folder = _setups(api)
+    meta = json.loads((folder / f"{saved['name']}.json").read_text("utf-8"))
+    assert [c["origin"] for c in meta["changes"]] == ["ia"]
+    base = read_svm(folder / f"{LABEL}.svm")
+    new = read_svm(folder / f"{saved['name']}.svm")
+    assert new.get("SUSPENSION", "FrontAntiSway").index == base.get("SUSPENSION", "FrontAntiSway").index - 1
+    assert new.get("CONTROLS", "RearBrake").index == base.get("CONTROLS", "RearBrake").index
+
+
+def test_suggest_mode_unknown_is_422(ai):
+    with pytest.raises(ApiError) as e:
+        ai["api"].suggest(SID, mode="magia")
+    assert e.value.status == 422
+
+
+def test_ai_status_never_contains_the_key(ai):
+    api = ai["api"]
+    api.put_ai_key("deepseek", "sk-segredo")
+    st = api.ai_status()
+    assert "sk-segredo" not in json.dumps(st) and "sk-segredo" not in json.dumps(api.get_settings())
+    ds = next(p for p in st["providers"] if p["id"] == "deepseek")
+    assert ds["has_key"] is True and ds["needs_key"] is True and ds["privacy"]
+    assert next(p for p in st["providers"] if p["id"] == "gemini")["has_key"] is False
+    assert st["provider"] == "claude_cli" and st["timeout_s"] == 120
+    assert "sk-segredo" not in (api._app_dir / "settings.json").read_text("utf-8")
+
+
+def test_put_ai_key_empty_deletes(ai):
+    api = ai["api"]
+    api.put_ai_key("gemini", "k")
+    out = api.put_ai_key("gemini", "")
+    assert next(p for p in out["providers"] if p["id"] == "gemini")["has_key"] is False
+
+
+@pytest.mark.parametrize("provider,key", [("x", "k"), ("claude_cli", "k"), ("gemini", 5), (None, "k")])
+def test_put_ai_key_rejects_bad_input(ai, provider, key):
+    with pytest.raises(ApiError) as e:
+        ai["api"].put_ai_key(provider, key)
+    assert e.value.status == 422
+
+
+def test_test_ai_reports_ok_and_error_as_messages(ai):
+    api = ai["api"]
+    ok = api.test_ai()
+    assert ok["ok"] is True and ok["message"]
+    ai["provider"] = Provider(ProviderError("Claude CLI não encontrado."))
+    bad = api.test_ai()
+    assert bad == {"ok": False, "message": "Claude CLI não encontrado."}
+
+
+def test_put_settings_validates_ai_fields(ai):
+    api = ai["api"]
+    out = api.put_settings({"ai_provider": "gemini", "ai_model": "", "ai_timeout_s": 60})
+    assert (out["ai_provider"], out["ai_model"], out["ai_timeout_s"]) == ("gemini", "", 60)
+    for bad in ({"ai_provider": "x"}, {"ai_timeout_s": 5}, {"ai_timeout_s": 601}, {"ai_timeout_s": "60"},
+                {"ai_model": 5}, {"ai_model": "x" * 101}, {"ai_provider": ""}):
+        with pytest.raises(ApiError) as e:
+            api.put_settings(bad)
+        assert e.value.status == 422, bad
+
+
+def test_ia_call_does_not_hold_the_write_lock(ai):
+    import threading
+    import time
+
+    api = ai["api"]
+    _mark_under(api)
+    started, release = threading.Event(), threading.Event()
+
+    class Slow(Provider):
+        def complete(self, system, user):
+            started.set()
+            release.wait(5)
+            return GOOD_AI
+
+    ai["provider"] = Slow()
+    t = threading.Thread(target=lambda: api.suggest(SID, mode="ia"))
+    t.start()
+    assert started.wait(5)
+    t0 = time.monotonic()
+    api.set_feeling(SID, 1, 5, "entrada", "understeer")  # não pode esperar a IA
+    assert time.monotonic() - t0 < 1.0
+    release.set()
+    t.join(5)

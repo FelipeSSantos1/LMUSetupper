@@ -58,11 +58,14 @@ def _routes(api: CoachApi):
         ("PUT", r"/api/sessions/([^/]+)/feelings",
          lambda g, b: api.set_feeling(g[0], *_need(b, "lap", "corner", "phase", "feeling"))),
         ("POST", r"/api/sessions/([^/]+)/calibrate", lambda g, b: api.calibrate(g[0])),
-        ("POST", r"/api/sessions/([^/]+)/suggest", lambda g, b: api.suggest(g[0], b.get("base"))),
+        ("POST", r"/api/sessions/([^/]+)/suggest", lambda g, b: api.suggest(g[0], b.get("base"), b.get("mode", "regras"))),
         ("POST", r"/api/suggestions/([^/]+)/save",
          lambda g, b: api.save_suggestion(g[0], _need(b, "accept")[0])),
         ("GET", r"/api/settings", lambda g, b: api.get_settings()),
         ("PUT", r"/api/settings", lambda g, b: api.put_settings(b)),
+        ("GET", r"/api/ai", lambda g, b: api.ai_status()),
+        ("PUT", r"/api/ai/key", lambda g, b: api.put_ai_key(*_need(b, "provider", "key"))),
+        ("POST", r"/api/ai/test", lambda g, b: api.test_ai()),
     ]
 
 
