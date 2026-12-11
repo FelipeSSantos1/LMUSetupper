@@ -201,25 +201,6 @@ def _resolve_session(arg: str | None) -> Path | None:
     return session
 
 
-def _setting_text(ranges, doc, section: str, key: str, index: int) -> str:
-    r = ranges.get((section, key))
-    if r and r.displays.get(index):
-        return r.displays[index]
-    line = doc.get(section, key)
-    if line is not None and line.index == index and line.display:
-        return line.display
-    return f"#{index}"
-
-
-KIND_TEXT = {
-    "mais_rotacao": "mais rotação",
-    "menos_rotacao": "menos rotação",
-    "folga_dianteira": "folga dianteira",
-    "folga_traseira": "folga traseira",
-    "patinacao": "patinação",
-}
-
-
 def cmd_calibrate(a) -> int:
     from .core.settings import load_settings
     from .core.suggest import calibrate
@@ -241,7 +222,9 @@ def cmd_calibrate(a) -> int:
 
 def cmd_suggest(a) -> int:
     from .core.settings import load_settings
-    from .core.suggest import apply, suggest_for_session, unaddressed
+    from .core.suggest import (
+        KIND_TEXT, apply, describe_change, quiet_categories, suggest_for_session, unaddressed,
+    )
 
     session = _resolve_session(a.session)
     if session is None:
@@ -259,21 +242,11 @@ def cmd_suggest(a) -> int:
         print(f"Aviso: {w}")
     for i, p in enumerate(r.proposals, 1):
         c = p.changes[0]
-        old = _setting_text(r.ranges, r.base_doc, c.section, c.key, c.old_index)
-        new = _setting_text(r.ranges, r.base_doc, c.section, c.key, c.new_index)
+        old, new = describe_change(r, c)
         clicks = abs(p.delta)
         print(f"{i}. {p.label}: {old} → {new} ({clicks} clique{'s' if clicks > 1 else ''})")
         print("   " + " · ".join(p.reasons))
-    floor = "--" if r.floor_min_mm is None else f"{r.floor_min_mm:.0f} mm"
-    spin = "--" if r.wheelspin_max is None else f"{r.wheelspin_max * 100:.0f}%"
-    with_problem = {p.category for p in r.problems}
-    quiet = []
-    if "assoalho" not in with_problem:
-        quiet.append(f"assoalho (folga mínima {floor}, limite {settings.floor_min_mm:.0f} mm)")
-    if "balanco" not in with_problem:
-        quiet.append(f"balanço (dentro da zona neutra {r.zone.describe()})")
-    if "tracao" not in with_problem:
-        quiet.append(f"tração (patinação máx. {spin}, limite {settings.wheelspin_max * 100:.0f}%)")
+    quiet = quiet_categories(r, settings)
     if not r.problems:
         print("Nada a mudar: " + " · ".join(quiet))
         return 0

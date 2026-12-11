@@ -171,3 +171,46 @@ def apply(result: SuggestResult, app_dir: Path, settings: CoachSettings) -> Path
         if text:
             displays[(c.section, c.key)] = text
     return save_new_version(result.base_path, changes, displays)
+
+
+KIND_TEXT = {
+    "mais_rotacao": "mais rotação",
+    "menos_rotacao": "menos rotação",
+    "folga_dianteira": "folga dianteira",
+    "folga_traseira": "folga traseira",
+    "patinacao": "patinação",
+}
+
+
+def setting_text(ranges, doc: SvmDocument, section: str, key: str, index: int) -> str:
+    """Texto legível de um clique (o que a garagem mostra), ou #índice se não for conhecido."""
+    r = ranges.get((section, key))
+    if r and r.displays.get(index):
+        return r.displays[index]
+    line = doc.get(section, key)
+    if line is not None and line.index == index and line.display:
+        return line.display
+    return f"#{index}"
+
+
+def describe_change(result: SuggestResult, change) -> tuple[str, str]:
+    """(antes, depois) em texto legível para uma mudança proposta."""
+    return (
+        setting_text(result.ranges, result.base_doc, change.section, change.key, change.old_index),
+        setting_text(result.ranges, result.base_doc, change.section, change.key, change.new_index),
+    )
+
+
+def quiet_categories(result: SuggestResult, settings: CoachSettings) -> list[str]:
+    """Categorias sem problema, com o número que justifica ("assoalho (folga mínima 17 mm…)")."""
+    floor = "--" if result.floor_min_mm is None else f"{result.floor_min_mm:.0f} mm"
+    spin = "--" if result.wheelspin_max is None else f"{result.wheelspin_max * 100:.0f}%"
+    with_problem = {p.category for p in result.problems}
+    quiet = []
+    if "assoalho" not in with_problem:
+        quiet.append(f"assoalho (folga mínima {floor}, limite {settings.floor_min_mm:.0f} mm)")
+    if "balanco" not in with_problem:
+        quiet.append(f"balanço (dentro da zona neutra {result.zone.describe()})")
+    if "tracao" not in with_problem:
+        quiet.append(f"tração (patinação máx. {spin}, limite {settings.wheelspin_max * 100:.0f}%)")
+    return quiet
