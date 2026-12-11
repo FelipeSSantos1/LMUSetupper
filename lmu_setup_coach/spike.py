@@ -204,6 +204,39 @@ def cmd_analyze(a) -> int:
     return 0
 
 
+def cmd_feel(a) -> int:
+    import json as _json
+
+    from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
+
+    session = Path(a.session)
+    meta_path = session / "session.json"
+    if not meta_path.exists():
+        print(f"Sessão não encontrada: {session}", file=sys.stderr)
+        return 2
+    laps = {l["lap"] for l in _json.loads(meta_path.read_text("utf-8"))["laps"]}
+    corner = a.corner.upper()
+    if not (corner.startswith("C") and corner[1:].isdigit()):
+        print(f"Curva inválida: {a.corner} (use C1, C2, ...)", file=sys.stderr)
+        return 2
+    if a.phase not in PHASES:
+        print(f"Fase inválida: {a.phase} (use {', '.join(PHASES)})", file=sys.stderr)
+        return 2
+    if a.feeling not in (*FEELINGS, "ok"):
+        print(f"Sensação inválida: {a.feeling} (use understeer, oversteer ou ok)", file=sys.stderr)
+        return 2
+    if a.lap not in laps:
+        print(f"Volta {a.lap} não existe nesta sessão.", file=sys.stderr)
+        return 2
+    set_feeling(session, a.lap, int(corner[1:]), a.phase, None if a.feeling == "ok" else a.feeling)
+    marked = load_feelings(session).get(a.lap, {})
+    print(f"Volta {a.lap}: " + ("nenhuma sensação marcada" if not marked else ""))
+    for c, phases in sorted(marked.items()):
+        for ph, f in phases.items():
+            print(f"  C{c} {ph}: {f}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m lmu_setup_coach.spike")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -227,6 +260,14 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--car", required=True, help="VehicleClassSetting do .svm")
     g.add_argument("--setups", default=str(DEFAULT_SETUPS))
     g.set_defaults(func=cmd_ranges)
+
+    fe = sub.add_parser("feel", help="marca o que você sentiu numa curva/fase")
+    fe.add_argument("session")
+    fe.add_argument("--lap", type=int, required=True)
+    fe.add_argument("corner", help="C1, C2, ...")
+    fe.add_argument("phase", help="entrada, meio ou saida")
+    fe.add_argument("feeling", help="understeer, oversteer ou ok (apaga)")
+    fe.set_defaults(func=cmd_feel)
 
     an = sub.add_parser("analyze", help="análise por volta e curva de uma sessão gravada")
     an.add_argument("session", nargs="?", help="pasta da sessão (padrão: a mais recente)")

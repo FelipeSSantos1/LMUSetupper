@@ -82,3 +82,29 @@ def test_output_survives_cp1252_console(tmp_path, monkeypatch):
     meta["laps"][0]["setup_label"] = "Setup → ☃"
     (s / "session.json").write_text(__import__("json").dumps(meta), "utf-8")
     assert main(["analyze", str(s)]) == 0
+
+
+def test_feel_cli(tmp_path, capsys):
+    from tests.core.test_session_analysis import make_session
+
+    s = make_session(tmp_path)
+    assert main(["feel", str(s), "--lap", "1", "C5", "entrada", "understeer"]) == 0
+    from lmu_setup_coach.core.feelings import load_feelings
+
+    assert load_feelings(s) == {1: {5: {"entrada": "understeer"}}}
+    assert "C5 entrada: understeer" in capsys.readouterr().out
+    assert main(["feel", str(s), "--lap", "1", "C5", "entrada", "ok"]) == 0
+    assert load_feelings(s) == {}
+
+
+def test_feel_cli_errors(tmp_path, capsys):
+    from tests.core.test_session_analysis import make_session
+
+    s = make_session(tmp_path)
+    for args in (["C5", "curva", "understeer"], ["X5", "entrada", "understeer"], ["C5", "entrada", "talvez"]):
+        code = main(["feel", str(s), "--lap", "1", *args])
+        captured = capsys.readouterr()
+        assert code == 2, args
+        assert "Traceback" not in captured.err + captured.out
+    assert main(["feel", str(s), "--lap", "9", "C5", "entrada", "understeer"]) == 2
+    assert main(["feel", str(tmp_path / "nada"), "--lap", "1", "C5", "entrada", "understeer"]) == 2
