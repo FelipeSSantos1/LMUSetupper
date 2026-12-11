@@ -23,21 +23,21 @@ Compare `track_name` com o nome da subpasta em `...\UserData\player\Settings`.
 
 **Achado:**
 
-## Q6 — Taxa real da telemetria
-Grave ~5 minutos dando voltas:
+## Q6 + Q1 — Sessão de gravação (taxa da telemetria e toque do assoalho)
+Uma sessão só responde as duas:
 
-```powershell
-.venv\Scripts\python -m lmu_setup_coach.spike record
-```
+1. Pista com ondulações e zebras (Sebring ou Bahrain), Corvette com um setup HYMO.
+2. No box, dentro do carro, alt-tab e rode:
+   ```powershell
+   .venv\Scripts\python -m lmu_setup_coach.spike record
+   ```
+3. Volte ao jogo: **1 volta de saída + 5 voltas rápidas e limpas + volta de entrada no box** (~15 min). Dirija no seu ritmo normal de treino; não precisa prestar atenção em nada.
+4. A cada volta fechada a janela imprime `Volta N · tempo · válida`. Com 5 voltas "válidas", entre no box.
+5. No box, alt-tab e **Ctrl+C**. A última linha mostra a taxa (`→ NN Hz`).
 
-Ctrl+C para parar. Anote a linha final `... → NN Hz`. As voltas ficam em `%APPDATA%\LMUSetupCoach\recordings\`.
+O toque do assoalho é detectado pelos dados, não pelo piloto: o gravador salva altura do carro por roda, aceleração vertical, curso da suspensão e do 3º elemento, carga dos pneus, tipo de superfície (para separar zebra de assoalho) e o registro de impacto do jogo. As voltas ficam em `%APPDATA%\LMUSetupCoach\recordings\`.
 
-**Achado:**
-
-## Q1 — Toque do assoalho
-Grave voltas numa pista com compressões/zebras fortes (ex.: Sebring, Bahrain C1/C10). Anote **quais curvas** e **em quais voltas** você sentiu/ouviu o carro batendo no chão. Eu cruzo com `ride_height_*`, `front_ride_height`, `rear_ride_height` e `*_3rd_deflection` nos CSVs.
-
-**Achado:**
+**Achado (só a linha `→ NN Hz`):**
 
 ## Q2 / Q5 / Q8 — JSON da garagem
 Com o carro **na garagem** (tela de setup aberta), rode:

@@ -8,8 +8,9 @@ def _v(x=0.0, y=0.0, z=0.0):
     return NS(x=x, y=y, z=z)
 
 
-def _wheel(lat, lon, rh=0.05):
-    return NS(mLateralGroundVel=lat, mLongitudinalGroundVel=lon, mRideHeight=rh, mSuspForce=1000.0)
+def _wheel(lat, lon, rh=0.05, surface=0):
+    return NS(mLateralGroundVel=lat, mLongitudinalGroundVel=lon, mRideHeight=rh, mSuspForce=1000.0,
+              mSuspensionDeflection=0.03, mTireLoad=4000.0, mSurfaceType=surface)
 
 
 def _telem(wheels):
@@ -19,7 +20,20 @@ def _telem(wheels):
         mLocalRot=_v(0.0, 0.3, 0.0), mUnfilteredThrottle=0.8, mUnfilteredBrake=0.0,
         mUnfilteredSteering=-0.1, mFrontRideHeight=0.04, mRearRideHeight=0.07,
         mFront3rdDeflection=0.01, mRear3rdDeflection=0.02, mWheels=wheels,
+        mLastImpactET=11.9, mLastImpactMagnitude=350.0,
     )
+
+
+def test_floor_contact_signals():
+    wheels = [_wheel(0, 10), _wheel(0, 10), _wheel(0, 10, surface=5), _wheel(0, 10)]
+    t = _telem(wheels)
+    t.mLocalAccel = _v(5.0, -31.0, -2.0)
+    s = sample_from_raw(t, NS(mLapDist=0.0, mInPits=False), t=12.5)
+    assert s.accel_vert == -31.0
+    assert s.susp_deflection == (0.03, 0.03, 0.03, 0.03)
+    assert s.tire_load == (4000.0, 4000.0, 4000.0, 4000.0)
+    assert s.surface == (0, 0, 5, 0)
+    assert (s.last_impact_t, s.last_impact_mag) == (11.9, 350.0)
 
 
 def test_sample_fields():

@@ -33,6 +33,13 @@ class Sample:
     susp_force: Wheels
     front_3rd_deflection: float
     rear_3rd_deflection: float
+    # Sinais para detectar toque do assoalho (Q1) sem depender do piloto.
+    accel_vert: float = 0.0  # m/s², eixo vertical local
+    susp_deflection: Wheels = (0.0, 0.0, 0.0, 0.0)  # m
+    tire_load: Wheels = (0.0, 0.0, 0.0, 0.0)  # N
+    surface: tuple[int, int, int, int] = (0, 0, 0, 0)  # 5 = zebra
+    last_impact_t: float = 0.0  # s (tempo de sessão)
+    last_impact_mag: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -78,6 +85,12 @@ def sample_from_raw(telem, scoring, t: float) -> Sample:
         susp_force=_wheels(w, "mSuspForce"),
         front_3rd_deflection=float(telem.mFront3rdDeflection),
         rear_3rd_deflection=float(telem.mRear3rdDeflection),
+        accel_vert=float(telem.mLocalAccel.y),
+        susp_deflection=_wheels(w, "mSuspensionDeflection"),
+        tire_load=_wheels(w, "mTireLoad"),
+        surface=tuple(int(w[i].mSurfaceType) for i in range(4)),  # type: ignore[arg-type]
+        last_impact_t=float(telem.mLastImpactET),
+        last_impact_mag=float(telem.mLastImpactMagnitude),
     )
 
 
