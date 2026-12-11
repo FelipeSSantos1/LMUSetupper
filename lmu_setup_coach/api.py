@@ -10,6 +10,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import asdict, fields, replace
 from pathlib import Path
+from typing import Callable
 
 from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
 from .core.recording_service import RecorderStatus, RecordingService
@@ -66,6 +67,12 @@ class CoachApi:
     def status(self) -> dict:
         st = self._service.status() if self._service is not None else RecorderStatus()
         return asdict(st)
+
+    def subscribe(self, cb) -> "Callable[[], None]":
+        """Recebe o estado (como dict) a cada mudança; devolve a função que cancela."""
+        if self._service is None:
+            return lambda: None
+        return self._service.subscribe(lambda st: cb(asdict(st)))
 
     def sessions(self) -> list[dict]:
         return list_sessions(self._recordings)

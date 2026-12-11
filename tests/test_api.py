@@ -174,3 +174,34 @@ def test_status_without_service(tmp_path):
     api = CoachApi(app_dir=tmp_path / "a", recordings_dir=tmp_path / "r", service=None)
     assert api.status()["state"] == "parado"
     assert api.sessions() == []
+
+
+def test_subscribe_without_service_is_noop(tmp_path):
+    api = CoachApi(app_dir=tmp_path / "a", recordings_dir=tmp_path / "r", service=None)
+    unsub = api.subscribe(lambda st: None)
+    unsub()
+
+
+def test_subscribe_delivers_status_dicts(tmp_path):
+    class Svc:
+        def __init__(self):
+            self.cbs = []
+
+        def status(self):
+            from lmu_setup_coach.core.recording_service import RecorderStatus
+            return RecorderStatus()
+
+        def subscribe(self, cb):
+            self.cbs.append(cb)
+            return lambda: self.cbs.remove(cb)
+
+    from lmu_setup_coach.core.recording_service import RecorderStatus
+
+    svc = Svc()
+    api = CoachApi(app_dir=tmp_path / "a", recordings_dir=tmp_path / "r", service=svc)
+    got = []
+    unsub = api.subscribe(got.append)
+    svc.cbs[0](RecorderStatus(state="gravando", laps_recorded=2))
+    assert got == [{**api.status(), "state": "gravando", "laps_recorded": 2}]
+    unsub()
+    assert svc.cbs == []
