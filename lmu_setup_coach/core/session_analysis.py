@@ -93,7 +93,7 @@ def short_laps(session_dir: Path, laps: list[dict]) -> dict[int, float]:
         if l.get("complete") and not l.get("invalid"):
             try:
                 lengths[l["lap"]], fresh = _lap_length(session_dir / l["file"])
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, IndexError, StopIteration, EOFError):
                 continue
             computed = computed or fresh
     if computed:

@@ -231,3 +231,11 @@ def test_list_sessions_counts_a_lap_whose_file_is_missing(tmp_path):
     (s / "lap_001.csv").unlink()
     (item,) = list_sessions(tmp_path)
     assert item["laps_valid"] == 1
+
+
+@pytest.mark.parametrize("content", ["", "lap_dist,speed\n"])
+def test_list_sessions_counts_a_lap_whose_file_is_empty_or_header_only(tmp_path, content):
+    s = make_session(tmp_path)
+    (s / "lap_001.csv").write_text(content, "utf-8")
+    (item,) = list_sessions(tmp_path)
+    assert item["laps_valid"] == 1
