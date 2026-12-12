@@ -534,6 +534,8 @@ def test_page_never_scrolls_and_the_bar_never_wraps():
     body = _rule(css, "body")
     assert "grid-template-rows" in body and "100dvh" in body and "overflow: hidden" in body
     assert "100vh - 45px" not in css
+    # a coluna única não cresce com o conteúdo da barra: os botões ficam à vista
+    assert "grid-template-columns: minmax(0, 1fr)" in body
     assert "nowrap" in _rule(css, "#statusbar")
 
 
