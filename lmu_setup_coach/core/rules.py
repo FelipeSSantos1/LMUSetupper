@@ -61,47 +61,54 @@ PARAMS: dict[str, ParamInfo] = {
     "rear_camber": ParamInfo(_axle("REAR", "Camber"), "Camber traseiro", {"meio": 1, "saida": 1}),
 }
 
-# Dampers: +1 = mais duro. Um eixo com amortecimento mais duro recebe a transferência de carga
-# do transiente de forma mais brusca e perde grip ali: dianteiro mais duro = menos rotação na
-# entrada, traseiro mais duro = mais rotação. Os fast mexem mais em zebras e ondulações que no
-# balanço; entram no catálogo da IA, mas as regras só usam os slow.
-for _axle_name, _side, _sign in (("front", "FRONT", -1), ("rear", "REAR", 1)):
-    for _name, _key, _label in (
-        ("slow_bump", "SlowBump", "slow bump"), ("slow_rebound", "SlowRebound", "slow rebound"),
-        ("fast_bump", "FastBump", "fast bump"), ("fast_rebound", "FastRebound", "fast rebound"),
-    ):
-        PARAMS[f"{_axle_name}_{_name}"] = ParamInfo(
-            _axle(_side, _key), f"Damper {_label} {'dianteiro' if _axle_name == 'front' else 'traseiro'}",
-            {"entrada": _sign},
-        )
+# Dampers: +1 = mais duro. Cada um age na fase em que o seu eixo se move naquele sentido:
+# na entrada (frenagem) o eixo dianteiro comprime (bump) e o traseiro estende (rebound); na saída
+# (aceleração) o dianteiro estende (rebound) e o traseiro comprime (bump).
+#  - bump dianteiro mais duro: a carga chega ao eixo dianteiro de forma brusca = menos rotação na entrada;
+#  - rebound traseiro mais duro: o traseiro demora a descarregar e fica estável = menos rotação na entrada;
+#  - rebound dianteiro mais duro: o dianteiro segura carga na aceleração = mais rotação na saída;
+#  - bump traseiro mais duro: a carga chega ao traseiro de forma brusca = mais rotação na saída.
+# É a teoria menos firme da tabela. Os fast mexem mais em zebras e ondulações que no balanço:
+# entram no catálogo da IA (com o mesmo efeito, para o validador conferir), mas as regras só usam os slow.
+_DAMPER_EFFECT = {
+    ("front", "bump"): {"entrada": -1}, ("rear", "rebound"): {"entrada": -1},
+    ("front", "rebound"): {"saida": 1}, ("rear", "bump"): {"saida": 1},
+}
+for _speed in ("slow", "fast"):
+    for _axle_name, _side in (("front", "FRONT"), ("rear", "REAR")):
+        for _kind in ("bump", "rebound"):
+            PARAMS[f"{_axle_name}_{_speed}_{_kind}"] = ParamInfo(
+                _axle(_side, f"{_speed.capitalize()}{_kind.capitalize()}"),
+                f"Damper {_speed} {_kind} {'dianteiro' if _axle_name == 'front' else 'traseiro'}",
+                dict(_DAMPER_EFFECT[(_axle_name, _kind)]),
+            )
+del _speed, _axle_name, _side, _kind
 
 # (kind, fase) -> candidatos em ordem de preferência: (param, sinal do delta)
 CANDIDATES: dict[tuple[str, str | None], list[tuple[str, int]]] = {
     ("mais_rotacao", "entrada"): [
         ("brake_bias", 1), ("front_arb", -1), ("diff_preload", -1), ("front_toe", -1),
-        ("front_slow_bump", -1), ("rear_slow_bump", 1), ("front_slow_rebound", -1), ("rear_slow_rebound", 1),
-        ("front_packer", -1),
+        ("front_slow_bump", -1), ("rear_slow_rebound", -1), ("front_packer", -1),
     ],
     ("mais_rotacao", "meio"): [
         ("rear_wing", -1), ("front_arb", -1), ("rear_arb", 1), ("front_camber", -1), ("rear_camber", 1),
         ("rear_packer", 1), ("front_packer", -1), ("rear_spring", 1), ("front_spring", -1),
     ],
     ("mais_rotacao", "saida"): [
-        ("diff_preload", -1), ("front_arb", -1), ("rear_toe", -1), ("rear_camber", 1),
-        ("rear_packer", 1), ("rear_spring", 1), ("front_spring", -1),
+        ("diff_preload", -1), ("front_arb", -1), ("rear_toe", -1), ("front_slow_rebound", 1), ("rear_slow_bump", 1),
+        ("rear_camber", 1), ("rear_packer", 1), ("rear_spring", 1), ("front_spring", -1),
     ],
     ("menos_rotacao", "entrada"): [
         ("brake_bias", -1), ("diff_preload", 1), ("rear_arb", -1), ("front_toe", 1), ("rear_toe", 1),
-        ("front_slow_bump", 1), ("rear_slow_bump", -1), ("front_slow_rebound", 1), ("rear_slow_rebound", -1),
-        ("front_packer", 1),
+        ("front_slow_bump", 1), ("rear_slow_rebound", 1), ("front_packer", 1),
     ],
     ("menos_rotacao", "meio"): [
         ("rear_wing", 1), ("rear_arb", -1), ("front_arb", 1), ("front_camber", 1), ("rear_camber", -1),
         ("rear_packer", -1), ("front_packer", 1), ("rear_spring", -1), ("front_spring", 1),
     ],
     ("menos_rotacao", "saida"): [
-        ("rear_arb", -1), ("tc_map", 1), ("diff_preload", 1), ("rear_toe", 1), ("rear_camber", -1),
-        ("rear_packer", -1), ("rear_spring", -1), ("front_spring", 1),
+        ("rear_arb", -1), ("tc_map", 1), ("diff_preload", 1), ("rear_toe", 1), ("front_slow_rebound", -1),
+        ("rear_slow_bump", -1), ("rear_camber", -1), ("rear_packer", -1), ("rear_spring", -1), ("front_spring", 1),
     ],
     ("folga_dianteira", None): [("front_ride", 1), ("front_packer", 1), ("front_spring", 1)],
     ("folga_traseira", None): [("rear_ride", 1), ("rear_packer", 1), ("rear_spring", 1)],
@@ -119,6 +126,18 @@ class Proposal:
     score: float
     category: str = "balanco"
     sources: list[Problem] = field(default_factory=list)  # problemas que esta mudança atende
+
+
+# Quem está raspando o chão tem prioridade: nesse eixo, altura, packer e mola ficam reservados
+# para a folga e o balanço não os mexe (nem contra a folga, nem para cancelar o voto dela).
+FLOOR_GROUPS = {
+    "folga_dianteira": ("front_ride", "front_packer", "front_spring"),
+    "folga_traseira": ("rear_ride", "rear_packer", "rear_spring"),
+}
+
+
+def _reserved(problems: list[Problem]) -> set[str]:
+    return {param for p in problems for param in FLOOR_GROUPS.get(p.kind, ())}
 
 
 def _candidates(p: Problem) -> list[tuple[str, int]]:
@@ -149,7 +168,9 @@ def _viable(param, delta, problem, doc, ranges, felt, settings) -> bool:
     info = PARAMS[param]
     if info.high_speed_only and (problem.min_speed_kmh is None or problem.min_speed_kmh < settings.high_speed_kmh):
         return False
-    return _fits(param, delta, doc, ranges) and not _contradicts(param, delta, felt)
+    if problem.category != "assoalho" and _contradicts(param, delta, felt):
+        return False  # a folga do chão vem antes da sensação de balanço
+    return _fits(param, delta, doc, ranges)
 
 
 def _drop_opposed(problems: list[Problem]) -> list[Problem]:
@@ -173,9 +194,12 @@ def propose(
     settings: CoachSettings,
 ) -> list[Proposal]:
     felt = [(p.phase, INTENT_SIGN[p.kind]) for p in problems if p.source == "sensacao" and p.kind in INTENT_SIGN]
+    reserved = _reserved(problems)
     votes: dict[tuple[str, int], list[Problem]] = {}
     for p in sorted(_drop_opposed(problems), key=lambda p: (p.corner, p.phase)):
         for param, sign in _candidates(p):
+            if p.category != "assoalho" and param in reserved:
+                continue
             if _viable(param, sign, p, base_doc, ranges, felt, settings):
                 votes.setdefault((param, sign), []).append(p)
                 break
@@ -214,11 +238,14 @@ def validate(
     if len(proposals) > settings.max_changes:
         errors.append(f"{len(proposals)} mudanças (máximo {settings.max_changes})")
     felt = [(p.phase, INTENT_SIGN[p.kind]) for p in felt_problems if p.source == "sensacao" and p.kind in INTENT_SIGN]
+    reserved = _reserved(felt_problems)
     for prop in proposals:
         if prop.param not in PARAMS:
             errors.append(f"parâmetro desconhecido: {prop.param}")
             continue
-        if _contradicts(prop.param, prop.delta, felt):
+        if prop.param in reserved and prop.delta < 0:
+            errors.append(f"{prop.label}: reduz a folga de um eixo que está raspando o chão")
+        if prop.category != "assoalho" and _contradicts(prop.param, prop.delta, felt):
             errors.append(f"{prop.label}: contraria uma sensação marcada")
         for c in prop.changes:
             line = base_doc.get(c.section, c.key)

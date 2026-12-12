@@ -67,7 +67,7 @@ def _corner_summary(result: SuggestResult) -> list[dict]:
             stats = [cs.phases[ph] for lap in result.laps for cs in lap.corners if cs.corner == n]
             balance = _median(s.balance_deg for s in stats)
             floors = [s.floor_clearance_mm for s in stats if s.floor_clearance_mm is not None]
-            side, votes = vote_side([s.balance_deg for s in stats if s.balance_deg is not None], result.zone)
+            side, votes = vote_side([s.balance_deg for s in stats if s.balance_deg is not None and np.isfinite(s.balance_deg)], result.zone)
             phases[ph] = {
                 "balance_deg": balance,
                 "side": side,

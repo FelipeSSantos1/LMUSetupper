@@ -257,7 +257,8 @@ def test_catalog_offers_the_new_params_with_their_effect(result):
     for name in ("front_slow_bump", "rear_slow_rebound", "front_fast_bump", "rear_fast_rebound", "front_camber"):
         assert name in cat, name
     assert cat["front_slow_bump"]["effect_of_plus_1"] == {"entrada": "menos rotação"}
-    assert cat["rear_slow_bump"]["effect_of_plus_1"] == {"entrada": "mais rotação"}
+    assert cat["rear_slow_bump"]["effect_of_plus_1"] == {"saida": "mais rotação"}
+    assert cat["rear_slow_rebound"]["effect_of_plus_1"] == {"entrada": "menos rotação"}
     assert cat["front_camber"]["effect_of_plus_1"] == {"meio": "menos rotação"}
 
 
@@ -281,3 +282,25 @@ def test_system_prompt_warns_about_toe_camber_and_springs():
     low = SYSTEM_PROMPT.lower()
     assert "toe" in low and "camber" in low and "mola" in low
     assert "fast" in low  # os fast pouco mexem no balanço
+
+
+def _summary_with(r, balances):
+    import dataclasses
+    from tests.core.helpers import corner, lap, phase
+    laps = [lap(i, [corner(1, meio=phase(b))]) for i, b in enumerate(balances, start=1)]
+    return advisor._corner_summary(dataclasses.replace(r, laps=laps))[0]["phases"]["meio"]
+
+
+def test_side_is_the_majority_vote_even_when_the_median_disagrees(result):
+    r, _ = result
+    hi, lo = r.zone.high, r.zone.low
+    m = _summary_with(r, [hi + 10, lo - 1])  # mediana cai em understeer, mas o voto empata
+    assert m["votes"] == {"understeer": 1, "oversteer": 1, "neutro": 0}
+    assert m["side"] == "neutro"
+    assert m["balance_deg"] == pytest.approx((hi + 10 + lo - 1) / 2, abs=0.01)
+
+
+def test_non_finite_balances_are_not_counted_as_votes(result):
+    r, _ = result
+    m = _summary_with(r, [r.zone.high + 1, float("nan"), float("inf")])
+    assert m["votes"] == {"understeer": 1, "oversteer": 0, "neutro": 0} and m["side"] == "understeer"

@@ -195,3 +195,83 @@ def test_validate_blocks_a_new_param_against_a_feeling():
     felt = [P("mais_rotacao", phase="meio", source="sensacao")]  # quer mais rotação; mola dura = menos
     assert any("contraria" in e for e in validate([prop], DOC, ranges, felt, S))
     assert validate([prop], DOC, ranges, [P("menos_rotacao", phase="meio", source="sensacao")], S) == []
+
+
+# ---------- correções da revisão: folga do chão x balanço, dampers, sinais fixos ----------
+
+FRONT_FLOOR_RANGES = {
+    ("FRONTLEFT", "RideHeight"): R(0, 0), ("FRONTRIGHT", "RideHeight"): R(0, 0),
+    ("FRONTLEFT", "Packer"): R(0, 15), ("FRONTRIGHT", "Packer"): R(0, 15),
+    ("FRONTLEFT", "Spring"): R(0, 5), ("FRONTRIGHT", "Spring"): R(0, 5),
+}
+
+
+def test_floor_fix_is_not_blocked_or_reversed_by_a_felt_understeer():
+    problems = [P("folga_dianteira", corner=5, phase="saida"),
+                P("mais_rotacao", corner=1, phase="entrada", source="sensacao"),
+                P("mais_rotacao", corner=2, phase="meio", source="sensacao")]
+    props = propose(problems, DOC, FRONT_FLOOR_RANGES, S)
+    assert [(p.param, p.delta, p.category) for p in props] == [("front_packer", 1, "assoalho")]
+
+
+def test_floor_fix_is_not_cancelled_by_a_data_balance_vote():
+    problems = [P("folga_dianteira", corner=5, phase="saida"), P("mais_rotacao", corner=1, phase="entrada")]
+    props = propose(problems, DOC, FRONT_FLOOR_RANGES, S)
+    assert [(p.param, p.delta) for p in props] == [("front_packer", 1)]
+
+
+def test_rear_floor_is_protected_the_same_way():
+    ranges = {("REARLEFT", "RideHeight"): R(17, 17), ("REARRIGHT", "RideHeight"): R(17, 17),
+              ("REARLEFT", "Packer"): R(0, 16), ("REARRIGHT", "Packer"): R(0, 16)}
+    problems = [P("folga_traseira", corner=5, phase="saida"), P("menos_rotacao", corner=2, phase="meio", source="sensacao")]
+    props = propose(problems, DOC, ranges, S)
+    assert [(p.param, p.delta) for p in props] == [("rear_packer", 1)]
+
+
+def _prop(param, delta, keys, old, category="balanco"):
+    changes = [ChangeRecord(s, k, old, old + delta, "x", [], "ia") for s, k in keys]
+    return Proposal(param, PARAMS[param].label, delta, changes, ["x"], 0.0, category)
+
+
+def test_validate_refuses_lowering_the_axle_that_is_scraping():
+    ranges = {**RANGES, **FRONT_FLOOR_RANGES}
+    low = _prop("front_packer", -1, PARAMS["front_packer"].keys, 7)
+    errors = validate([low], DOC, ranges, [P("folga_dianteira", corner=5, phase="saida")], S)
+    assert any("folga" in e for e in errors)
+    up = _prop("front_packer", 1, PARAMS["front_packer"].keys, 7, category="assoalho")
+    assert validate([up], DOC, ranges, [P("folga_dianteira", corner=5, phase="saida")], S) == []
+
+
+def test_validate_lets_a_floor_proposal_ignore_a_balance_feeling():
+    ranges = {("REARLEFT", "Spring"): R(0, 1), ("REARRIGHT", "Spring"): R(0, 1)}
+    prop = _prop("rear_spring", 1, PARAMS["rear_spring"].keys, 0, category="assoalho")
+    problems = [P("folga_traseira", corner=5, phase="saida"), P("menos_rotacao", corner=2, phase="meio", source="sensacao")]
+    assert validate([prop], DOC, ranges, problems, S) == []
+
+
+# Sinais fixos de cada ajuste (+1 índice): um erro igual em PARAMS e CANDIDATES não passa.
+EXPECTED_ROTATION = {
+    "front_arb": {"entrada": -1, "meio": -1, "saida": -1}, "rear_arb": {"entrada": 1, "meio": 1, "saida": 1},
+    "brake_bias": {"entrada": 1}, "diff_preload": {"entrada": -1, "saida": -1}, "rear_wing": {"meio": -1},
+    "tc_map": {"saida": -1}, "front_ride": {}, "rear_ride": {},
+    "front_packer": {"entrada": -1, "meio": -1}, "rear_packer": {"meio": 1, "saida": 1},
+    "front_spring": {"meio": -1, "saida": -1}, "rear_spring": {"meio": 1, "saida": 1},
+    "front_toe": {"entrada": -1}, "rear_toe": {"entrada": -1, "saida": -1},
+    "front_camber": {"meio": -1}, "rear_camber": {"meio": 1, "saida": 1},
+    # bump dianteiro e rebound traseiro agem na entrada (frenagem); rebound dianteiro e bump traseiro, na saída
+    "front_slow_bump": {"entrada": -1}, "front_fast_bump": {"entrada": -1},
+    "rear_slow_rebound": {"entrada": -1}, "rear_fast_rebound": {"entrada": -1},
+    "front_slow_rebound": {"saida": 1}, "front_fast_rebound": {"saida": 1},
+    "rear_slow_bump": {"saida": 1}, "rear_fast_bump": {"saida": 1},
+}
+
+
+def test_rotation_signs_are_pinned_for_every_param():
+    assert set(EXPECTED_ROTATION) == set(PARAMS)
+    for name, expected in EXPECTED_ROTATION.items():
+        assert PARAMS[name].rotation == expected, name
+
+
+def test_module_does_not_leak_loop_variables():
+    import lmu_setup_coach.core.rules as rules
+    assert not [n for n in ("_axle_name", "_side", "_sign", "_name", "_key", "_label") if hasattr(rules, n)]
