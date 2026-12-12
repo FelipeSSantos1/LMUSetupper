@@ -197,6 +197,7 @@ class CoachApi:
             if not isinstance(corner, int) or isinstance(corner, bool) or corner < 1:
                 raise ApiError(422, f"curva inválida: {corner}")
             set_feeling(d, lap, corner, phase, feeling)
+            self._refresh_chat_problems(sid, d)
             return {str(c): dict(ph) for c, ph in load_feelings(d).get(lap, {}).items()}
 
     def set_lap_excluded(self, sid: str, lap: int, excluded: bool) -> dict:
@@ -246,8 +247,7 @@ class CoachApi:
             sid_ = secrets.token_urlsafe(9)
             with self._write_lock:
                 self._suggestions[sid_] = (r, settings)
-                while len(self._suggestions) > KEEP_SUGGESTIONS:
-                    self._suggestions.popitem(last=False)
+                self._trim_suggestions()
             return self._suggestion_payload(r, settings, sid_, origin, ai_note, provider_label)
 
     def _suggestion_payload(
@@ -278,7 +278,7 @@ class CoachApi:
                         "floor_min_mm": settings.floor_min_mm,
                         "needed_mm": settings.floor_min_mm + settings.opportunity_margin_mm},
             "kerb": [{**row, "vel": _num(row["vel"]), "vert": _num(row["vert"])} for row in r.kerb],
-            "nothing_to_change": not r.problems,
+            "nothing_to_change": not r.problems and not r.proposals,
             "quiet": quiet_categories(r, settings),
             "unaddressed": [{"corner": p.corner, "phase": p.phase, "kind": p.kind,
                              "text": KIND_TEXT.get(p.kind, p.kind)} for p in unaddressed(r)],
@@ -306,6 +306,28 @@ class CoachApi:
         if not path.is_file():
             raise ApiError(404, f"setup base não encontrado: {name}")
         return path
+
+    def _trim_suggestions(self) -> None:
+        """Mantém só as últimas KEEP_SUGGESTIONS, sem nunca soltar a lista onde o chat junta as mudanças."""
+        protected = set(self._chat_suggestions.values())
+        while len(self._suggestions) > KEEP_SUGGESTIONS:
+            victim = next((k for k in self._suggestions if k not in protected), None)
+            if victim is None:
+                break
+            del self._suggestions[victim]
+
+    def _refresh_chat_problems(self, sid: str, d) -> None:
+        """Uma sensação nova muda os problemas: a lista do chat é conferida contra eles ao salvar."""
+        sug_id = self._chat_suggestions.get(sid)
+        entry = self._suggestions.get(sug_id) if sug_id else None
+        if entry is None:
+            return
+        try:
+            fresh = suggest_for_session(d, self._app_dir, entry[1])
+        except ValueError:
+            return
+        if fresh.base_path == entry[0].base_path:
+            self._suggestions[sug_id] = (replace(entry[0], problems=fresh.problems), entry[1])
 
     def save_suggestion(self, suggestion_id: str, accept) -> dict:
         with _mapped(), self._write_lock:
@@ -394,14 +416,14 @@ class CoachApi:
                     error = "A IA não respondeu."
                 if error is None:
                     answer, raw_actions, note = split_reply(reply if isinstance(reply, str) else "")
-                    if not answer and not raw_actions:
+                    if not answer and not raw_actions and not note:
                         error = "A IA devolveu uma resposta vazia."
                 with self._write_lock:
                     if error is not None:
                         chatmod.append_message(d, chatmod.ChatMessage(chatmod.new_message_id(), "error", error, _now(), []))
                     else:
                         actions = self._chat_actions(raw_actions or [], ctx, result, settings, lap)
-                        text_out = f"{answer}\n\n({note})" if note and answer else answer or f"({note})"
+                        text_out = f"{answer}\n\n({note})" if note and answer else answer or (f"({note})" if note else "")
                         chatmod.append_message(d, chatmod.ChatMessage(
                             chatmod.new_message_id(), "assistant", text_out, _now(), actions))
                 return self._chat_payload(sid, error=error, note=note)
@@ -475,9 +497,8 @@ class CoachApi:
                 sug_id = secrets.token_urlsafe(9)
             self._suggestions[sug_id] = (r2, settings)
             self._suggestions.move_to_end(sug_id)
-            while len(self._suggestions) > KEEP_SUGGESTIONS:
-                self._suggestions.popitem(last=False)
             self._chat_suggestions[sid] = sug_id
+            self._trim_suggestions()
             done = chatmod.update_action(d, message_id, action_id, "confirmada")
             return {"action": asdict(done), "suggestion": self._suggestion_payload(r2, settings, sug_id, "chat", None, None)}
 

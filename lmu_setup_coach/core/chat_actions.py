@@ -25,7 +25,7 @@ def split_reply(text: str) -> tuple[str, list | None, str | None]:
     obj = _extract_json(m.group(1))
     items = obj.get("actions") if isinstance(obj, dict) else None
     if not isinstance(items, list):
-        return answer, None, NOT_READ
+        return answer or text.strip(), None, NOT_READ  # sem outro texto, o bloco ilegível vira a resposta
     if len(items) > MAX_ACTIONS:
         return answer, items[:MAX_ACTIONS], f"li só as primeiras {MAX_ACTIONS} ações; ignorei {len(items) - MAX_ACTIONS}"
     return answer, items, None

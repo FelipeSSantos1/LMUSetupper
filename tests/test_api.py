@@ -1117,3 +1117,61 @@ def test_chat_works_without_setup_file_but_refuses_changes(ai, env):  # noqa: F8
     (_setups(api) / f"{LABEL}.svm").unlink()
     acts = api.chat_send(SID, "x")["messages"][-1]["actions"]
     assert [a["status"] for a in acts] == ["recusada", "pendente"] and "setup" in acts[0]["error"]
+
+
+# ---------- achados da revisão final do chat ----------
+
+
+def test_final_chat_change_with_no_rule_problem_can_still_be_saved(ai):
+    api, _ = _chat(ai, _reply("Ok.", [{**CHANGE, "corners": []}]))
+    for lap in _valid_laps(api):  # tudo marcado como bom: as regras não acham problema
+        for corner in range(1, 30):
+            for phase in ("entrada", "meio", "saida"):
+                api.set_feeling(SID, lap, corner, phase, "neutro")
+            api.set_feeling(SID, lap, corner, "zebra", "neutro")
+    assert api.suggest(SID)["nothing_to_change"] is True
+    out = api.chat_send(SID, "x")
+    mid, aid = _first_action(out, "change")
+    res = api.chat_apply(SID, mid, aid)
+    assert res["suggestion"]["proposals"] and res["suggestion"]["nothing_to_change"] is False
+
+
+def test_final_chat_list_survives_the_regular_suggestions_queue(ai):
+    from lmu_setup_coach.api import KEEP_SUGGESTIONS
+
+    api, _ = _chat(ai)
+    other = {"kind": "change", "param": "rear_arb", "delta": 1, "reason": "x", "corners": ["C3 meio"]}
+    api.set_feeling(SID, 1, 3, "meio", "understeer")
+    ai["provider"].script = [_reply("Ok.", [CHANGE, other])]
+    msg = api.chat_send(SID, "x")["messages"][-1]
+    ids = [a["id"] for a in msg["actions"] if a["status"] == "pendente"]
+    api.chat_apply(SID, msg["id"], ids[0])
+    for _ in range(KEEP_SUGGESTIONS + 1):
+        api.suggest(SID)
+    res = api.chat_apply(SID, msg["id"], ids[1])
+    assert len(res["suggestion"]["proposals"]) == 2
+
+
+def test_final_block_only_reply_has_no_none_text(ai):
+    api, _ = _chat(ai, f"```acoes\n{json.dumps({'actions': [FEEL]})}\n```")
+    out = api.chat_send(SID, "x")
+    assert "None" not in out["messages"][-1]["text"] and out["messages"][-1]["actions"]
+
+
+def test_final_broken_block_without_text_is_shown_as_text_with_the_note(ai):
+    api, _ = _chat(ai, "```acoes\n{quebrado\n```")
+    out = api.chat_send(SID, "x")
+    last = out["messages"][-1]
+    assert last["role"] == "assistant" and out["note"] == "não consegui ler as ações" and "quebrado" in last["text"]
+
+
+def test_final_feeling_confirmed_after_a_change_blocks_the_contrary_save(ai):
+    api, _ = _chat(ai, _reply("Ok.", [CHANGE]))
+    api.set_feeling(SID, 1, 3, "meio", "understeer")
+    out = api.chat_send(SID, "x")
+    mid, aid = _first_action(out, "change")
+    sug = api.chat_apply(SID, mid, aid)["suggestion"]
+    api.set_feeling(SID, 1, 3, "meio", "oversteer")  # a sensação mudou depois de a mudança entrar na lista
+    with pytest.raises(ApiError) as e:
+        api.save_suggestion(sug["id"], [0])
+    assert e.value.status == 400 and "sensação" in str(e.value)
