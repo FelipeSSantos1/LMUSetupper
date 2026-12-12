@@ -418,3 +418,10 @@ def test_status_bar_shows_car_track_and_setup_when_not_recording():
     js = (WEB / "app.js").read_text("utf-8")
     assert 'id="state-context"' in html and "function renderContext" in js
     assert 'st.state === "gravando"' in js.split("function renderContext", 1)[1].split("\n}", 1)[0] or "gravando" in js.split("function renderContext", 1)[1].split("\n}", 1)[0]
+
+
+def test_scrollbars_follow_the_dark_theme():
+    css = (WEB / "style.css").read_text("utf-8")
+    assert "color-scheme: dark" in css  # controles e rolagem nativos escuros
+    assert "scrollbar-color:" in css and "scrollbar-width:" in css
+    assert "::-webkit-scrollbar-thumb" in css  # WebView2/Chromium mais antigo
