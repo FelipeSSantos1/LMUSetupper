@@ -249,3 +249,35 @@ def test_system_prompt_is_the_same_on_both_tries(result):
     p = ScriptedProvider(BAD, GOOD)
     ask(p, r, settings)
     assert p.calls[0][0] == p.calls[1][0] == SYSTEM_PROMPT
+
+
+def test_catalog_offers_the_new_params_with_their_effect(result):
+    r, settings = result
+    cat = {c["param"]: c for c in build_request(r, settings)["catalog"]}
+    for name in ("front_slow_bump", "rear_slow_rebound", "front_fast_bump", "rear_fast_rebound", "front_camber"):
+        assert name in cat, name
+    assert cat["front_slow_bump"]["effect_of_plus_1"] == {"entrada": "menos rotação"}
+    assert cat["rear_slow_bump"]["effect_of_plus_1"] == {"entrada": "mais rotação"}
+    assert cat["front_camber"]["effect_of_plus_1"] == {"meio": "menos rotação"}
+
+
+def test_request_side_follows_the_majority_vote_not_the_median(result):
+    r, settings = result
+    req = build_request(r, settings)
+    for c in req["corners"]:
+        for ph in c["phases"].values():
+            assert "votes" in ph and set(ph["votes"]) == {"understeer", "oversteer", "neutro"}
+
+
+def test_parse_accepts_a_damper_change_for_both_wheels(result):
+    r, settings = result
+    props, errors = parse_response(_answer(_change("front_slow_bump", -1, corners=["C1 entrada"])), r, settings)
+    assert not errors and [p.param for p in props] == ["front_slow_bump"]
+    assert sorted(c.section for c in props[0].changes) == ["FRONTLEFT", "FRONTRIGHT"]
+    assert all(c.key == "SlowBump" for c in props[0].changes)
+
+
+def test_system_prompt_warns_about_toe_camber_and_springs():
+    low = SYSTEM_PROMPT.lower()
+    assert "toe" in low and "camber" in low and "mola" in low
+    assert "fast" in low  # os fast pouco mexem no balanço

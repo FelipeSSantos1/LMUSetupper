@@ -14,6 +14,7 @@ from typing import Literal
 
 import numpy as np
 
+from .neutral_zone import vote_side
 from .rules import CATEGORY_ORDER, PARAMS, Proposal, _fits, validate
 from .settings import CoachSettings
 from .setup_store import ChangeRecord
@@ -32,7 +33,9 @@ Regras:
 - "effect_of_plus_1" diz o que +1 clique faz em cada fase da curva; invertido para -1.
 - Nunca contrarie uma sensação do piloto ("feelings"): understeer pede mais rotação, oversteer pede menos rotação.
 - Em "balance_deg", positivo é understeer e negativo é oversteer; "side" já compara com a zona neutra do piloto.
+- Em "corners", "side" é o lado que o piloto fez na maioria das voltas e "votes" conta as voltas de cada lado; "balance_deg" é a mediana.
 - Prioridade: assoalho (folga no chão) primeiro, depois balanço, depois tração.
+- Prefira barras, balanço de freio, diferencial e asa. Toe, camber e molas mudam também desgaste, temperatura dos pneus e plataforma aerodinâmica, que você não vê: use-os só quando os comuns não servirem. Os dampers "fast" mexem mais em zebras e ondulações do que no balanço; os "slow" são os de balanço.
 - "corners" lista as curvas e fases que motivam a mudança, no formato "C<número> <entrada|meio|saida>"."""
 
 
@@ -64,9 +67,11 @@ def _corner_summary(result: SuggestResult) -> list[dict]:
             stats = [cs.phases[ph] for lap in result.laps for cs in lap.corners if cs.corner == n]
             balance = _median(s.balance_deg for s in stats)
             floors = [s.floor_clearance_mm for s in stats if s.floor_clearance_mm is not None]
+            side, votes = vote_side([s.balance_deg for s in stats if s.balance_deg is not None], result.zone)
             phases[ph] = {
                 "balance_deg": balance,
-                "side": result.zone.side(balance) if balance is not None else None,
+                "side": side,
+                "votes": votes,
                 "min_speed_kmh": _median(s.min_speed_kmh for s in stats),
                 "wheelspin_max": _median(s.wheelspin_max for s in stats),
                 "floor_clearance_mm": _num(min(floors)) if floors else None,

@@ -131,3 +131,67 @@ def test_feeling_wins_over_many_opposite_data():
         P("menos_rotacao", corner=c, phase="entrada") for c in (2, 3, 4)
     ]
     assert [(p.param, p.delta) for p in propose(problems, DOC, RANGES, S)] == [("brake_bias", 1)]
+
+
+# ---------- catálogo ampliado: toe, camber, dampers, molas e packers ----------
+
+from lmu_setup_coach.core.rules import CANDIDATES, INTENT_SIGN, Proposal  # noqa: E402
+from lmu_setup_coach.core.setup_store import ChangeRecord  # noqa: E402
+
+
+def test_every_damper_of_each_axle_is_in_the_catalog():
+    names = {"slow_bump": "SlowBump", "fast_bump": "FastBump", "slow_rebound": "SlowRebound", "fast_rebound": "FastRebound"}
+    for axle, side in (("front", "FRONT"), ("rear", "REAR")):
+        for name, key in names.items():
+            assert PARAMS[f"{axle}_{name}"].keys == ((f"{side}LEFT", key), (f"{side}RIGHT", key))
+
+
+def test_toe_and_camber_keys():
+    assert PARAMS["front_toe"].keys == (("SUSPENSION", "FrontToeIn"),)
+    assert PARAMS["rear_toe"].keys == (("SUSPENSION", "RearToeIn"),)
+    assert PARAMS["front_camber"].keys == (("FRONTLEFT", "Camber"), ("FRONTRIGHT", "Camber"))
+    assert PARAMS["rear_camber"].keys == (("REARLEFT", "Camber"), ("REARRIGHT", "Camber"))
+
+
+def test_springs_and_packers_now_have_a_rotation_effect():
+    for name in ("front_spring", "rear_spring", "front_packer", "rear_packer"):
+        assert PARAMS[name].rotation, name
+    # eixo dianteiro mais duro = menos rotação; traseiro mais duro = mais rotação
+    assert PARAMS["front_spring"].rotation["meio"] < 0 < PARAMS["rear_spring"].rotation["meio"]
+
+
+def test_every_candidate_matches_the_rotation_map():
+    for (kind, phase), cands in CANDIDATES.items():
+        for param, delta in cands:
+            assert param in PARAMS, (kind, phase, param)
+            if kind in INTENT_SIGN:
+                assert PARAMS[param].rotation.get(phase, 0) * delta == INTENT_SIGN[kind], (kind, phase, param, delta)
+
+
+def test_entry_understeer_falls_to_front_toe_when_the_common_levers_are_spent():
+    ranges = {**RANGES, ("CONTROLS", "RearBrake"): R(30, 30), ("SUSPENSION", "FrontAntiSway"): R(10, 10),
+              ("DRIVELINE", "DiffPreload"): R(11, 11), ("SUSPENSION", "FrontToeIn"): R(5, 9)}
+    (p,) = propose([P("mais_rotacao", phase="entrada")], DOC, ranges, S)
+    assert p.param == "front_toe" and p.delta == -1
+    assert [(c.section, c.key, c.old_index, c.new_index) for c in p.changes] == [("SUSPENSION", "FrontToeIn", 7, 6)]
+
+
+def test_mid_corner_oversteer_can_reach_front_camber_on_both_wheels():
+    ranges = {("FRONTLEFT", "Camber"): R(20, 35), ("FRONTRIGHT", "Camber"): R(20, 35)}
+    (p,) = propose([P("menos_rotacao", phase="meio")], DOC, ranges, S)
+    assert p.param == "front_camber" and p.delta == 1
+    assert sorted((c.section, c.old_index, c.new_index) for c in p.changes) == [("FRONTLEFT", 30, 31), ("FRONTRIGHT", 30, 31)]
+
+
+def test_rules_never_pick_the_fast_dampers():
+    used = {param for cands in CANDIDATES.values() for param, _ in cands}
+    assert not {p for p in used if "fast_" in p}  # só a IA os usa; as regras ficam nos slow
+
+
+def test_validate_blocks_a_new_param_against_a_feeling():
+    ranges = {**RANGES, ("FRONTLEFT", "Spring"): R(0, 5), ("FRONTRIGHT", "Spring"): R(0, 5)}
+    changes = [ChangeRecord(s, "Spring", 3, 4, "x", [], "ia") for s in ("FRONTLEFT", "FRONTRIGHT")]
+    prop = Proposal("front_spring", "Mola dianteira", 1, changes, ["x"], 0.0)
+    felt = [P("mais_rotacao", phase="meio", source="sensacao")]  # quer mais rotação; mola dura = menos
+    assert any("contraria" in e for e in validate([prop], DOC, ranges, felt, S))
+    assert validate([prop], DOC, ranges, [P("menos_rotacao", phase="meio", source="sensacao")], S) == []

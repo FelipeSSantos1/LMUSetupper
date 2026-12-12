@@ -2,7 +2,13 @@
 
 Convenções (verificadas nos .svm do Felipe): +1 índice = barra mais dura, balanço de
 freio mais para trás (RearBrake), mais asa, mais preload, mais TC, mais altura/packer,
-mola mais dura.
+mola mais dura, damper mais duro ("0 (soft)" .. "29 (hard)"), mais toe-in (-0.12 deg ->
+0.00 deg) e camber menos negativo (-2.4 deg -> -2.0 deg).
+
+Os efeitos de rotação de barras, balanço de freio, diferencial, asa e TC vêm de conhecimento
+geral de setup de GT3. Os de toe, camber, dampers, molas e packers também são teoria
+(transferência de carga e grip por eixo), não saem dos dados do piloto: por isso entram
+depois dos ajustes comuns na ordem de preferência, e a comparação V1 x V2 confere o resultado.
 """
 
 from __future__ import annotations
@@ -42,21 +48,61 @@ PARAMS: dict[str, ParamInfo] = {
     "rear_wing": ParamInfo((("REARWING", "RW"),), "Asa traseira", {"meio": -1}, high_speed_only=True),
     "tc_map": ParamInfo((("CONTROLS", "TractionControlMap"),), "Controle de tração", {"saida": -1}),
     "front_ride": ParamInfo(_axle("FRONT", "RideHeight"), "Altura dianteira"),
-    "front_packer": ParamInfo(_axle("FRONT", "Packer"), "Packer dianteiro"),
-    "front_spring": ParamInfo(_axle("FRONT", "Spring"), "Mola dianteira"),
+    "front_packer": ParamInfo(_axle("FRONT", "Packer"), "Packer dianteiro", {"entrada": -1, "meio": -1}),
+    "front_spring": ParamInfo(_axle("FRONT", "Spring"), "Mola dianteira", {"meio": -1, "saida": -1}),
     "rear_ride": ParamInfo(_axle("REAR", "RideHeight"), "Altura traseira"),
-    "rear_packer": ParamInfo(_axle("REAR", "Packer"), "Packer traseiro"),
-    "rear_spring": ParamInfo(_axle("REAR", "Spring"), "Mola traseira"),
+    "rear_packer": ParamInfo(_axle("REAR", "Packer"), "Packer traseiro", {"meio": 1, "saida": 1}),
+    "rear_spring": ParamInfo(_axle("REAR", "Spring"), "Mola traseira", {"meio": 1, "saida": 1}),
+    # +1 = mais toe-in (menos toe-out): dianteiro responde menos na entrada, traseiro fica mais estável
+    "front_toe": ParamInfo((("SUSPENSION", "FrontToeIn"),), "Toe-in dianteiro", {"entrada": -1}),
+    "rear_toe": ParamInfo((("SUSPENSION", "RearToeIn"),), "Toe-in traseiro", {"entrada": -1, "saida": -1}),
+    # +1 = camber menos negativo: menos grip lateral no eixo que recebe a mudança
+    "front_camber": ParamInfo(_axle("FRONT", "Camber"), "Camber dianteiro", {"meio": -1}),
+    "rear_camber": ParamInfo(_axle("REAR", "Camber"), "Camber traseiro", {"meio": 1, "saida": 1}),
 }
+
+# Dampers: +1 = mais duro. Um eixo com amortecimento mais duro recebe a transferência de carga
+# do transiente de forma mais brusca e perde grip ali: dianteiro mais duro = menos rotação na
+# entrada, traseiro mais duro = mais rotação. Os fast mexem mais em zebras e ondulações que no
+# balanço; entram no catálogo da IA, mas as regras só usam os slow.
+for _axle_name, _side, _sign in (("front", "FRONT", -1), ("rear", "REAR", 1)):
+    for _name, _key, _label in (
+        ("slow_bump", "SlowBump", "slow bump"), ("slow_rebound", "SlowRebound", "slow rebound"),
+        ("fast_bump", "FastBump", "fast bump"), ("fast_rebound", "FastRebound", "fast rebound"),
+    ):
+        PARAMS[f"{_axle_name}_{_name}"] = ParamInfo(
+            _axle(_side, _key), f"Damper {_label} {'dianteiro' if _axle_name == 'front' else 'traseiro'}",
+            {"entrada": _sign},
+        )
 
 # (kind, fase) -> candidatos em ordem de preferência: (param, sinal do delta)
 CANDIDATES: dict[tuple[str, str | None], list[tuple[str, int]]] = {
-    ("mais_rotacao", "entrada"): [("brake_bias", 1), ("front_arb", -1), ("diff_preload", -1)],
-    ("mais_rotacao", "meio"): [("rear_wing", -1), ("front_arb", -1), ("rear_arb", 1)],
-    ("mais_rotacao", "saida"): [("diff_preload", -1), ("front_arb", -1)],
-    ("menos_rotacao", "entrada"): [("brake_bias", -1), ("diff_preload", 1), ("rear_arb", -1)],
-    ("menos_rotacao", "meio"): [("rear_wing", 1), ("rear_arb", -1), ("front_arb", 1)],
-    ("menos_rotacao", "saida"): [("rear_arb", -1), ("tc_map", 1), ("diff_preload", 1)],
+    ("mais_rotacao", "entrada"): [
+        ("brake_bias", 1), ("front_arb", -1), ("diff_preload", -1), ("front_toe", -1),
+        ("front_slow_bump", -1), ("rear_slow_bump", 1), ("front_slow_rebound", -1), ("rear_slow_rebound", 1),
+        ("front_packer", -1),
+    ],
+    ("mais_rotacao", "meio"): [
+        ("rear_wing", -1), ("front_arb", -1), ("rear_arb", 1), ("front_camber", -1), ("rear_camber", 1),
+        ("rear_packer", 1), ("front_packer", -1), ("rear_spring", 1), ("front_spring", -1),
+    ],
+    ("mais_rotacao", "saida"): [
+        ("diff_preload", -1), ("front_arb", -1), ("rear_toe", -1), ("rear_camber", 1),
+        ("rear_packer", 1), ("rear_spring", 1), ("front_spring", -1),
+    ],
+    ("menos_rotacao", "entrada"): [
+        ("brake_bias", -1), ("diff_preload", 1), ("rear_arb", -1), ("front_toe", 1), ("rear_toe", 1),
+        ("front_slow_bump", 1), ("rear_slow_bump", -1), ("front_slow_rebound", 1), ("rear_slow_rebound", -1),
+        ("front_packer", 1),
+    ],
+    ("menos_rotacao", "meio"): [
+        ("rear_wing", 1), ("rear_arb", -1), ("front_arb", 1), ("front_camber", 1), ("rear_camber", -1),
+        ("rear_packer", -1), ("front_packer", 1), ("rear_spring", -1), ("front_spring", 1),
+    ],
+    ("menos_rotacao", "saida"): [
+        ("rear_arb", -1), ("tc_map", 1), ("diff_preload", 1), ("rear_toe", 1), ("rear_camber", -1),
+        ("rear_packer", -1), ("rear_spring", -1), ("front_spring", 1),
+    ],
     ("folga_dianteira", None): [("front_ride", 1), ("front_packer", 1), ("front_spring", 1)],
     ("folga_traseira", None): [("rear_ride", 1), ("rear_packer", 1), ("rear_spring", 1)],
     ("patinacao", None): [("tc_map", 1), ("rear_arb", -1)],
