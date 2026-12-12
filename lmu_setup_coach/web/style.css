@@ -12,7 +12,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .dot.wait { background: var(--os); }
 #toast { position: fixed; right: 16px; top: 52px; max-width: 420px; background: #3a1d1d; border: 1px solid var(--bad); padding: 10px 14px; border-radius: 6px; z-index: 5; }
 :root { --map-ratio: 0.8; --map-h: calc(100vh - 190px); }
-main { display: grid; grid-template-columns: 290px minmax(300px, calc(var(--map-h) * var(--map-ratio))) minmax(440px, 1fr); gap: 16px; padding: 16px; height: calc(100vh - 45px); }
+main { display: grid; grid-template-columns: 290px minmax(420px, calc(var(--map-h) * var(--map-ratio))) minmax(440px, 1fr); gap: 16px; padding: 16px; height: calc(100vh - 45px); }
 aside, #center, #right { min-width: 0; overflow: auto; }
 select, button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; }
 select { width: 100%; margin-top: 4px; }
@@ -29,7 +29,15 @@ button[aria-pressed="true"].ok { background: var(--good); color: #04140c; border
 #laps li.invalid { color: var(--bad); cursor: default; padding: 2px 8px; font-size: 12px; opacity: .85; display: flex; align-items: center; gap: 6px; }
 #laps .lap-bad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #laps .time { font-variant-numeric: tabular-nums; font-weight: 600; }
-#laps .sub { display: inline; margin-left: 8px; font-size: 12px; color: var(--muted); }
+#laps .sub { display: block; font-size: 11px; line-height: 1.2; color: var(--muted); }
+#laps li.best .time::after { content: " ★"; color: var(--good); }
+#only-valid-label { display: block; margin: 8px 0 4px; font-size: 12px; cursor: pointer; }
+#lap-summary { margin: 0 0 8px; }
+#lap-summary .summary-title { font-weight: 600; }
+#lap-summary .summary-counts { font-size: 12px; color: var(--muted); }
+#state-context { font-size: 13px; }
+#right { display: flex; flex-direction: column; }
+#versions > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 0; }
 #warnings { color: var(--os); font-size: 12px; padding-left: 16px; }
 #minimap { display: block; width: 100%; height: auto; max-height: var(--map-h); margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .track { fill: none; stroke: #4a5361; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
@@ -61,7 +69,7 @@ button[aria-pressed="true"].ok { background: var(--good); color: #04140c; border
 #toast.info { background: #16301f; border-color: var(--good); }
 .error { color: var(--bad); }
 .ok { color: var(--good); }
-#suggestions { margin-top: 20px; padding-top: 4px; border-top: 1px solid var(--line); }
+#suggestions { margin: 0 0 16px; padding: 0 0 8px; border-bottom: 1px solid var(--line); max-height: 58vh; overflow: auto; }
 #suggestions .warn { color: var(--os); font-size: 12px; padding-left: 16px; }
 .proposals { list-style: none; padding: 0; margin: 8px 0; }
 .proposal { padding: 8px 10px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }

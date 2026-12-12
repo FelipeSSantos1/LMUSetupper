@@ -370,3 +370,51 @@ def test_map_column_follows_the_map_and_the_map_is_centered():
     assert "var(--map-ratio)" in css and "margin: 0 auto" in css.split("#minimap", 1)[1].split("}", 1)[0]
     main = css.split("main {", 1)[1].split("}", 1)[0]
     assert "var(--map-h)" in main and "minmax(440px, 1fr)" in main  # a direita nunca fica abaixo de 440 px
+
+
+# --- interface: resumo da volta, sugestões no topo, filtro, melhor volta, contexto na barra --------------
+
+
+def test_lap_setup_name_is_a_small_subtitle_on_its_own_line():
+    css = (WEB / "style.css").read_text("utf-8")
+    rule = css.split("#laps .sub {", 1)[1].split("}", 1)[0]
+    assert "display: block" in rule and "font-size: 11px" in rule
+
+
+def test_center_column_has_a_fixed_minimum_width():
+    css = (WEB / "style.css").read_text("utf-8")
+    main = css.split("main {", 1)[1].split("}", 1)[0]
+    assert "minmax(420px, calc(var(--map-h) * var(--map-ratio)))" in main
+
+
+def test_lap_summary_sits_above_the_map_and_counts_the_corner_sides():
+    html = (WEB / "index.html").read_text("utf-8")
+    js = (WEB / "app.js").read_text("utf-8")
+    assert html.index('id="lap-summary"') < html.index('id="minimap"')
+    assert "function renderSummary" in js and "T.summaryCounts(" in js and "worstSide(" in js
+
+
+def test_suggestions_come_first_in_the_right_column_and_versions_are_collapsed():
+    html = (WEB / "index.html").read_text("utf-8")
+    right = html.split('<section id="right">', 1)[1]
+    assert right.index('id="suggestions"') < right.index('id="corner-panel"') < right.index('id="versions"')
+    assert '<details id="versions">' in html and "open" not in html.split('<details id="versions"', 1)[1].split(">", 1)[0]
+    js = (WEB / "app.js").read_text("utf-8")
+    assert '$("#versions").open = true' in js  # abre sozinha ao comparar
+
+
+def test_best_lap_is_marked_and_valid_only_filter_exists():
+    html = (WEB / "index.html").read_text("utf-8")
+    js = (WEB / "app.js").read_text("utf-8")
+    css = (WEB / "style.css").read_text("utf-8")
+    assert 'id="only-valid"' in html and "onlyValid" in js
+    assert "bestLap" in js and "li.best" in css
+    # a melhor volta ignora as excluídas e as inválidas
+    assert "l.valid" in js.split("const timed", 1)[1].split("const shown", 1)[0]
+
+
+def test_status_bar_shows_car_track_and_setup_when_not_recording():
+    html = (WEB / "index.html").read_text("utf-8")
+    js = (WEB / "app.js").read_text("utf-8")
+    assert 'id="state-context"' in html and "function renderContext" in js
+    assert 'st.state === "gravando"' in js.split("function renderContext", 1)[1].split("\n}", 1)[0] or "gravando" in js.split("function renderContext", 1)[1].split("\n}", 1)[0]

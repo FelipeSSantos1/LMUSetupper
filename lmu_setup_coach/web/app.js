@@ -28,6 +28,7 @@ const state = {
   compare: null,
   compareError: null,
   compareIds: null,
+  onlyValid: false,
 };
 
 const SETTINGS_FIELDS = [
@@ -151,9 +152,18 @@ function statusText(st) {
   }
 }
 
+// Fora da gravação a barra mostra carro, pista e setup da sessão aberta (o que foi gravado por último).
+function renderContext() {
+  const el = $("#state-context");
+  const cur = state.sessions.find((x) => x.id === state.sessionId);
+  if (state.status?.state === "gravando" || !cur) { el.textContent = ""; return; }
+  el.textContent = T.lastSession(cur.car, cur.track, setupSummary(cur) === T.none ? null : setupSummary(cur));
+}
+
 function renderStatus(st) {
   state.status = st;
   $("#state-text").textContent = statusText(st);
+  renderContext();
   const dot = $("#state-dot");
   dot.className = "dot" + (st.state === "gravando" ? " rec" : st.state === "aguardando_carro" ? " wait" : "");
 }
@@ -183,6 +193,7 @@ function setupSummary(session) {
 }
 
 function renderSessionSetups() {
+  renderContext();
   const cur = state.sessions.find((x) => x.id === state.sessionId);
   const items = cur?.setup_laps ?? [];
   $("#session-setups").replaceChildren(
@@ -281,10 +292,14 @@ function renderLaps() {
   const virtualItem = state.virtualShown ? [virtualEntry()] : [];
   // O nome do setup só aparece por volta quando a sessão teve mais de um (senão ele já está acima da lista).
   const severalSetups = new Set(ov.laps.filter((l) => l.valid).map((l) => l.setup_label ?? "")).size > 1;
-  list.replaceChildren(...virtualItem, ...ov.laps.map((l) => {
+  const timed = ov.laps.filter((l) => l.valid && l.lap_time != null);
+  const bestLap = timed.length ? timed.reduce((a, b) => (b.lap_time < a.lap_time ? b : a)).lap : null;
+  const shown = state.onlyValid ? ov.laps.filter((l) => l.valid) : ov.laps;
+  list.replaceChildren(...virtualItem, ...shown.map((l) => {
     const reason = l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid);
     const li = h("li", {
-      class: l.valid ? "" : "invalid",
+      class: l.valid ? (l.lap === bestLap ? "best" : "") : "invalid",
+      title: l.lap === bestLap ? T.bestLap : null,
       "aria-selected": String(l.lap === state.lap && !state.virtual),
       tabindex: l.valid ? "0" : null,
     },
@@ -359,7 +374,22 @@ function hasFeeling(corner) {
   return PHASES.some((name) => corner.phases[name].feeling != null);
 }
 
+function renderSummary() {
+  const box = $("#lap-summary");
+  const d = state.detail;
+  if (!d) { box.replaceChildren(); return; }
+  const title = d.virtual ? T.summaryVirtual(d.laps.length) : T.summaryLap(d.lap, fmtTime(d.lap_time));
+  const sides = { understeer: 0, oversteer: 0, neutro: 0, none: 0 };
+  for (const c of d.corners) sides[worstSide(c)] += 1;
+  const parts = [h("div", { class: "summary-title" }, title)];
+  if (d.setup_label) parts.push(h("div", { class: "summary-counts" }, d.setup_label));
+  parts.push(h("div", { class: "summary-counts" },
+    sides.none === d.corners.length ? T.summaryNoZone : T.summaryCounts(sides.understeer, sides.oversteer, sides.neutro)));
+  box.replaceChildren(...parts);
+}
+
 function renderMinimap() {
+  renderSummary();
   const svg = $("#minimap");
   const title = svg.querySelector("title");
   const mm = state.overview?.minimap;
@@ -597,6 +627,7 @@ function renderSuggestions() {
   const r = state.suggestion;
   if (!r) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
+  $("#right").scrollTop = 0;
   const parts = [h("h2", {}, T.suggestionsTitle(r.setup_label ?? r.base_file, r.laps_used, r.zone.text))];
   parts.push(h("p", { class: "origin" }, r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : T.originRules));
   if (r.ai_note) parts.push(h("p", { class: r.origin === "ia" ? "muted" : "warn-note", role: "status" }, r.ai_note));
@@ -691,6 +722,7 @@ function renderVersions() {
 async function runCompare(oldId, newId) {
   const sid = state.sessionId;
   const panel = $("#compare-panel");
+  $("#versions").open = true;
   panel.hidden = false;
   panel.replaceChildren(h("p", { class: "muted" }, T.comparing));
   try {
@@ -921,6 +953,7 @@ function init() {
   setupCalibration();
   $("#btn-normalize").title = T.normalizeHelp;
   $("#btn-normalize").addEventListener("click", () => normalize());
+  $("#only-valid").addEventListener("change", (e) => { state.onlyValid = e.currentTarget.checked; renderLaps(); });
   $("#btn-suggest").addEventListener("click", () => runSuggest());
   $("#btn-suggest-ai").addEventListener("click", () => runSuggest(null, "ia"));
   setupSettings();

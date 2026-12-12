@@ -10,6 +10,7 @@
   <header id="statusbar">
     <span id="state-dot" class="dot"></span>
     <span id="state-text"></span>
+    <span id="state-context" class="muted"></span>
     <nav id="actions">
       <button id="btn-suggest" type="button" data-t="suggest"></button>
       <button id="btn-suggest-ai" type="button" data-t="suggestAi"></button>
@@ -24,11 +25,13 @@
       <div id="session-setups" class="setups"></div>
       <h2 data-t="laps"></h2>
       <button id="btn-normalize" type="button" data-t="normalize"></button>
+      <label id="only-valid-label" class="muted"><input id="only-valid" type="checkbox"> <span data-t="onlyValid"></span></label>
       <ol id="laps"></ol>
       <ul id="warnings"></ul>
     </aside>
     <section id="center">
       <h2 data-t="minimap"></h2>
+      <div id="lap-summary" aria-live="polite"></div>
       <svg id="minimap" viewBox="-60 -60 1120 1120" role="img" aria-labelledby="minimap-title">
         <title id="minimap-title" data-t="minimap"></title>
       </svg>
@@ -44,13 +47,13 @@
       </div>
     </section>
     <section id="right">
-      <div id="corner-panel"></div>
       <section id="suggestions" aria-live="polite" hidden></section>
-      <section id="versions">
-        <h2 data-t="versionsTitle"></h2>
+      <div id="corner-panel"></div>
+      <details id="versions">
+        <summary data-t="versionsTitle"></summary>
         <ul id="version-list"></ul>
         <div id="compare-panel" aria-live="polite" hidden></div>
-      </section>
+      </details>
     </section>
   </main>
   <dialog id="settings-dialog">
