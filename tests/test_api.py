@@ -812,3 +812,33 @@ def test_compare_returns_kerb_checks_and_they_serialize(vapi):
 def test_compare_without_kerb_intents_has_an_empty_list(vapi):
     api, _ = vapi
     assert api.compare("20261213_100000_c", "s1", "s2")["kerb_checks"] == []
+
+
+def test_save_suggestion_refuses_a_proposal_and_an_opportunity_on_the_same_key(api):
+    _calm(api)
+    _mark_under(api)
+    out = api.suggest(SID)
+    keys = lambda item: {(c["section"], c["key"]) for c in item["changes"]}  # noqa: E731
+    both = [(p, o) for p in out["proposals"] for o in out["opportunities"] if keys(p) & keys(o)]
+    assert not both, "a lista não deve oferecer uma oportunidade que colide com uma proposta"
+
+
+def test_suggest_with_max_changes_one_does_not_break(api):
+    _calm(api)
+    api.put_settings({"max_changes": 1})
+    out = api.suggest(SID)  # antes: 500 (RuntimeError)
+    assert len(out["opportunities"]) <= 1
+
+
+def test_ia_mode_recomputes_opportunities_so_they_never_collide_with_ai_proposals(ai):
+    api = ai["api"]
+    api.put_settings({"kerb_vert_max": 99.0, "kerb_vel_max": 99.0})
+    _mark_under(api)
+    rules = api.suggest(SID)
+    assert any(o["label"] == "Mola traseira" for o in rules["opportunities"])
+    spring = json.dumps({"changes": [{"param": "rear_spring", "delta": 1, "reason": "x", "corners": ["C3 meio"]}]})
+    ai["provider"] = Provider(spring)
+    out = api.suggest(SID, mode="ia")
+    assert out["origin"] == "ia", out["ai_note"]
+    assert [p["label"] for p in out["proposals"]] == ["Mola traseira"]
+    assert all(o["label"] != "Mola traseira" for o in out["opportunities"])

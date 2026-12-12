@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .diagnosis import Problem
 from .kerb import is_calm, kerb_by_corner
-from .rules import INTENT_SIGN, Proposal, _contradicts, _fits, _reserved, build_proposal
+from .rules import INTENT_SIGN, PARAMS, Proposal, _contradicts, _fits, _reserved, build_proposal
 from .session_analysis import LapAnalysis
 from .settings import CoachSettings
 from .setup_ranges import KnownRange
@@ -49,7 +49,10 @@ def find_opportunities(
     base_doc: SvmDocument,
     ranges: dict[tuple[str, str], KnownRange],
     settings: CoachSettings,
+    proposals: list[Proposal] | tuple = (),
 ) -> list[Proposal]:
+    """proposals: o que já está proposto; uma oportunidade nunca mexe numa chave que uma proposta já mexe."""
+    taken = {(c.section, c.key) for p in proposals for c in p.changes}
     felt = [(p.phase, INTENT_SIGN[p.kind]) for p in problems if p.source == "sensacao" and p.kind in INTENT_SIGN]
     reserved = _reserved(problems)  # eixos com problema de assoalho
     out: list[Proposal] = []
@@ -61,6 +64,7 @@ def find_opportunities(
         front is not None and rear is not None and front >= need and rear >= need
         and not ({"front_ride", "rear_ride"} & reserved)
         and _fits("ride_pair", -1, base_doc, ranges)
+        and not taken & set(PARAMS["ride_pair"].keys)
     ):
         reason = (f"folga mínima {front:.0f} mm na frente e {rear:.0f} mm atrás (limite {settings.floor_min_mm:.0f} mm): "
                   "dá para descer o carro 1 clique nos dois eixos")
@@ -69,7 +73,7 @@ def find_opportunities(
     kerbs = kerb_by_corner(laps)
     contact = stop_contact(laps)
     for axle, param in (("front", "front_spring"), ("rear", "rear_spring")):
-        if param in reserved or contact[axle]:
+        if param in reserved or contact[axle] or taken & set(PARAMS[param].keys):
             continue
         if not all(is_calm(k, settings) for (_, a), k in kerbs.items() if a == axle):
             continue
@@ -77,4 +81,4 @@ def find_opportunities(
             continue
         reason = f"sem contato com o batente e zebras calmas no eixo {AXLE_NAME[axle]}"
         out.append(build_proposal(param, 1, base_doc, [reason], [], [], "oportunidade", 0.0))
-    return out[:MAX_OPPORTUNITIES]
+    return out[: min(MAX_OPPORTUNITIES, settings.max_changes)]

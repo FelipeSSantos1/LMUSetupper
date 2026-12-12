@@ -346,3 +346,14 @@ def test_raising_a_single_axle_for_the_floor_is_still_allowed(tmp_path):
     doc, rr = _ride_doc(tmp_path), _ride_ranges()
     up = build_proposal("front_ride", 1, doc, ["x"], [], [], "assoalho", 0.0)
     assert validate([up], doc, rr, [], S) == []
+
+
+def test_validate_refuses_two_changes_to_the_same_key(tmp_path):
+    from lmu_setup_coach.core.rules import build_proposal
+
+    doc, rr = _ride_doc(tmp_path), _ride_ranges()
+    up = build_proposal("front_ride", 1, doc, ["x"], [], [], "assoalho", 0.0)
+    pair = build_proposal("ride_pair", -1, doc, ["x"], [], [], "oportunidade", 0.0)
+    errs = validate([up, pair], doc, rr, [], S, margins={"front": 30.0, "rear": 30.0})
+    assert any("mesmo ajuste" in e for e in errs)
+    assert validate([pair], doc, rr, [], S, margins={"front": 30.0, "rear": 30.0}) == []

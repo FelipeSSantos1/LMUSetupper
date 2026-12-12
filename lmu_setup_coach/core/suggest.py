@@ -142,7 +142,7 @@ def suggest_for_session(
     ranges = known_ranges(app_dir, Path(settings.setups_root), base_doc.vehicle_class)
     proposals = propose(problems, base_doc, ranges, settings)
     margins = axle_margins(laps)
-    opportunities = find_opportunities(laps, problems, base_doc, ranges, settings)
+    opportunities = find_opportunities(laps, problems, base_doc, ranges, settings, proposals)
     errors = validate(proposals, base_doc, ranges, problems, settings, margins=margins)
     errors += validate(opportunities, base_doc, ranges, problems, settings, margins=margins)
     if errors:  # as regras nunca deveriam gerar isso

@@ -259,10 +259,15 @@ def validate(
         errors.append(f"{len(proposals)} mudanças (máximo {settings.max_changes})")
     felt = [(p.phase, INTENT_SIGN[p.kind]) for p in felt_problems if p.source == "sensacao" and p.kind in INTENT_SIGN]
     reserved = _reserved(felt_problems)
+    touched: dict[tuple[str, str], str] = {}
     for prop in proposals:
         if prop.param not in PARAMS:
             errors.append(f"parâmetro desconhecido: {prop.param}")
             continue
+        for c in prop.changes:
+            other = touched.setdefault((c.section, c.key), prop.label)
+            if other != prop.label or sum(1 for x in prop.changes if (x.section, x.key) == (c.section, c.key)) > 1:
+                errors.append(f"{prop.label} e {other} mexem no mesmo ajuste ({c.section}.{c.key})")
         if prop.param in reserved and prop.delta < 0:
             errors.append(f"{prop.label}: reduz a folga de um eixo que está raspando o chão")
         if prop.param in ("front_ride", "rear_ride") and prop.delta < 0:

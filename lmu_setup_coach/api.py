@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from .core.advisor import ask
+from .core.opportunities import find_opportunities
 from .core.atomic import atomic_write_text
 from .core.compare import compare_by_id, previous_version
 from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
@@ -229,7 +230,8 @@ class CoachApi:
                 else:
                     outcome = ask(provider, r, settings)  # demora: fora do lock
                     origin, ai_note = outcome.origin, outcome.note
-                    r = replace(r, proposals=outcome.proposals)
+                    r = replace(r, proposals=outcome.proposals, opportunities=find_opportunities(
+                        r.laps, r.problems, r.base_doc, r.ranges, settings, outcome.proposals))
             sid_ = secrets.token_urlsafe(9)
             with self._write_lock:
                 self._suggestions[sid_] = (r, settings)

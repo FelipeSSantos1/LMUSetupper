@@ -103,3 +103,24 @@ def test_at_most_two(tmp_path):
     doc = doc_front_ride(tmp_path)
     got = find_opportunities(laps_with(27.0, 30.0), [], doc, ranges(), S)
     assert [p.param for p in got] == ["ride_pair", "front_spring"]
+
+
+# --- correções da revisão final -------------------------------------------------
+
+
+def test_opportunities_respect_a_max_changes_of_one(tmp_path):
+    from dataclasses import replace
+
+    doc = doc_front_ride(tmp_path)
+    got = find_opportunities(laps_with(27.0, 30.0), [], doc, ranges(), replace(S, max_changes=1))
+    assert [p.param for p in got] == ["ride_pair"]
+
+
+def test_opportunity_skips_keys_that_a_proposal_already_changes(tmp_path):
+    from lmu_setup_coach.core.rules import build_proposal
+
+    doc = doc_front_ride(tmp_path)
+    up = build_proposal("front_ride", 1, doc, ["x"], [], [], "assoalho", 0.0)
+    spring = build_proposal("front_spring", -1, doc, ["x"], [], [], "balanco", 0.0)
+    got = by_param(find_opportunities(laps_with(27.0, 30.0), [], doc, ranges(), S, proposals=[up, spring]))
+    assert "ride_pair" not in got and "front_spring" not in got and "rear_spring" in got
