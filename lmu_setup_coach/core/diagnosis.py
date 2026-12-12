@@ -8,6 +8,7 @@ from typing import Literal
 import numpy as np
 
 from .feelings import Feelings, intent_of
+from .kerb import AXLES, is_strong, kerb_by_corner
 from .neutral_zone import NeutralZone, vote_side
 from .session_analysis import LapAnalysis
 from .settings import CoachSettings
@@ -20,10 +21,10 @@ MIN_LAPS_SAME_SIDE = 2
 
 @dataclass
 class Problem:
-    category: Literal["assoalho", "balanco", "tracao"]
+    category: Literal["assoalho", "balanco", "tracao", "zebra"]
     corner: int
     phase: str
-    kind: str  # mais_rotacao | menos_rotacao | folga_dianteira | folga_traseira | patinacao
+    kind: str  # mais_rotacao | menos_rotacao | folga_dianteira | folga_traseira | patinacao | zebra_dianteira | zebra_traseira
     source: Literal["sensacao", "dados"]
     weight: float
     evidence: str
@@ -79,6 +80,7 @@ def diagnose(
     corners = sorted({cs.corner for l in laps for cs in l.corners})
     felt = felt_map(laps, feelings)
 
+    kerbs = kerb_by_corner(laps)
     out: list[Problem] = []
     for c in corners:
         vmin = _corner_min_speed(laps, c)
@@ -112,4 +114,12 @@ def diagnose(
                 if spins and float(np.median(spins)) > settings.wheelspin_max:
                     ev = f"patinação {float(np.median(spins)) * 100:.0f}% (máximo {settings.wheelspin_max * 100:.0f}%)"
                     out.append(Problem("tracao", c, ph, "patinacao", "dados", DATA_WEIGHT, ev, vmin))
+
+        for axle in AXLES:
+            k = kerbs.get((c, axle))
+            if k is not None and k.laps >= settings.kerb_min_laps and is_strong(k, settings):
+                name = "dianteira" if axle == "front" else "traseira"
+                ev = (f"zebra {name}: {k.vel:.2f} m/s na suspensão, {k.vert:.1f} m/s² vertical "
+                      f"(limites {settings.kerb_vel_max:.2f} m/s / {settings.kerb_vert_max:.1f} m/s²)")
+                out.append(Problem("zebra", c, "zebra", f"zebra_{name}", "dados", DATA_WEIGHT, ev, vmin))
     return out

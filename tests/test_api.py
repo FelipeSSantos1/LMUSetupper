@@ -537,7 +537,8 @@ def test_ia_is_not_called_when_there_is_nothing_to_change(env):  # noqa: F811
     car = "Chevrolet Corvette Z06 LMGT3."
     NeutralZone(car, TRACK, 0.5, 5.0, LABEL, 2).save(zone_path(app, car, TRACK))
     (app / "settings.json").write_text(json.dumps(
-        {"setups_root": settings.setups_root, "floor_min_mm": 0.0, "wheelspin_max": 1.0}), "utf-8")
+        {"setups_root": settings.setups_root, "floor_min_mm": 0.0, "wheelspin_max": 1.0,
+         "kerb_vert_max": 99.0, "kerb_vel_max": 99.0}), "utf-8")
     provider = Provider()
     api = CoachApi(app_dir=app, recordings_dir=session.parent, service=None, keys=KeyStore(FakeBackend()),
                    provider_factory=lambda s, k: provider)
@@ -711,3 +712,15 @@ def test_versions_report_excluded_laps(vapi):
     by_id = {v["setup_id"]: v for v in api.versions("20261213_100000_c")["versions"]}
     assert by_id["s1"]["valid_laps"] == 3 and by_id["s1"]["excluded_laps"] == 1
     assert by_id["s2"]["excluded_laps"] == 0
+
+
+def test_put_settings_validates_kerb_fields(api):
+    out = api.put_settings({"kerb_vert_max": 4.0, "kerb_vel_max": 0.25, "kerb_min_laps": 3,
+                            "kerb_calm_factor": 0.5, "opportunity_margin_mm": 8, "compare_kerb_tol_frac": 0.1})
+    assert (out["kerb_vert_max"], out["kerb_min_laps"], out["opportunity_margin_mm"]) == (4.0, 3, 8.0)
+    for bad in ({"kerb_vert_max": 0}, {"kerb_vel_max": -1}, {"kerb_min_laps": 0}, {"kerb_min_laps": 2.5},
+                {"kerb_calm_factor": 0}, {"kerb_calm_factor": 1.5}, {"opportunity_margin_mm": 0},
+                {"compare_kerb_tol_frac": 0}, {"compare_kerb_tol_frac": 2}):
+        with pytest.raises(ApiError) as e:
+            api.put_settings(bad)
+        assert _status(e) == 422, bad

@@ -30,6 +30,13 @@ class CoachSettings:
     compare_tol_fuel_l: float = 10.0  # diferença de combustível médio que gera aviso
     compare_tol_track_c: float = 5.0
     compare_tol_press_kpa: float = 15.0
+    compare_kerb_tol_frac: float = 0.05  # a zebra só conta como pior se subir mais que isso
+    # Zebras e oportunidades (medidas em Watkins Glen: C5 chega a 0,25 m/s e 3,9 m/s²; as outras ficam abaixo)
+    kerb_vert_max: float = 3.5  # m/s²: aceleração vertical (p95) acima disso = zebra forte
+    kerb_vel_max: float = 0.20  # m/s: velocidade da suspensão (p95) acima disso = zebra forte
+    kerb_min_laps: int = 2  # voltas que precisam tocar a zebra para virar problema
+    kerb_calm_factor: float = 0.7  # zebra "calma" = abaixo desta fração dos limites
+    opportunity_margin_mm: float = 6.0  # folga acima de floor_min_mm para oferecer descer o carro
 
 
 # Nome de modelo vai para a linha de comando do Claude CLI: só caracteres que nenhum shell interpreta.

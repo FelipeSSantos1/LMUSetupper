@@ -417,6 +417,12 @@ class CoachApi:
             if not 2 <= v <= 50:
                 raise ApiError(422, f"{key}: entre 2 e 50 voltas")
             return v
+        if key == "kerb_min_laps":
+            if not isinstance(v, int) or isinstance(v, bool):
+                raise ApiError(422, f"{key}: informe um número inteiro")
+            if not 1 <= v <= 50:
+                raise ApiError(422, f"{key}: entre 1 e 50 voltas")
+            return v
         if key in INT_FIELDS:
             if not isinstance(v, int):
                 raise ApiError(422, f"{key}: informe um número inteiro")
@@ -430,6 +436,10 @@ class CoachApi:
             raise ApiError(422, f"{key}: entre 0 e 1 (ex.: 0.08 = 8%)")
         if key == "compare_std_drop_frac" and not 0 < v <= 1:
             raise ApiError(422, f"{key}: entre 0 e 1 (ex.: 0.10 = 10%)")
+        if key in ("kerb_calm_factor", "compare_kerb_tol_frac") and not 0 < v <= 1:
+            raise ApiError(422, f"{key}: entre 0 e 1 (ex.: 0.7 = 70%)")
+        if key in ("kerb_vert_max", "kerb_vel_max", "opportunity_margin_mm") and v <= 0:
+            raise ApiError(422, f"{key}: maior que zero")
         if key in ("compare_tol_fuel_l", "compare_tol_track_c", "compare_tol_press_kpa") and v <= 0:
             raise ApiError(422, f"{key}: maior que zero")
         if key in ("neutral_k", "floor_min_mm", "high_speed_kmh", "neutral_min_halfwidth_deg") and v <= 0:

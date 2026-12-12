@@ -183,9 +183,10 @@ def test_mid_corner_oversteer_can_reach_front_camber_on_both_wheels():
     assert sorted((c.section, c.old_index, c.new_index) for c in p.changes) == [("FRONTLEFT", 30, 31), ("FRONTRIGHT", 30, 31)]
 
 
-def test_rules_never_pick_the_fast_dampers():
-    used = {param for cands in CANDIDATES.values() for param, _ in cands}
-    assert not {p for p in used if "fast_" in p}  # só a IA os usa; as regras ficam nos slow
+def test_rules_use_the_fast_dampers_only_for_kerbs():
+    for (kind, _), cands in CANDIDATES.items():
+        fast = {p for p, _ in cands if "fast_" in p}
+        assert (kind.startswith("zebra_")) == bool(fast), kind  # no balanço ficam os slow
 
 
 def test_validate_blocks_a_new_param_against_a_feeling():
@@ -275,3 +276,40 @@ def test_rotation_signs_are_pinned_for_every_param():
 def test_module_does_not_leak_loop_variables():
     import lmu_setup_coach.core.rules as rules
     assert not [n for n in ("_axle_name", "_side", "_sign", "_name", "_key", "_label") if hasattr(rules, n)]
+
+
+def _zebra(kind="zebra_dianteira", corner=5):
+    return Problem("zebra", corner, "zebra", kind, "dados", 1.0, f"zebra C{corner}", 120.0)
+
+
+FAST_RANGES = {
+    **RANGES,
+    **{(s, f"Fast{k}"): R(0, 29) for s in ("FRONTLEFT", "FRONTRIGHT", "REARLEFT", "REARRIGHT") for k in ("Bump", "Rebound")},
+}
+
+
+def test_zebra_front_softens_fast_bump_one_click():
+    (p,) = propose([_zebra()], DOC, FAST_RANGES, S)
+    assert p.param == "front_fast_bump" and p.delta == -1 and p.category == "zebra"
+    assert {c.key for c in p.changes} == {"FastBump"} and all(c.new_index == c.old_index - 1 for c in p.changes)
+
+
+def test_zebra_falls_to_rebound_when_bump_contradicts_a_feeling():
+    # bump mole na frente = mais rotação na entrada; o piloto sentiu oversteer na entrada
+    feel = P("menos_rotacao", phase="entrada", source="sensacao")
+    props = by_param(propose([_zebra(), feel], DOC, FAST_RANGES, S))
+    assert "front_fast_bump" not in props and props["front_fast_rebound"].delta == -1
+
+
+def test_zebra_never_takes_two_clicks():
+    probs = [_zebra(corner=c) for c in (5, 6, 7)]
+    (p,) = propose(probs, DOC, FAST_RANGES, S)
+    assert p.delta == -1
+
+
+def test_zebra_ranks_after_balance_and_traction():
+    from dataclasses import replace
+
+    s1 = replace(S, max_changes=1)
+    (p,) = propose([_zebra(), P("mais_rotacao", phase="entrada")], DOC, FAST_RANGES, s1)
+    assert p.param == "brake_bias"

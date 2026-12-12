@@ -12,6 +12,7 @@ import numpy as np
 from .active_setup import INDEX_MISMATCH_KEYS
 from .diagnosis import Problem, diagnose, felt_map, select_laps
 from .feelings import load_feelings
+from .kerb import kerb_rows
 from .known_ranges import known_ranges
 from .neutral_zone import NeutralZone, compute_zone, zone_path
 from .rules import Proposal, propose, validate
@@ -42,6 +43,8 @@ class SuggestResult:
     track: str = ""
     # Curvas e fases que o piloto marcou como boas ("ok"): o app não mexe por causa delas.
     felt_ok: list[tuple[int, str]] = field(default_factory=list)
+    # Zebras por curva e eixo (linhas de kerb.kerb_rows), para a página e a IA.
+    kerb: list[dict] = field(default_factory=list)
 
 
 def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
@@ -164,6 +167,7 @@ def suggest_for_session(
         car=car,
         track=track,
         felt_ok=sorted(k for k, v in felt_map(laps, feelings).items() if v == "neutro"),
+        kerb=kerb_rows(laps, settings),
     )
 
 
@@ -202,6 +206,8 @@ KIND_TEXT = {
     "folga_dianteira": "folga dianteira",
     "folga_traseira": "folga traseira",
     "patinacao": "patinação",
+    "zebra_dianteira": "zebra na dianteira",
+    "zebra_traseira": "zebra na traseira",
 }
 
 
@@ -236,4 +242,12 @@ def quiet_categories(result: SuggestResult, settings: CoachSettings) -> list[str
         quiet.append(f"balanço (dentro da zona neutra {result.zone.describe()})")
     if "tracao" not in with_problem:
         quiet.append(f"tração (patinação máx. {spin}, limite {settings.wheelspin_max * 100:.0f}%)")
+    if "zebra" not in with_problem:
+        if result.kerb:
+            w = max(result.kerb, key=lambda r: r["vert"])
+            axle = "dianteira" if w["axle"] == "front" else "traseira"
+            quiet.append(f"zebra (pior: C{w['corner']} {axle}, {w['vel']:.2f} m/s e {w['vert']:.1f} m/s²; "
+                         f"limites {settings.kerb_vel_max:.2f} / {settings.kerb_vert_max:.1f})")
+        else:
+            quiet.append("zebra (nenhuma medida nestas voltas)")
     return quiet

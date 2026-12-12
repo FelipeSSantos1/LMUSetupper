@@ -60,7 +60,8 @@ def test_nothing_to_change(env):
     NeutralZone("Chevrolet Corvette Z06 LMGT3.", TRACK, 0.5, 5.0, LABEL, 2).save(
         zone_path(app, "Chevrolet Corvette Z06 LMGT3.", TRACK)
     )
-    r = suggest_for_session(session, app, replace(settings, floor_min_mm=0.0, wheelspin_max=1.0))
+    r = suggest_for_session(session, app, replace(settings, floor_min_mm=0.0, wheelspin_max=1.0,
+                                                   kerb_vert_max=99.0, kerb_vel_max=99.0))
     assert r.proposals == []
 
 

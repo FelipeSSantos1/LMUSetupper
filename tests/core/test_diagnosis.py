@@ -79,3 +79,26 @@ def test_neutro_mark_does_not_block_a_change_in_that_phase():
     laps = [lap(i, [corner(1, meio=phase(1.2))]) for i in (1, 2)]
     ps = diagnose(laps, Z, {1: {1: {"meio": "neutro"}}}, S)
     assert ps == [] and propose(ps, None, {}, S) == []
+
+
+def _kerb_corner(n, front=None, rear=None):
+    from lmu_setup_coach.core.corner_stats import KerbStats
+
+    c = corner(n)
+    c.kerb = KerbStats(front, rear)
+    return c
+
+
+def test_zebra_problem_needs_two_laps_and_a_limit():
+    from lmu_setup_coach.core.corner_stats import AxleKerb
+
+    strong = AxleKerb(0.25, 4.0, 40)
+    laps = [lap(i, [_kerb_corner(5, front=strong)]) for i in (1, 2, 3)]
+    (p,) = diagnose(laps, Z, {}, S)
+    assert (p.category, p.corner, p.phase, p.kind, p.source, p.weight) == ("zebra", 5, "zebra", "zebra_dianteira", "dados", 1.0)
+    assert "0.25 m/s" in p.evidence and "3.5 m/s²" in p.evidence
+    assert diagnose(laps[:1], Z, {}, S) == []  # uma volta só
+    soft = AxleKerb(0.10, 1.5, 40)
+    assert diagnose([lap(i, [_kerb_corner(5, front=soft)]) for i in (1, 2)], Z, {}, S) == []
+    (r,) = diagnose([lap(i, [_kerb_corner(5, rear=strong)]) for i in (1, 2)], Z, {}, S)
+    assert r.kind == "zebra_traseira"

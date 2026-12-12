@@ -42,6 +42,12 @@ const SETTINGS_FIELDS = [
   { key: "compare_tol_fuel_l", type: "number", step: "1" },
   { key: "compare_tol_track_c", type: "number", step: "1" },
   { key: "compare_tol_press_kpa", type: "number", step: "1" },
+  { key: "compare_kerb_tol_frac", type: "number", step: "0.01" },
+  { key: "kerb_vert_max", type: "number", step: "0.1" },
+  { key: "kerb_vel_max", type: "number", step: "0.01" },
+  { key: "kerb_min_laps", type: "number", step: "1" },
+  { key: "kerb_calm_factor", type: "number", step: "0.05" },
+  { key: "opportunity_margin_mm", type: "number", step: "0.5" },
   { key: "setups_root", type: "text" },
 ];
 

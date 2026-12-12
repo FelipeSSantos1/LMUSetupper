@@ -21,7 +21,7 @@ from .setup_ranges import KnownRange
 from .setup_store import ChangeRecord
 from .svm import SvmDocument, is_adjustable
 
-CATEGORY_ORDER = ("assoalho", "balanco", "tracao")
+CATEGORY_ORDER = ("assoalho", "balanco", "tracao", "zebra")
 INTENT_SIGN = {"mais_rotacao": 1, "menos_rotacao": -1}
 
 
@@ -68,8 +68,9 @@ PARAMS: dict[str, ParamInfo] = {
 #  - rebound traseiro mais duro: o traseiro demora a descarregar e fica estável = menos rotação na entrada;
 #  - rebound dianteiro mais duro: o dianteiro segura carga na aceleração = mais rotação na saída;
 #  - bump traseiro mais duro: a carga chega ao traseiro de forma brusca = mais rotação na saída.
-# É a teoria menos firme da tabela. Os fast mexem mais em zebras e ondulações que no balanço:
-# entram no catálogo da IA (com o mesmo efeito, para o validador conferir), mas as regras só usam os slow.
+# É a teoria menos firme da tabela. Os fast mexem mais em zebras e ondulações que no balanço: as regras
+# só os usam para amolecer o eixo que reage forte à zebra (um clique); no balanço ficam os slow. A IA os
+# vê com o mesmo efeito, para o validador conferir.
 _DAMPER_EFFECT = {
     ("front", "bump"): {"entrada": -1}, ("rear", "rebound"): {"entrada": -1},
     ("front", "rebound"): {"saida": 1}, ("rear", "bump"): {"saida": 1},
@@ -113,6 +114,8 @@ CANDIDATES: dict[tuple[str, str | None], list[tuple[str, int]]] = {
     ("folga_dianteira", None): [("front_ride", 1), ("front_packer", 1), ("front_spring", 1)],
     ("folga_traseira", None): [("rear_ride", 1), ("rear_packer", 1), ("rear_spring", 1)],
     ("patinacao", None): [("tc_map", 1), ("rear_arb", -1)],
+    ("zebra_dianteira", None): [("front_fast_bump", -1), ("front_fast_rebound", -1)],
+    ("zebra_traseira", None): [("rear_fast_bump", -1), ("rear_fast_rebound", -1)],
 }
 
 
@@ -211,8 +214,9 @@ def propose(
         if not net:
             continue
         sign, voters = (1, up) if net > 0 else (-1, down)
-        delta = 2 * sign if len(voters) >= 3 and _fits(param, 2 * sign, base_doc, ranges) else sign
         category = min((p.category for p in voters), key=CATEGORY_ORDER.index)
+        # Zebra: sempre um clique (o dano de passar do ponto é maior que o ganho de andar rápido).
+        delta = 2 * sign if len(voters) >= 3 and category != "zebra" and _fits(param, 2 * sign, base_doc, ranges) else sign
         reasons = [f"C{p.corner} {p.phase}: {p.evidence}" for p in voters]
         corners = [f"C{p.corner} {p.phase}" for p in voters]
         changes = [

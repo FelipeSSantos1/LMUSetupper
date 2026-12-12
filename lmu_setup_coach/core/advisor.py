@@ -22,7 +22,7 @@ from .suggest import SuggestResult, setting_text
 
 ALLOWED_DELTAS = [-2, -1, 1, 2]
 PHASES = ("entrada", "meio", "saida")
-CORNER_REF = re.compile(r"C(\d+)\s+(entrada|meio|saida)", re.IGNORECASE)
+CORNER_REF = re.compile(r"C(\d+)\s+(entrada|meio|saida|zebra)", re.IGNORECASE)
 
 SYSTEM_PROMPT = """Você é um engenheiro de pista de GT3 ajudando um piloto a fazer o ajuste fino de um setup que já é bom.
 Responda SOMENTE com um objeto JSON, sem texto fora dele, neste formato:
