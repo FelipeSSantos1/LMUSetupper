@@ -94,7 +94,9 @@ def test_feel_cli(tmp_path, capsys):
 
     assert load_feelings(s) == {1: {5: {"entrada": "understeer"}}}
     assert "C5 entrada: understeer" in capsys.readouterr().out
-    assert main(["feel", str(s), "--lap", "1", "C5", "entrada", "ok"]) == 0
+    assert main(["feel", str(s), "--lap", "1", "C5", "entrada", "ok"]) == 0  # "ok" = a fase foi boa (neutro)
+    assert load_feelings(s) == {1: {5: {"entrada": "neutro"}}}
+    assert main(["feel", str(s), "--lap", "1", "C5", "entrada", "limpar"]) == 0
     assert load_feelings(s) == {}
 
 

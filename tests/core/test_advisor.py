@@ -304,3 +304,29 @@ def test_non_finite_balances_are_not_counted_as_votes(result):
     r, _ = result
     m = _summary_with(r, [r.zone.high + 1, float("nan"), float("inf")])
     assert m["votes"] == {"understeer": 1, "oversteer": 0, "neutro": 0} and m["side"] == "understeer"
+
+
+def test_request_lists_the_phases_the_pilot_marked_ok(result):
+    import dataclasses
+
+    r, settings = result
+    req = build_request(dataclasses.replace(r, felt_ok=[(7, "entrada"), (2, "saida")]), settings)
+    assert req["felt_ok"] == [{"corner": 7, "phase": "entrada"}, {"corner": 2, "phase": "saida"}]
+
+
+def test_request_drops_data_problems_that_a_feeling_overrides_in_the_same_phase(result):
+    import dataclasses
+
+    from tests.core.test_rules import P
+
+    r, settings = result
+    problems = [P("mais_rotacao", corner=1, phase="meio"),
+                P("menos_rotacao", corner=7, phase="meio", source="sensacao")]
+    req = build_request(dataclasses.replace(r, problems=problems), settings)
+    assert [(p["corner"], p["phase"], p["kind"]) for p in req["problems"]] == [(7, "meio", "menos_rotacao")]
+
+
+def test_system_prompt_says_feelings_decide_the_phase_and_ok_marks_are_respected():
+    low = SYSTEM_PROMPT.lower()
+    assert "felt_ok" in low
+    assert "a sensação decide" in low

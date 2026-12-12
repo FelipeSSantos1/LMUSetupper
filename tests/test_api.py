@@ -695,3 +695,9 @@ def test_virtual_lap_unknown_session_is_404(api):
     with pytest.raises(ApiError) as e:
         api.virtual("nao-existe")
     assert _status(e) == 404
+
+
+def test_set_feeling_accepts_neutro(api):
+    out = api.set_feeling(SID, 1, 7, "entrada", "neutro")
+    assert out["7"]["entrada"] == "neutro"
+    assert api.set_feeling(SID, 1, 7, "entrada", None).get("7", {}) == {}

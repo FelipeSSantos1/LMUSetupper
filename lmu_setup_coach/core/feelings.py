@@ -9,9 +9,9 @@ from typing import Literal
 
 from .atomic import atomic_write_text
 
-Feeling = Literal["understeer", "oversteer"]
+Feeling = Literal["understeer", "oversteer", "neutro"]  # neutro = "ok": a fase foi boa
 Intent = Literal["mais_rotacao", "menos_rotacao"]
-FEELINGS = ("understeer", "oversteer")
+FEELINGS = ("understeer", "oversteer", "neutro")
 PHASES = ("entrada", "meio", "saida")
 
 Feelings = dict[int, dict[int, dict[str, Feeling]]]
@@ -57,5 +57,8 @@ def set_feeling(session_dir: Path, lap: int, corner: int, phase: str, feeling: F
     atomic_write_text(_path(session_dir), json.dumps(raw, ensure_ascii=False, indent=2))
 
 
-def intent_of(feeling: Feeling) -> Intent:
+def intent_of(feeling: Feeling) -> Intent | None:
+    """O que a sensação pede; 'neutro' não pede nada (e vale mais que os dados da fase)."""
+    if feeling == "neutro":
+        return None
     return "mais_rotacao" if feeling == "understeer" else "menos_rotacao"

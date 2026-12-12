@@ -20,6 +20,7 @@ button:hover { border-color: var(--accent); }
 button:focus-visible, select:focus-visible, .corner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button[aria-pressed="true"].under { background: var(--us); color: #06101a; border-color: var(--us); }
 button[aria-pressed="true"].over { background: var(--os); color: #1a1004; border-color: var(--os); }
+button[aria-pressed="true"].ok { background: var(--good); color: #04140c; border-color: var(--good); }
 #laps { list-style: none; padding: 0; margin: 0; }
 #laps li { padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
 #laps li:hover { border-color: var(--line); }

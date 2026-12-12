@@ -399,12 +399,12 @@ function renderPanel() {
 
 function feelButtons(cornerNumber, phase, current) {
   const button = (label, value, cls) => h("button", {
-    type: "button", class: cls, "aria-pressed": String(current === value && value !== null),
+    type: "button", class: cls, "aria-pressed": String(current === value),
     onclick: () => setFeeling(cornerNumber, phase, current === value ? null : value),
   }, label);
   return h("div", { class: "feel-buttons" },
     button(T.feelUnder, "understeer", "under"),
-    button(T.feelOk, null, "ok"),
+    button(T.feelOk, "neutro", "ok"),
     button(T.feelOver, "oversteer", "over"));
 }
 

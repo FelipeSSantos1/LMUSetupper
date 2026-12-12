@@ -63,3 +63,19 @@ def test_min_speed_of_corner():
 def test_select_laps_unknown_setup_takes_only_trailing_unknown():
     laps = [lap(1, [], setup_id=None), lap(2, [], setup_id="a"), lap(3, [], setup_id=None), lap(4, [], setup_id=None)]
     assert [l.lap for l in select_laps(laps)] == [3, 4]
+
+
+def test_neutro_mark_overrides_the_data_for_that_corner_and_phase():
+    laps = [lap(i, [corner(1, entrada=phase(1.2), meio=phase(1.2))]) for i in (1, 2)]
+    both = kinds(diagnose(laps, Z, {}, S))
+    assert both == [(1, "entrada", "mais_rotacao", "dados"), (1, "meio", "mais_rotacao", "dados")]
+    ps = diagnose(laps, Z, {2: {1: {"entrada": "neutro"}}}, S)
+    assert kinds(ps) == [(1, "meio", "mais_rotacao", "dados")]  # só a fase marcada como boa some
+
+
+def test_neutro_mark_does_not_block_a_change_in_that_phase():
+    from lmu_setup_coach.core.rules import propose
+
+    laps = [lap(i, [corner(1, meio=phase(1.2))]) for i in (1, 2)]
+    ps = diagnose(laps, Z, {1: {1: {"meio": "neutro"}}}, S)
+    assert ps == [] and propose(ps, None, {}, S) == []

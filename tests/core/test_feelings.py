@@ -20,3 +20,14 @@ def test_set_and_clear(tmp_path):
 def test_intent_of():
     assert intent_of("understeer") == "mais_rotacao"
     assert intent_of("oversteer") == "menos_rotacao"
+
+
+def test_neutro_is_a_real_mark_and_has_no_intent(tmp_path):
+    from lmu_setup_coach.core.feelings import FEELINGS, intent_of, load_feelings, set_feeling
+
+    assert "neutro" in FEELINGS
+    set_feeling(tmp_path, 1, 7, "entrada", "neutro")
+    assert load_feelings(tmp_path) == {1: {7: {"entrada": "neutro"}}}
+    assert intent_of("neutro") is None
+    set_feeling(tmp_path, 1, 7, "entrada", None)
+    assert load_feelings(tmp_path) == {}

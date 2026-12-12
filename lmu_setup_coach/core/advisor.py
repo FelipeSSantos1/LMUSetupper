@@ -15,7 +15,7 @@ from typing import Literal
 import numpy as np
 
 from .neutral_zone import vote_side
-from .rules import CATEGORY_ORDER, PARAMS, Proposal, _fits, validate
+from .rules import CATEGORY_ORDER, PARAMS, Proposal, _drop_opposed, _fits, validate
 from .settings import CoachSettings
 from .setup_store import ChangeRecord
 from .suggest import SuggestResult, setting_text
@@ -32,6 +32,8 @@ Regras:
 - No máximo "limits.max_changes" mudanças, pequenas. Se nada precisa mudar, responda {"changes": []}.
 - "effect_of_plus_1" diz o que +1 clique faz em cada fase da curva; invertido para -1.
 - Nunca contrarie uma sensação do piloto ("feelings"): understeer pede mais rotação, oversteer pede menos rotação.
+- Quando a sensação do piloto numa fase contraria os dados de outras curvas, a sensação decide a direção da fase: atenda-a se houver um ajuste viável no catálogo, mesmo que isso mexa em curvas que os dados mostram de outro lado. "problems" já vem sem os dados que uma sensação anulou.
+- "felt_ok" lista as curvas e fases que o piloto marcou como boas: não mexa em nada por causa delas, mesmo que os dados mostrem um desvio.
 - Em "balance_deg", positivo é understeer e negativo é oversteer; "side" já compara com a zona neutra do piloto.
 - Em "corners", "side" é o lado que o piloto fez na maioria das voltas e "votes" conta as voltas de cada lado; "balance_deg" é a mediana.
 - Prioridade: assoalho (folga no chão) primeiro, depois balanço, depois tração.
@@ -112,9 +114,10 @@ def build_request(result: SuggestResult, settings: CoachSettings) -> dict:
             {"corner": p.corner, "phase": p.phase, "felt": p.evidence.removeprefix("você: ")}
             for p in result.problems if p.source == "sensacao"
         ],
+        "felt_ok": [{"corner": c, "phase": ph} for c, ph in result.felt_ok],
         "problems": [
             {"corner": p.corner, "phase": p.phase, "kind": p.kind, "source": p.source, "evidence": p.evidence}
-            for p in result.problems
+            for p in _drop_opposed(result.problems)
         ],
         "catalog": _catalog(result),
         "limits": {"max_changes": settings.max_changes, "allowed_deltas": ALLOWED_DELTAS},

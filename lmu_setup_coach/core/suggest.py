@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from .active_setup import INDEX_MISMATCH_KEYS
-from .diagnosis import Problem, diagnose, select_laps
+from .diagnosis import Problem, diagnose, felt_map, select_laps
 from .feelings import load_feelings
 from .known_ranges import known_ranges
 from .neutral_zone import NeutralZone, compute_zone, zone_path
@@ -40,6 +40,8 @@ class SuggestResult:
     laps: list[LapAnalysis] = field(default_factory=list, repr=False)
     car: str = ""
     track: str = ""
+    # Curvas e fases que o piloto marcou como boas ("ok"): o app não mexe por causa delas.
+    felt_ok: list[tuple[int, str]] = field(default_factory=list)
 
 
 def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
@@ -128,7 +130,8 @@ def suggest_for_session(
             f"({zone.describe()}); recalibre com 'calibrate' numa sessão do setup base"
         )
 
-    problems = diagnose(laps, zone, load_feelings(session_dir), settings)
+    feelings = load_feelings(session_dir)
+    problems = diagnose(laps, zone, feelings, settings)
     ranges = known_ranges(app_dir, Path(settings.setups_root), base_doc.vehicle_class)
     proposals = propose(problems, base_doc, ranges, settings)
     errors = validate(proposals, base_doc, ranges, problems, settings)
@@ -160,6 +163,7 @@ def suggest_for_session(
         laps=laps,
         car=car,
         track=track,
+        felt_ok=sorted(k for k, v in felt_map(laps, feelings).items() if v == "neutro"),
     )
 
 

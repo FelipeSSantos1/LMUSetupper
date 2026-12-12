@@ -59,14 +59,9 @@ def _corner_min_speed(laps: list[LapAnalysis], number: int) -> float | None:
     return min(speeds) if speeds else None
 
 
-def diagnose(
-    laps: list[LapAnalysis], zone: NeutralZone, feelings: Feelings, settings: CoachSettings
-) -> list[Problem]:
-    laps = select_laps(laps)
+def felt_map(laps: list[LapAnalysis], feelings: Feelings) -> dict[tuple[int, str], str]:
+    """Sensações das voltas deste setup por (curva, fase); a última volta marcada vale."""
     lap_numbers = {l.lap for l in laps}
-    corners = sorted({cs.corner for l in laps for cs in l.corners})
-
-    # Sensações das voltas deste setup (a última marcada vale, se houver mais de uma).
     felt: dict[tuple[int, str], str] = {}
     for lap_n in sorted(feelings):
         if lap_n not in lap_numbers:
@@ -74,6 +69,15 @@ def diagnose(
         for c, phases in feelings[lap_n].items():
             for ph, f in phases.items():
                 felt[(c, ph)] = f
+    return felt
+
+
+def diagnose(
+    laps: list[LapAnalysis], zone: NeutralZone, feelings: Feelings, settings: CoachSettings
+) -> list[Problem]:
+    laps = select_laps(laps)
+    corners = sorted({cs.corner for l in laps for cs in l.corners})
+    felt = felt_map(laps, feelings)
 
     out: list[Problem] = []
     for c in corners:
@@ -83,7 +87,8 @@ def diagnose(
 
             if (c, ph) in felt:
                 f = felt[(c, ph)]
-                out.append(Problem("balanco", c, ph, intent_of(f), "sensacao", FEELING_WEIGHT, f"você: {f}", vmin))
+                if f != "neutro":  # "ok" vence os dados: o piloto disse que essa fase foi boa
+                    out.append(Problem("balanco", c, ph, intent_of(f), "sensacao", FEELING_WEIGHT, f"você: {f}", vmin))
             else:
                 bal = [p.balance_deg for p in stats if p.balance_deg is not None]
                 if bal:

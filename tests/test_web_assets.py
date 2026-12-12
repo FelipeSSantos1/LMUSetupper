@@ -311,3 +311,11 @@ def test_virtual_lap_is_read_only_and_built_from_the_virtual_route():
     assert "/virtual" in js and "btn-normalize" in js
     assert "shown.virtual" in js  # marcar sensação na volta virtual não faz nada
     assert "T.votes(" in js and "T.virtualNote(" in js
+
+
+def test_ok_button_is_a_real_mark_that_stays_pressed():
+    js = (WEB / "app.js").read_text("utf-8")
+    css = (WEB / "style.css").read_text("utf-8")
+    assert 'button(T.feelOk, "neutro", "ok")' in js
+    assert 'String(current === value)' in js  # o botão marcado aparece pintado, OK inclusive
+    assert 'button[aria-pressed="true"].ok' in css

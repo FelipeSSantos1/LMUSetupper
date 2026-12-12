@@ -369,13 +369,14 @@ def cmd_feel(a) -> int:
     if a.phase not in PHASES:
         print(f"Fase inválida: {a.phase} (use {', '.join(PHASES)})", file=sys.stderr)
         return 2
-    if a.feeling not in (*FEELINGS, "ok"):
-        print(f"Sensação inválida: {a.feeling} (use understeer, oversteer ou ok)", file=sys.stderr)
+    if a.feeling not in (*FEELINGS, "ok", "limpar"):
+        print(f"Sensação inválida: {a.feeling} (use understeer, oversteer, ok ou limpar)", file=sys.stderr)
         return 2
     if a.lap not in laps:
         print(f"Volta {a.lap} não existe nesta sessão.", file=sys.stderr)
         return 2
-    set_feeling(session, a.lap, int(corner[1:]), a.phase, None if a.feeling == "ok" else a.feeling)
+    value = None if a.feeling == "limpar" else "neutro" if a.feeling == "ok" else a.feeling  # ok = fase boa
+    set_feeling(session, a.lap, int(corner[1:]), a.phase, value)
     marked = load_feelings(session).get(a.lap, {})
     print(f"Volta {a.lap}: " + ("nenhuma sensação marcada" if not marked else ""))
     for c, phases in sorted(marked.items()):
