@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .active_setup import NON_SETUP_KEYS, identify_files
+from .session_analysis import short_laps
 from .session_meta import SessionBusy, read_meta
 from .setup_keymap import INDEX_MISMATCH_KEYS
 from .setup_store import ChangeRecord, base_name, save_new_version
@@ -78,9 +79,10 @@ def list_versions(
     labels: dict[str, Counter] = {}
     excluded: Counter = Counter()
     for name, meta in _sessions(recordings_dir, car, track):
+        short = short_laps(Path(recordings_dir) / name, meta.get("laps", []))
         for l in meta.get("laps", []):
             sid = l.get("setup_id")
-            if not sid or not l.get("complete"):
+            if not sid or not l.get("complete") or l.get("lap") in short:
                 continue
             if l.get("invalid"):
                 if l.get("excluded"):

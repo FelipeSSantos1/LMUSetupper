@@ -229,3 +229,12 @@ def test_console_errors_still_go_to_stderr(tmp_path, capsys):
     (tmp_path / "settings.json").write_text("{isto não é json", "utf-8")
     assert main(["--app-dir", str(tmp_path), "--browser"]) == 2
     assert "Configurações inválidas" in capsys.readouterr().err
+
+
+def test_build_turns_on_the_lap_length_cache(config):
+    from lmu_setup_coach.core import session_analysis as sa
+    try:
+        build(config, open_telemetry=lambda: None, fetch_garage=no_garage)
+        assert sa._CACHE_FILE == config.app_dir / "cache" / "lap_lengths.json"
+    finally:
+        sa.use_length_cache(None)

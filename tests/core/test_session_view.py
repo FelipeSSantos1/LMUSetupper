@@ -16,7 +16,7 @@ from lmu_setup_coach.core.session_view import (
     list_sessions,
     session_overview,
 )
-from tests.core.test_session_analysis import TRACK, make_session
+from tests.core.test_session_analysis import TRACK, _add_short_old_lap, make_session
 
 
 def _meta(root: Path, name: str, **extra) -> Path:
@@ -216,3 +216,18 @@ def test_list_sessions_tells_which_setup_each_valid_lap_used(tmp_path):
     (item,) = list_sessions(tmp_path / "rec")
     # só as voltas válidas contam; a volta incompleta (C) e a inválida (D) não mostram o setup delas
     assert item["setup_laps"] == [{"label": "A", "laps": 2}, {"label": "B", "laps": 1}, {"label": None, "laps": 1}]
+
+
+def test_list_sessions_does_not_count_short_laps(tmp_path):
+    s = make_session(tmp_path)
+    _add_short_old_lap(s)
+    (item,) = list_sessions(tmp_path)
+    assert item["laps_total"] == 4 and item["laps_valid"] == 1
+    assert item["setup_laps"] == [{"label": "FSS Corvette 1.5.0", "laps": 1}]
+
+
+def test_list_sessions_counts_a_lap_whose_file_is_missing(tmp_path):
+    s = make_session(tmp_path)
+    (s / "lap_001.csv").unlink()
+    (item,) = list_sessions(tmp_path)
+    assert item["laps_valid"] == 1

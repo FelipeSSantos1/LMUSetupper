@@ -6,6 +6,7 @@ import pytest
 
 from lmu_setup_coach.core.svm import read_svm, render_with_changes
 from lmu_setup_coach.core.versions import list_versions, save_unnamed_version
+from tests.core.test_session_analysis import _add_short_old_lap, make_session
 
 FIXT = Path(__file__).parent.parent / "fixtures"
 CAR = "Chevrolet Corvette Z06 LMGT3."
@@ -203,3 +204,10 @@ def test_excluded_laps_are_counted_per_version_and_not_as_valid(tmp_path):
     set_excluded(d, 4, True)   # uma volta incompleta: não é uma volta excluída "de verdade"
     (v,) = list_versions(tmp_path, CAR, TRACK)
     assert v.valid_laps == 2 and v.excluded_laps == 1
+
+
+def test_short_lap_is_not_a_version_lap(tmp_path):
+    s = make_session(tmp_path)
+    _add_short_old_lap(s)
+    (v,) = list_versions(tmp_path, "y", TRACK)
+    assert [r.lap for r in v.laps] == [1]

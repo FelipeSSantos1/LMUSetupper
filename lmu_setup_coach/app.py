@@ -18,6 +18,7 @@ from typing import Callable
 from .api import CoachApi
 from .core.garage_client import fetch_garage_data
 from .core.recording_service import RecordingService
+from .core.session_analysis import use_length_cache
 from .core.settings import load_settings
 from .server import CoachServer
 
@@ -56,6 +57,7 @@ def build(
     open_telemetry: Callable[[], object | None] = _open_game,
     fetch_garage: Callable[[], dict | None] = lambda: fetch_garage_data(timeout=1.0),
 ) -> tuple[RecordingService, CoachApi, CoachServer]:
+    use_length_cache(config.app_dir / "cache" / "lap_lengths.json")
     service = RecordingService(
         recordings_dir=config.recordings_dir,
         setups_root=config.setups_root,

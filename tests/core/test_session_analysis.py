@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from lmu_setup_coach.core.session_analysis import analyze_session
+from lmu_setup_coach.core import session_analysis as sa
+from lmu_setup_coach.core.session_analysis import analyze_session, short_laps, use_length_cache
 
 REAL = Path(__file__).parent.parent / "fixtures" / "wg_lap.csv.gz"
 TRACK = "Watkins Glen International"
@@ -122,3 +123,29 @@ def test_only_a_short_lap_gives_no_track_map(tmp_path):
     tm, laps, warnings = analyze_session(s, tmp_path / "app")
     assert laps == [] and tm.corners == []
     assert not (tmp_path / "app" / "tracks").exists()
+
+
+def test_lap_lengths_survive_a_restart(tmp_path, monkeypatch):
+    s = make_session(tmp_path)
+    _add_short_old_lap(s)
+    laps = json.loads((s / "session.json").read_text("utf-8"))["laps"]
+    cache = tmp_path / "app" / "cache" / "lap_lengths.json"
+    try:
+        use_length_cache(cache)
+        first = short_laps(s, laps)
+        assert cache.exists() and first.keys() == {4}
+        sa._LENGTHS.clear()
+        use_length_cache(cache)
+        monkeypatch.setattr(sa, "load_lap", lambda *a, **k: pytest.fail("leu a volta de novo"))
+        assert short_laps(s, laps) == first
+    finally:
+        use_length_cache(None)
+
+
+def test_broken_length_cache_is_ignored(tmp_path):
+    cache = tmp_path / "lap_lengths.json"
+    cache.write_text("{quebrado", "utf-8")
+    try:
+        use_length_cache(cache)  # não lança
+    finally:
+        use_length_cache(None)
