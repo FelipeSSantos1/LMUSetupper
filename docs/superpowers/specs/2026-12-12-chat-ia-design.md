@@ -54,8 +54,11 @@ que, além de responder, **propõe ações** (marcar uma sensação, mudar um aj
 └────────────────────────────────────────────────────────┘
 ```
 
-- **Enviar** manda a pergunta junto com o contexto da sessão. O Claude CLI leva dezenas de segundos: o painel mostra
-  "pensando…" e o resto da janela continua usável.
+- **Enviar** manda a pergunta junto com o contexto da sessão. A resposta aparece pronta, não digitada, e o Claude CLI
+  leva dezenas de segundos. Por isso, assim que o Felipe envia, o painel mostra um **indicador de carregando**
+  (círculo girando + "pensando… 12 s", com os segundos contando) logo abaixo da pergunta, o **Enviar** fica desabilitado
+  e o resto da janela continua usável. Quando a resposta chega, o indicador some e a resposta aparece no lugar dele; se
+  falhar, ele dá lugar à linha de erro. (Pedido do Felipe, 2026-12-12.)
 - **Cartão de ação, sensação** ("Marcar C7 meio como oversteer na volta 26"): **Confirmar** faz o mesmo que clicar o botão
   na curva. O cartão sempre mostra o número da volta.
 - **Cartão de ação, mudança** ("Damper fast bump traseiro: 10 → 9, −1 clique"): **Confirmar** adiciona a mudança à lista
@@ -76,7 +79,7 @@ que, além de responder, **propõe ações** (marcar uma sensação, mudar um aj
 - **Botão para limpar a conversa**, para a IA começar do zero quando ele não quiser mais o que foi dito.
   *A pergunta dele foi se a conversa antiga deve ser mantida:* o desenho guarda a antiga ao limpar. Motivo: a IA começa
   limpa de qualquer jeito, e o que importa para entender "isso teve impacto no novo setup?" já fica no `_Vn.json`
-  (cada mudança grava o motivo e `source: "chat"`); a conversa guardada só serve de consulta, e ele a apaga de vez
+  (cada mudança grava o motivo e `origin: "chat"`); a conversa guardada só serve de consulta, e ele a apaga de vez
   quando quiser.
 
 ## 5. Decisões minhas (para o Felipe conferir)
@@ -122,7 +125,7 @@ Aproveita o que existe: `advisor.build_request`, `rules.validate`, `rules.build_
   `advisor.parse_response` (parâmetro do catálogo, passos de −2 a 2 sem zero, dentro da faixa, não contra sensação,
   `ride_pair` só em par e com folga). O plano deve reaproveitar essa função em vez de copiá-la.
 - **Aplicar:** sensação → `set_feeling` (a rota que a página já usa). Mudança → cria uma sugestão no servidor com
-  `origin: "chat"` e `ChangeRecord.source = "chat"`, que aparece na lista de Sugestões e é salva por
+  `origin: "chat"` e `ChangeRecord.origin = "chat"`, que aparece na lista de Sugestões e é salva por
   `save_suggestion`.
 - **API nova** (todas com o token e JSON, como as atuais): `GET /api/sessions/<sid>/chat`;
   `POST /api/sessions/<sid>/chat` (`{text, lap}` → resposta e cartões); `POST /api/sessions/<sid>/chat/actions/<id>/apply`;
@@ -150,5 +153,5 @@ chat; como mostrar "pensando…"; a apresentação das conversas anteriores.
 - **A IA erra o formato do bloco:** coberto (resposta como texto + aviso).
 - **A IA afirma algo que o contexto não mostra:** o prompt manda dizer "não sei" quando faltar dado; não há como garantir
   mais que isso.
-- **Latência do Claude CLI:** aceita; o painel não trava a janela.
+- **Latência do Claude CLI:** aceita; o painel não trava a janela e mostra o indicador de carregando com os segundos.
 - **A conversa guardada contém o que o Felipe escreveu:** fica em `chat_archive`, só no PC dele.
