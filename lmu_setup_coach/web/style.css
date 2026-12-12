@@ -100,6 +100,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 #laps .lap-restore { margin-top: 4px; font-size: 12px; }
 
 #btn-normalize { margin: 0 0 8px; }
+.setups { margin: 6px 0 0; font-size: 12px; }
+.setups .setup-line { color: var(--text); word-break: break-word; }
 #laps li.virtual { border-color: var(--line); border-style: dashed; margin-bottom: 6px; }
 #laps li.virtual[aria-selected="true"] { border-style: solid; border-color: var(--accent); }
 #corner-panel td .sub { display: block; font-size: 11px; color: var(--muted); }

@@ -50,6 +50,10 @@ def list_sessions(recordings_dir: Path) -> list[dict]:
         except (OSError, SessionBusy):
             continue
         laps = meta.get("laps", [])
+        by_setup: dict[str | None, int] = {}
+        for l in laps:
+            if _is_valid(l):
+                by_setup[l.get("setup_label")] = by_setup.get(l.get("setup_label"), 0) + 1
         items.append({
             "id": d.name,
             "started": _started(d.name),
@@ -58,6 +62,8 @@ def list_sessions(recordings_dir: Path) -> list[dict]:
             "laps_total": len(laps),
             "laps_valid": sum(1 for l in laps if _is_valid(l)),
             "setups": sorted({l["setup_label"] for l in laps if l.get("setup_label")}),
+            # Setup de cada volta válida (na ordem em que apareceram): o que a página mostra sob a sessão.
+            "setup_laps": [{"label": k, "laps": n} for k, n in by_setup.items()],
         })
     return items
 

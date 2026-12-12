@@ -135,7 +135,7 @@ class CoachApi:
                 times = [l.lap_time for l in v.laps if l.lap_time]
                 out.append({
                     "setup_id": v.setup_id, "label": v.label, "number": v.number, "named": v.named,
-                    "ambiguous": v.ambiguous, "valid_laps": v.valid_laps,
+                    "ambiguous": v.ambiguous, "valid_laps": v.valid_laps, "excluded_laps": v.excluded_laps,
                     "best_lap": _num(min(times)) if times else None,
                     "previous_id": prev.setup_id if prev else None,
                     "previous_label": prev.label if prev else None,

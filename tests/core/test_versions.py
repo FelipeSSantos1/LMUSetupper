@@ -192,3 +192,14 @@ def test_unnamed_save_refuses_when_it_cannot_tell_the_car(saved_env):
     with pytest.raises(ValueError, match="qual é o carro"):
         save_unnamed_version(rec, setups, CAR, TRACK, "u1")
     assert sorted(p.name for p in (setups / TRACK).iterdir()) == before
+
+
+def test_excluded_laps_are_counted_per_version_and_not_as_valid(tmp_path):
+    from lmu_setup_coach.core.session_meta import set_excluded
+
+    d = write_session(tmp_path, "20261211_100000_a", [
+        lap(1, "s1", LABEL), lap(2, "s1", LABEL), lap(3, "s1", LABEL), lap(4, "s1", LABEL, valid=False)])
+    set_excluded(d, 2, True)   # uma volta boa que o piloto excluiu
+    set_excluded(d, 4, True)   # uma volta incompleta: não é uma volta excluída "de verdade"
+    (v,) = list_versions(tmp_path, CAR, TRACK)
+    assert v.valid_laps == 2 and v.excluded_laps == 1

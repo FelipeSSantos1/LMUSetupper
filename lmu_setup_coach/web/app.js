@@ -27,6 +27,7 @@ const state = {
   versions: null,
   compare: null,
   compareError: null,
+  compareIds: null,
 };
 
 const SETTINGS_FIELDS = [
@@ -169,16 +170,34 @@ function connectEvents() {
 
 // ---------- sessões e voltas ----------
 
+function setupSummary(session) {
+  const s = session.setup_laps ?? [];
+  if (!s.length) return T.none;
+  return s.length === 1 ? (s[0].label ?? T.setupUnknown) : T.setupsMany(s.length);
+}
+
+function renderSessionSetups() {
+  const cur = state.sessions.find((x) => x.id === state.sessionId);
+  const items = cur?.setup_laps ?? [];
+  $("#session-setups").replaceChildren(
+    h("span", { class: "muted" }, T.sessionSetups),
+    ...(items.length
+      ? items.map((s) => h("div", { class: "setup-line" }, T.setupLine(s.label ?? T.setupUnknown, s.laps)))
+      : [h("div", { class: "setup-line muted" }, T.none)]),
+  );
+}
+
 async function loadSessions() {
   state.sessions = await api("GET", "/api/sessions");
   const select = $("#session-select");
   select.replaceChildren(
     ...state.sessions.map((x) => h("option", { value: x.id },
-      T.sessionOption(fmtWhen(x.started), x.track ?? T.none, x.car ?? T.none, x.laps_valid, x.laps_total))),
+      T.sessionOption(fmtWhen(x.started), setupSummary(x), x.track ?? T.none, x.car ?? T.none, x.laps_valid, x.laps_total))),
   );
   if (!state.sessions.length) {
     state.sessionId = null;
     state.overview = null;
+    renderSessionSetups();
     renderAll();
     $("#laps").replaceChildren(h("li", { class: "invalid" }, T.noSessions));
     return;
@@ -189,6 +208,7 @@ async function loadSessions() {
     state.virtualShown = false;
   }
   select.value = state.sessionId;
+  renderSessionSetups();
   await loadSession();
 }
 
@@ -600,7 +620,7 @@ function versionItem(v) {
   const label = v.named ? v.label : (v.ambiguous ? T.versionAmbiguous(v.label) : T.versionUnnamed);
   const parts = [
     h("span", { class: "vlabel" }, label),
-    h("span", { class: "sub" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap))),
+    h("span", { class: "sub" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)),
   ];
   if (v.named && v.previous_id) {
     parts.push(h("button", {
@@ -637,6 +657,7 @@ async function runCompare(oldId, newId) {
     );
     if (sid !== state.sessionId) return;
     state.compare = r;
+    state.compareIds = { old: oldId, new: newId };
     state.compareError = null;
   } catch (e) {
     if (sid !== state.sessionId) return;
@@ -644,6 +665,10 @@ async function runCompare(oldId, newId) {
     state.compareError = e.message;
   }
   renderCompare();
+}
+
+function excludedOf(setupId) {
+  return (state.versions ?? []).find((v) => v.setup_id === setupId)?.excluded_laps ?? 0;
 }
 
 function pairCell(a, b, digits) {
@@ -663,7 +688,7 @@ function renderCompare() {
   const parts = [
     h("h3", {}, T.compareTitle(r.new_label, r.old_label)),
     h("span", { class: `verdict verdict-${r.verdict}` }, T.verdict[r.verdict] ?? r.verdict),
-    h("p", { class: "muted" }, T.compareLaps(r.old.laps, r.new.laps)),
+    h("p", { class: "muted" }, T.compareLaps(r.old.laps, r.new.laps, excludedOf(state.compareIds?.old), excludedOf(state.compareIds?.new))),
     h("ul", {}, r.reasons.map((x) => h("li", {}, x))),
   ];
   if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", { class: "warn-note" }, w))));
@@ -827,6 +852,7 @@ function init() {
   document.title = T.appTitle;
   $("#session-select").addEventListener("change", (e) => guarded(async () => {
     state.sessionId = e.target.value;
+    renderSessionSetups();
     state.lap = null;
     state.virtual = false;
     state.virtualShown = false;

@@ -701,3 +701,13 @@ def test_set_feeling_accepts_neutro(api):
     out = api.set_feeling(SID, 1, 7, "entrada", "neutro")
     assert out["7"]["entrada"] == "neutro"
     assert api.set_feeling(SID, 1, 7, "entrada", None).get("7", {}) == {}
+
+
+def test_versions_report_excluded_laps(vapi):
+    from lmu_setup_coach.core.session_meta import set_excluded
+
+    api, _ = vapi
+    set_excluded(api._recordings / "20261211_100000_a", 1, True)
+    by_id = {v["setup_id"]: v for v in api.versions("20261213_100000_c")["versions"]}
+    assert by_id["s1"]["valid_laps"] == 3 and by_id["s1"]["excluded_laps"] == 1
+    assert by_id["s2"]["excluded_laps"] == 0

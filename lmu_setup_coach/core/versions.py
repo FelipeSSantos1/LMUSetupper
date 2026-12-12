@@ -35,6 +35,7 @@ class VersionInfo:
     named: bool
     ambiguous: bool
     laps: list[LapRef] = field(default_factory=list)
+    excluded_laps: int = 0  # voltas completas que o piloto excluiu com o ×: não entram em valid_laps
 
     @property
     def valid_laps(self) -> int:
@@ -75,10 +76,15 @@ def list_versions(
     """Com setups_root, um setup gravado sem arquivo ganha o nome do arquivo que já existe para ele."""
     laps: dict[str, list[LapRef]] = {}
     labels: dict[str, Counter] = {}
+    excluded: Counter = Counter()
     for name, meta in _sessions(recordings_dir, car, track):
         for l in meta.get("laps", []):
             sid = l.get("setup_id")
-            if not sid or not l.get("complete") or l.get("invalid"):
+            if not sid or not l.get("complete"):
+                continue
+            if l.get("invalid"):
+                if l.get("excluded"):
+                    excluded[sid] += 1
                 continue
             laps.setdefault(sid, []).append(LapRef(name, l["lap"], l.get("lap_time"), l.get("conditions")))
             labels.setdefault(sid, Counter())[l.get("setup_label")] += 1
@@ -94,7 +100,7 @@ def list_versions(
             lineage = base_name(label)
             m = _NUMBER_RE.search(label)
             number = int(m.group(1)) if m else 1
-        out.append(VersionInfo(label, lineage, number or 0, sid, named, ambiguous, refs))
+        out.append(VersionInfo(label, lineage, number or 0, sid, named, ambiguous, refs, excluded[sid]))
     out.sort(key=lambda v: (not v.named, v.lineage or "", v.number, v.setup_id))
     return out
 

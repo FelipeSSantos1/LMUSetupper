@@ -201,3 +201,18 @@ def test_minimap_is_not_mirrored_north_is_up_and_east_is_right():
     assert pts[-1][0] > pts[0][0]   # e termina à direita: o leste fica à direita (uma curva à direita continua à direita)
     c = mm["corners"][0]
     assert c["x"] == pytest.approx(0.0, abs=5) and c["y"] == pytest.approx(min(y for _, y in pts), abs=5)
+
+
+def test_list_sessions_tells_which_setup_each_valid_lap_used(tmp_path):
+    laps = [
+        {"lap": 1, "file": "lap_001.csv", "complete": True, "invalid": False, "lap_time": 100.0, "setup_label": "A"},
+        {"lap": 2, "file": "lap_002.csv", "complete": True, "invalid": False, "lap_time": 99.0, "setup_label": "A"},
+        {"lap": 3, "file": "lap_003.csv", "complete": True, "invalid": False, "lap_time": 98.0, "setup_label": "B"},
+        {"lap": 4, "file": "lap_004.csv", "complete": False, "invalid": False, "lap_time": None, "setup_label": "C"},
+        {"lap": 5, "file": "lap_005.csv", "complete": True, "invalid": True, "lap_time": 97.0, "setup_label": "D"},
+        {"lap": 6, "file": "lap_006.csv", "complete": True, "invalid": False, "lap_time": 96.0, "setup_label": None},
+    ]
+    _meta(tmp_path / "rec", "20261211_100000_Bahrain_Corvette", laps=laps)
+    (item,) = list_sessions(tmp_path / "rec")
+    # só as voltas válidas contam; a volta incompleta (C) e a inválida (D) não mostram o setup delas
+    assert item["setup_laps"] == [{"label": "A", "laps": 2}, {"label": "B", "laps": 1}, {"label": None, "laps": 1}]

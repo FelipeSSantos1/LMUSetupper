@@ -26,7 +26,11 @@ const T = {
   restoreLap: (n) => `Restaurar a volta ${n}`,
   lapExcluded: (n) => `Volta ${n} excluída. Dá para restaurar na lista.`,
   lapRestored: (n) => `Volta ${n} restaurada.`,
-  sessionOption: (when, track, car, valid, total) => `${when} · ${track} · ${car} · ${valid}/${total} válidas`,
+  sessionOption: (when, setup, track, car, valid, total) => `${when} · ${setup} · ${track} · ${car} · ${valid}/${total} válidas`,
+  sessionSetups: "Setup usado nesta sessão",
+  setupLine: (label, laps) => `${label} · ${laps} volta${laps === 1 ? "" : "s"}`,
+  setupUnknown: "setup desconhecido",
+  setupsMany: (n) => `${n} setups`,
   minimap: "Mapa da pista",
   noMap: "Sem mapa: grave ao menos uma volta válida.",
   legend: "U = understeer, O = oversteer, – = dentro da zona neutra, ? = sem zona. Anel = você marcou algo.",
@@ -83,7 +87,9 @@ const T = {
   versionUnnamed: "Versão sem nome (setup sem arquivo)",
   versionAmbiguous: (label) => `${label} — mais de um arquivo idêntico`,
   versionAmbiguousHelp: "Não dá para salvar: mais de um arquivo da pasta é idêntico a esse setup.",
-  versionLine: (laps, best) => `${laps} volta${laps === 1 ? "" : "s"} válida${laps === 1 ? "" : "s"} · melhor ${best}`,
+  versionLine: (laps, best, excluded = 0) =>
+    `${laps} volta${laps === 1 ? "" : "s"} válida${laps === 1 ? "" : "s"}`
+    + (excluded ? ` · ${excluded} excluída${excluded === 1 ? "" : "s"} por você` : "") + ` · melhor ${best}`,
   compareWithPrev: (label) => `Comparar com ${label}`,
   comparing: "Comparando…",
   saveUnnamed: "Salvar como _Vn",
@@ -91,7 +97,10 @@ const T = {
   savedUnnamed: (name) => `Salvo como ${name}. Carregue na garagem do LMU.`,
   compareTitle: (newLabel, oldLabel) => `${newLabel} × ${oldLabel}`,
   verdict: { melhor: "▲ Melhor", pior: "▼ Pior", inconclusivo: "● Inconclusivo" },
-  compareLaps: (oldLaps, newLaps) => `Voltas válidas: ${oldLaps} (antiga), ${newLaps} (nova)`,
+  compareLaps: (oldLaps, newLaps, oldEx = 0, newEx = 0) => {
+    const ex = (n) => (n ? `, ${n} excluída${n === 1 ? "" : "s"} por você` : "");
+    return `Voltas válidas: ${oldLaps} (antiga${ex(oldEx)}), ${newLaps} (nova${ex(newEx)})`;
+  },
   compareCorner: "Curva",
   compareMinSpeedStd: "Desvio vel. mín. (km/h)",
   compareBrakeStd: "Desvio frenagem (m)",

@@ -319,3 +319,11 @@ def test_ok_button_is_a_real_mark_that_stays_pressed():
     assert 'button(T.feelOk, "neutro", "ok")' in js
     assert 'String(current === value)' in js  # o botão marcado aparece pintado, OK inclusive
     assert 'button[aria-pressed="true"].ok' in css
+
+
+def test_page_shows_the_setup_of_the_session_and_the_excluded_laps():
+    html = (WEB / "index.html").read_text("utf-8")
+    js = (WEB / "app.js").read_text("utf-8")
+    assert 'id="session-setups"' in html
+    assert "setup_laps" in js and "renderSessionSetups" in js
+    assert "excluded_laps" in js and "T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)" in js
