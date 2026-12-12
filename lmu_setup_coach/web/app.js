@@ -816,7 +816,7 @@ function renderChat() {
       id: "chat-input", rows: "2", maxlength: "4000", placeholder: T.chatPlaceholder, disabled: chat.busy,
       oninput: (e) => { chat.draft = e.target.value; },
       onkeydown: (e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendChat(); }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
       },
     });
     input.value = chat.draft;
@@ -899,10 +899,31 @@ async function applyAction(messageId, actionId) {
   if (state.chat === chat) renderChat();
 }
 
+function confirmDialog(message, okLabel) {
+  const dialog = $("#confirm-dialog");
+  $("#confirm-text").textContent = message;
+  $("#confirm-ok").textContent = okLabel;
+  return new Promise((resolve) => {
+    let result = false;
+    const ok = () => { result = true; dialog.close(); };
+    const cancel = () => dialog.close();
+    $("#confirm-ok").addEventListener("click", ok, { once: true });
+    $("#confirm-cancel").addEventListener("click", cancel, { once: true });
+    dialog.addEventListener("close", () => {
+      $("#confirm-ok").removeEventListener("click", ok);
+      $("#confirm-cancel").removeEventListener("click", cancel);
+      resolve(result);
+    }, { once: true });
+    dialog.showModal();
+    $("#confirm-cancel").focus();
+  });
+}
+
 async function newChat() {
   const sid = state.sessionId;
   const chat = state.chat;
-  if (!confirm(T.chatNewConfirm)) return;
+  if (!(await confirmDialog(T.chatNewConfirm, T.chatNew))) return;
+  if (state.chat !== chat) return;
   try {
     const r = await api("POST", `/api/sessions/${encodeURIComponent(sid)}/chat/new`, {});
     if (state.chat !== chat) return;
@@ -931,7 +952,8 @@ async function openArchived(id) {
 async function deleteArchived(id) {
   const sid = state.sessionId;
   const chat = state.chat;
-  if (!confirm(T.chatDeleteConfirm)) return;
+  if (!(await confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever))) return;
+  if (state.chat !== chat) return;
   try {
     const r = await api("DELETE", `/api/sessions/${encodeURIComponent(sid)}/chat/archive/${encodeURIComponent(id)}`, {});
     if (state.chat !== chat) return;

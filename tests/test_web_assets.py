@@ -505,9 +505,17 @@ def test_chat_cards_use_apply_endpoint_and_refresh_suggestions():
 
 def test_chat_archive_actions_confirm_before_destroying():
     js = read("app.js")
-    assert "confirm(T.chatNewConfirm)" in _js_function(js, "async function newChat")
-    assert "confirm(T.chatDeleteConfirm)" in _js_function(js, "async function deleteArchived")
+    assert "confirmDialog(T.chatNewConfirm, T.chatNew)" in _js_function(js, "async function newChat")
+    assert "confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever)" in _js_function(js, "async function deleteArchived")
+    assert not re.search(r"(?<![\w.$])confirm\(", js)
     assert '"DELETE"' in _js_function(js, "async function deleteArchived")
+
+
+def test_chat_enter_sends_and_shift_enter_breaks_line():
+    body = _js_function(read("app.js"), "function renderChat")
+    assert 'e.key === "Enter"' in body and "!e.shiftKey" in body and "isComposing" in body
+    assert "ctrlKey" not in body
+    assert 'id="confirm-dialog"' in read("index.html")
 
 
 def test_chat_session_switch_resets_chat_state():

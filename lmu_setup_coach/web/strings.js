@@ -72,7 +72,7 @@ const T = {
   originChat: "Origem: chat",
   chatTitle: "Chat com a IA",
   chatEmpty: "Pergunte sobre o setup ou conte o que você sentiu. A IA já conhece as voltas, as suas marcações e o setup desta sessão.",
-  chatPlaceholder: "Escreva sua pergunta…",
+  chatPlaceholder: "Escreva sua pergunta… (Enter envia, Shift+Enter quebra linha)",
   chatSend: "Enviar",
   chatThinking: (n) => `pensando… ${n} s`,
   chatRetry: "Tentar de novo",
