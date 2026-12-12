@@ -119,6 +119,30 @@ Como no plano original (seção 8): `LLMProvider`, DeepSeek (SDK `openai` com `b
 
 As chaves de DeepSeek/Gemini continuam configuráveis; o usuário escolhe o provedor ativo.
 
+### 5.7 Zebras e oportunidades de endurecer (decidido em 2026-12-12)
+
+O Felipe perguntou se a telemetria enxerga a reação do carro nas zebras (para ajustar os dampers) e se
+mostra quando o setup está conservador demais. Medido nas sessões reais de Watkins Glen (V5 e V6, 12 voltas):
+
+- `surface == 5` marca a roda na zebra (8% das amostras em movimento). `tire_load` vem **sempre zero** neste
+  build do jogo: não serve. O que separa zebra de asfalto é a velocidade da suspensão (p95 0,16 contra 0,07 m/s)
+  e a aceleração vertical filtrada (p95 2,7 contra 1,5 m/s²).
+- A perturbação depende da zebra, não do setup: C5 chega a 0,25–0,30 m/s e 3,9–4,1 m/s²; C6 e C7 ficam em
+  0,15–0,19 m/s; o resto, abaixo de 0,10 m/s e 2,6 m/s². V5 e V6 têm medianas iguais: a comparação V1 × V2 só
+  vai mostrar efeito quando o damper mudar de verdade.
+- A folga mínima no asfalto no setup atual é 15,4 mm na frente e 18,9 mm atrás, com limite de 15 mm: **não há
+  margem para descer o carro**, e a lista de oportunidades fica vazia. Isso é o resultado correto.
+
+Decisões:
+- **Zebra por curva e eixo** (suspensão p95 e vertical p95, só com a roda do eixo na zebra). Vira problema só se
+  a mediana das voltas passar de 0,20 m/s ou 3,5 m/s² em pelo menos 2 voltas. O remédio é amolecer o fast
+  damper do eixo (bump, depois rebound), um clique. É teoria de setup, como os outros dampers: a comparação confere.
+- **Oportunidades** ficam numa lista separada, nunca misturada aos problemas, sempre desmarcadas: descer a altura
+  de um eixo (folga mínima acima de 15 mm + 6 mm) e endurecer a mola de um eixo (sem contato com o batente e zebras
+  calmas, abaixo de 70% dos limites). Nenhuma contraria uma sensação marcada nem entra num eixo com problema de assoalho.
+  A telemetria mostra que há margem; se o carro fica mais rápido, só a comparação e a sensação dizem.
+- Fora do escopo: botão "instável na zebra", tire_load, pressão dos pneus.
+
 ## 6. Questões a validar na Fase 0 (spikes, com o jogo aberto)
 
 Mantêm-se Q1, Q2, Q4, Q5, Q6, Q7 do plano. Atualizações:
