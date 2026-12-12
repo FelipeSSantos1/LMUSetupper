@@ -90,6 +90,25 @@ button[aria-pressed="true"].ok { background: var(--good); color: #04140c; border
 .chip { padding: 1px 8px; font-size: 12px; border-radius: 999px; }
 #btn-save:disabled, #btn-suggest:disabled, #btn-suggest-ai:disabled { opacity: .5; cursor: default; }
 .origin { margin: 4px 0; font-size: 12px; color: var(--muted); }
+#chat { margin-top: 16px; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chat-log { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.chat-msg { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); white-space: pre-wrap; }
+.chat-msg.user { border-color: #35506b; }
+.chat-msg.error { border-color: var(--bad); background: #2a1717; }
+.chat-who { display: block; margin-bottom: 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.chat-action { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); white-space: normal; }
+.chat-action.refused { opacity: .6; border-style: dashed; }
+.chat-action.done { border-color: var(--good); }
+.chat-action p { margin: 2px 0; }
+.chat-thinking { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--muted); }
+.chat-spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: chat-spin 0.9s linear infinite; flex: none; }
+@keyframes chat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .chat-spinner { animation: none; border-top-color: var(--line); } }
+.chat-form { display: flex; gap: 8px; align-items: flex-end; }
+.chat-form textarea { flex: 1; min-height: 56px; resize: vertical; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+#chat details { margin-top: 10px; }
+.chat-archive-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; }
 .warn-note { color: var(--os); font-size: 12px; margin: 4px 0; }
 #ai-section { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 0; padding: 8px 12px 12px; }
 #ai-section select, #ai-section input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }

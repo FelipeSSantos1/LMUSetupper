@@ -148,7 +148,7 @@ def test_js_api_calls_match_server_routes():
             return lambda *a, **k: None
 
     routes = [(m, re.compile(rx + "$")) for m, rx, _ in _routes(Dummy())]
-    calls = re.findall(r'api(?:Retry)?\("(GET|POST|PUT)",\s*[`"](/api/[^`"?]*)[`"]', read("app.js"))
+    calls = re.findall(r'api(?:Retry)?\("(GET|POST|PUT|DELETE)",\s*[`"](/api/[^`"?]*)[`"]', read("app.js"))
     assert len(calls) >= 8, calls
     for method, path in calls:
         concrete = re.sub(r"\$\{[^}]*\}", "1", path)
@@ -240,7 +240,7 @@ def test_ai_privacy_text_mentions_gemini_free_tier():
 
 def test_ai_routes_are_called_from_the_page():
     js = read("app.js")
-    seen = set(re.findall(r'api(?:Retry)?\("(GET|POST|PUT)",\s*[`"](/api/ai[^`"?]*)[`"]', js))
+    seen = set(re.findall(r'api(?:Retry)?\("(GET|POST|PUT|DELETE)",\s*[`"](/api/ai[^`"?]*)[`"]', js))
     assert {("GET", "/api/ai"), ("PUT", "/api/ai/key"), ("POST", "/api/ai/test")} <= seen, seen
 
 
@@ -442,3 +442,57 @@ def test_corner_panel_has_unstable_on_kerb_buttons_that_stay_pressed():
     for key in ("zebraFeelUnstable", "zebraFeelTitle"):
         assert f"{key}:" in strings
     assert "T.feelingShown(T.zebraFeelName[corner.zebra_feeling])" in js and "zebraFeelName:" in strings
+
+
+# ---------- chat com a IA ----------
+
+
+def test_chat_panel_exists_between_suggestions_and_versions():
+    html = read("index.html")
+    assert html.index('id="suggestions"') < html.index('id="chat"') < html.index('id="versions"')
+
+
+def test_chat_strings_exist():
+    strings = read("strings.js")
+    for key in ("chatTitle", "chatPlaceholder", "chatSend", "chatThinking", "chatRetry", "chatNew", "chatNewConfirm",
+                "chatArchived", "chatDeleteForever", "chatDeleteConfirm", "chatPrivacy", "chatConfirm", "chatRefused",
+                "chatBack", "originChat", "chatActionFeeling", "chatFeelName"):
+        assert re.search(rf"\b{key}\s*:", strings), key
+    assert "pensando…" in strings
+
+
+def test_chat_loading_indicator_is_wired():
+    js, css = read("app.js"), read("style.css")
+    assert "startedAt" in js and "setInterval" in js and "clearInterval" in js and "T.chatThinking(" in js
+    assert 'role: "status"' in _js_function(js, "function renderChat")
+    assert "@keyframes" in css and ".chat-spinner" in css and "prefers-reduced-motion" in css
+
+
+def test_chat_send_disables_send_and_new_while_busy():
+    body = _js_function(read("app.js"), "function renderChat")
+    assert "chat.busy" in body and body.count("disabled") >= 2
+
+
+def test_chat_sends_open_lap_and_never_for_virtual():
+    send = _js_function(read("app.js"), "async function sendChat")
+    assert "state.virtual" in send and "state.detail" in send and "lap" in send
+
+
+def test_chat_cards_use_apply_endpoint_and_refresh_suggestions():
+    js = read("app.js")
+    apply_fn = _js_function(js, "async function applyAction")
+    assert "/apply" in apply_fn and "state.suggestion = " in apply_fn and "renderSuggestions()" in apply_fn
+    assert "loadLap(" in apply_fn  # a sensação confirmada aparece no mapa
+    assert "T.originChat" in _js_function(js, "function renderSuggestions")
+
+
+def test_chat_archive_actions_confirm_before_destroying():
+    js = read("app.js")
+    assert "confirm(T.chatNewConfirm)" in _js_function(js, "async function newChat")
+    assert "confirm(T.chatDeleteConfirm)" in _js_function(js, "async function deleteArchived")
+    assert '"DELETE"' in _js_function(js, "async function deleteArchived")
+
+
+def test_chat_session_switch_resets_chat_state():
+    init = _js_function(read("app.js"), "function init")
+    assert "loadChat" in init or "resetChat" in init
