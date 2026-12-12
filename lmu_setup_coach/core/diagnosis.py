@@ -115,11 +115,17 @@ def diagnose(
                     ev = f"patinação {float(np.median(spins)) * 100:.0f}% (máximo {settings.wheelspin_max * 100:.0f}%)"
                     out.append(Problem("tracao", c, ph, "patinacao", "dados", DATA_WEIGHT, ev, vmin))
 
+        zebra_felt = felt.get((c, "zebra"))
         for axle in AXLES:
             k = kerbs.get((c, axle))
-            if k is not None and k.laps >= settings.kerb_min_laps and is_strong(k, settings):
-                name = "dianteira" if axle == "front" else "traseira"
-                ev = (f"zebra {name}: {k.vel:.2f} m/s na suspensão, {k.vert:.1f} m/s² vertical "
-                      f"(limites {settings.kerb_vel_max:.2f} m/s / {settings.kerb_vert_max:.1f} m/s²)")
+            if k is None:
+                continue  # sem dado de zebra nesse eixo: nada a medir nem a ajustar
+            name = "dianteira" if axle == "front" else "traseira"
+            measured = f"{k.vel:.2f} m/s na suspensão, {k.vert:.1f} m/s² vertical"
+            if zebra_felt == "instavel":  # a sensação vale mais que os dados, como no balanço
+                out.append(Problem("zebra", c, "zebra", f"zebra_{name}", "sensacao", FEELING_WEIGHT,
+                                   f"você: instável na zebra ({name}: {measured})", vmin))
+            elif zebra_felt is None and k.laps >= settings.kerb_min_laps and is_strong(k, settings):
+                ev = f"zebra {name}: {measured} (limites {settings.kerb_vel_max:.2f} m/s / {settings.kerb_vert_max:.1f} m/s²)"
                 out.append(Problem("zebra", c, "zebra", f"zebra_{name}", "dados", DATA_WEIGHT, ev, vmin))
     return out

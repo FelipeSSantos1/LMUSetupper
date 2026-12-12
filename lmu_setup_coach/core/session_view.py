@@ -155,7 +155,8 @@ def lap_detail(session_dir: Path, app_dir: Path, lap: int) -> dict:
         kerb = {a: (None if getattr(cs.kerb, a) is None else
                     {"vel": _num(getattr(cs.kerb, a).susp_vel_p95), "vert": _num(getattr(cs.kerb, a).vert_p95)})
                 for a in ("front", "rear")}
-        corners.append({"n": cs.corner, "brake_point_m": _num(cs.brake_point_m), "phases": phases, "kerb": kerb})
+        corners.append({"n": cs.corner, "brake_point_m": _num(cs.brake_point_m), "phases": phases, "kerb": kerb,
+                        "zebra_feeling": feelings.get(cs.corner, {}).get("zebra")})
     return {"lap": lap, "lap_time": _num(found.lap_time), "setup_label": found.setup_label, "corners": corners}
 
 

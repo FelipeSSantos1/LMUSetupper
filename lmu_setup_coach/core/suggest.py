@@ -12,7 +12,7 @@ import numpy as np
 from .active_setup import INDEX_MISMATCH_KEYS
 from .diagnosis import Problem, diagnose, felt_map, select_laps
 from .feelings import load_feelings
-from .kerb import kerb_rows
+from .kerb import kerb_by_corner, kerb_rows
 from .known_ranges import known_ranges
 from .neutral_zone import NeutralZone, compute_zone, zone_path
 from .opportunities import axle_margins, find_opportunities
@@ -139,6 +139,11 @@ def suggest_for_session(
 
     feelings = load_feelings(session_dir)
     problems = diagnose(laps, zone, feelings, settings)
+    with_kerb = {c for c, _ in kerb_by_corner(laps)}
+    for (c, ph), f in sorted(felt_map(laps, feelings).items()):
+        if ph == "zebra" and f == "instavel" and c not in with_kerb:
+            warnings.append(f"C{c}: você marcou instável na zebra, mas não há dados de zebra nessa curva nas voltas "
+                            "analisadas; o app não sabe qual eixo ajustar")
     ranges = known_ranges(app_dir, Path(settings.setups_root), base_doc.vehicle_class)
     proposals = propose(problems, base_doc, ranges, settings)
     margins = axle_margins(laps)

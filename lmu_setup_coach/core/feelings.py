@@ -9,10 +9,12 @@ from typing import Literal
 
 from .atomic import atomic_write_text
 
-Feeling = Literal["understeer", "oversteer", "neutro"]  # neutro = "ok": a fase foi boa
+Feeling = Literal["understeer", "oversteer", "neutro", "instavel"]  # neutro = "ok": a fase foi boa
 Intent = Literal["mais_rotacao", "menos_rotacao"]
 FEELINGS = ("understeer", "oversteer", "neutro")
 PHASES = ("entrada", "meio", "saida")
+ZEBRA = "zebra"  # "fase" especial: como o carro ficou na zebra da curva (instavel ou neutro = ok)
+ZEBRA_FEELINGS = ("instavel", "neutro")
 
 Feelings = dict[int, dict[int, dict[str, Feeling]]]
 
@@ -41,10 +43,11 @@ def load_feelings(session_dir: Path) -> Feelings:
 
 
 def set_feeling(session_dir: Path, lap: int, corner: int, phase: str, feeling: Feeling | None) -> None:
-    if phase not in PHASES:
+    if phase not in (*PHASES, ZEBRA):
         raise ValueError(f"fase inválida: {phase}")
-    if feeling is not None and feeling not in FEELINGS:
-        raise ValueError(f"sensação inválida: {feeling}")
+    allowed = ZEBRA_FEELINGS if phase == ZEBRA else FEELINGS
+    if feeling is not None and feeling not in allowed:
+        raise ValueError(f"sensação inválida para {phase}: {feeling}")
     data = load_feelings(session_dir)
     if feeling is None:
         data.get(lap, {}).get(corner, {}).pop(phase, None)
@@ -59,6 +62,6 @@ def set_feeling(session_dir: Path, lap: int, corner: int, phase: str, feeling: F
 
 def intent_of(feeling: Feeling) -> Intent | None:
     """O que a sensação pede; 'neutro' não pede nada (e vale mais que os dados da fase)."""
-    if feeling == "neutro":
+    if feeling in ("neutro", "instavel"):
         return None
     return "mais_rotacao" if feeling == "understeer" else "menos_rotacao"

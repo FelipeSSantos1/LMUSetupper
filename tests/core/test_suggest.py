@@ -286,3 +286,12 @@ def test_unknown_new_click_says_which_position_it_came_from():
     r = NS(ranges={}, base_doc=_doc_with("4.5 deg", 4))
     old, new = describe_change(r, NS(section="S", key="K", old_index=4, new_index=2))
     assert (old, new) == ("4.5 deg", "posição 2 (era 4)")
+
+
+def test_unstable_on_a_corner_without_kerb_data_is_warned(env):
+    session, app, settings, _ = env
+    r0 = suggest_for_session(session, app, settings)
+    without = next(n for n in range(1, 60) if not any(k["corner"] == n for k in r0.kerb))
+    set_feeling(session, 1, without, "zebra", "instavel")
+    r = suggest_for_session(session, app, settings)
+    assert any(f"C{without}" in w and "zebra" in w for w in r.warnings)

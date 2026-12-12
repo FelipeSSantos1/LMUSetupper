@@ -16,7 +16,7 @@ from .core.advisor import ask
 from .core.opportunities import find_opportunities
 from .core.atomic import atomic_write_text
 from .core.compare import compare_by_id, previous_version
-from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
+from .core.feelings import FEELINGS, PHASES, ZEBRA, ZEBRA_FEELINGS, load_feelings, set_feeling
 from .core.llm import PROVIDERS, KeyStore, ProviderError, make_provider
 from .core.llm.check import check_connection
 from .core.recording_service import RecorderStatus, RecordingService
@@ -179,10 +179,10 @@ class CoachApi:
             laps = {l["lap"] for l in read_meta(d)["laps"]}
             if lap not in laps:
                 raise ApiError(404, f"volta {lap} não existe nesta sessão")
-            if phase not in PHASES:
+            if phase not in (*PHASES, ZEBRA):
                 raise ApiError(422, f"fase inválida: {phase}")
-            if feeling is not None and feeling not in FEELINGS:
-                raise ApiError(422, f"sensação inválida: {feeling}")
+            if feeling is not None and feeling not in (ZEBRA_FEELINGS if phase == ZEBRA else FEELINGS):
+                raise ApiError(422, f"sensação inválida para {phase}: {feeling}")
             if not isinstance(corner, int) or isinstance(corner, bool) or corner < 1:
                 raise ApiError(422, f"curva inválida: {corner}")
             set_feeling(d, lap, corner, phase, feeling)

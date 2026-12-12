@@ -33,6 +33,7 @@ Regras:
 - "effect_of_plus_1" diz o que +1 clique faz em cada fase da curva; invertido para -1.
 - Nunca contrarie uma sensação do piloto ("feelings"): understeer pede mais rotação, oversteer pede menos rotação.
 - Quando a sensação do piloto numa fase contraria os dados de outras curvas, a sensação decide a direção da fase: atenda-a se houver um ajuste viável no catálogo, mesmo que isso mexa em curvas que os dados mostram de outro lado. "problems" já vem sem os dados que uma sensação anulou.
+- Uma sensação com "phase": "zebra" é o piloto dizendo que o carro ficou instável na zebra dessa curva: ela vale mais que os dados e vira um problema "zebra_dianteira" ou "zebra_traseira" em "problems"; atenda-a com o fast bump ou fast rebound mais macio do eixo.
 - "felt_ok" lista as curvas e fases que o piloto marcou como boas: não mexa em nada por causa delas, mesmo que os dados mostrem um desvio.
 - Em "balance_deg", positivo é understeer e negativo é oversteer; "side" já compara com a zona neutra do piloto.
 - Em "corners", "side" é o lado que o piloto fez na maioria das voltas e "votes" conta as voltas de cada lado; "balance_deg" é a mediana.

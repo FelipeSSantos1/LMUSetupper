@@ -432,3 +432,13 @@ def test_proposal_line_shows_signed_clicks_and_explains_the_signs():
     strings = (WEB / "strings.js").read_text("utf-8")
     assert "T.proposalClicks(p.delta)" in js and "T.clicksHint" in js
     assert "proposalClicks:" in strings and "clicksHint:" in strings and "≈" in strings
+
+
+def test_corner_panel_has_unstable_on_kerb_buttons_that_stay_pressed():
+    js = (WEB / "app.js").read_text("utf-8")
+    strings = (WEB / "strings.js").read_text("utf-8")
+    assert "function zebraButtons" in js and 'setFeeling(cornerNumber, "zebra"' in js
+    assert '"instavel"' in js and "zebra_feeling" in js
+    for key in ("zebraFeelUnstable", "zebraFeelTitle"):
+        assert f"{key}:" in strings
+    assert "T.feelingShown(T.zebraFeelName[corner.zebra_feeling])" in js and "zebraFeelName:" in strings

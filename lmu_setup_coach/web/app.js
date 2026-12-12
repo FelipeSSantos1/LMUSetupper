@@ -371,7 +371,7 @@ function worstSide(corner) {
 }
 
 function hasFeeling(corner) {
-  return PHASES.some((name) => corner.phases[name].feeling != null);
+  return PHASES.some((name) => corner.phases[name].feeling != null) || corner.zebra_feeling != null;
 }
 
 function renderSummary() {
@@ -470,7 +470,22 @@ function renderPanel() {
       h("th", {}, ""), h("th", {}, T.balance), h("th", {}, T.minSpeed),
       h("th", {}, T.wheelspin), h("th", {}, T.floor), h("th", {}, T.feel))),
     h("tbody", {}, rows)),
-    ...(kerbLines.length ? kerbLines : [h("p", { class: "kerb muted" }, T.kerbNone)]));
+    ...(kerbLines.length ? kerbLines : [h("p", { class: "kerb muted" }, T.kerbNone)]),
+    h("div", { class: "zebra-feel" },
+      h("span", { class: "muted" }, T.zebraFeelTitle),
+      detail.virtual
+        ? h("span", {}, corner.zebra_feeling ? T.feelingShown(T.zebraFeelName[corner.zebra_feeling]) : T.none)
+        : zebraButtons(corner.n, corner.zebra_feeling)));
+}
+
+function zebraButtons(cornerNumber, current) {
+  const button = (label, value, cls) => h("button", {
+    type: "button", class: cls, "aria-pressed": String(current === value),
+    onclick: () => setFeeling(cornerNumber, "zebra", current === value ? null : value),
+  }, label);
+  return h("div", { class: "feel-buttons" },
+    button(T.zebraFeelUnstable, "instavel", "unstable"),
+    button(T.feelOk, "neutro", "ok"));
 }
 
 function feelButtons(cornerNumber, phase, current) {
@@ -500,7 +515,8 @@ function setFeeling(cornerNumber, phase, feeling) {
       return;
     }
     const corner = now.corners.find((c) => c.n === cornerNumber);
-    if (corner) corner.phases[phase].feeling = feeling;
+    if (corner && phase === "zebra") corner.zebra_feeling = feeling;
+    else if (corner) corner.phases[phase].feeling = feeling;
     renderMinimap();
     renderPanel();
   });

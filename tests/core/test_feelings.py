@@ -31,3 +31,25 @@ def test_neutro_is_a_real_mark_and_has_no_intent(tmp_path):
     assert intent_of("neutro") is None
     set_feeling(tmp_path, 1, 7, "entrada", None)
     assert load_feelings(tmp_path) == {}
+
+
+# --- "instável na zebra" (Plano 8) ------------------------------------------------
+
+
+def test_zebra_phase_takes_only_unstable_or_ok(tmp_path):
+    import pytest
+
+    set_feeling(tmp_path, 3, 5, "zebra", "instavel")
+    set_feeling(tmp_path, 3, 6, "zebra", "neutro")
+    assert load_feelings(tmp_path) == {3: {5: {"zebra": "instavel"}, 6: {"zebra": "neutro"}}}
+    for bad in ("understeer", "oversteer"):
+        with pytest.raises(ValueError):
+            set_feeling(tmp_path, 3, 5, "zebra", bad)
+    with pytest.raises(ValueError):
+        set_feeling(tmp_path, 3, 5, "meio", "instavel")  # instável só vale para a zebra
+    set_feeling(tmp_path, 3, 5, "zebra", None)
+    assert 5 not in load_feelings(tmp_path)[3]
+
+
+def test_unstable_has_no_rotation_intent():
+    assert intent_of("instavel") is None

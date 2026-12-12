@@ -102,3 +102,46 @@ def test_zebra_problem_needs_two_laps_and_a_limit():
     assert diagnose([lap(i, [_kerb_corner(5, front=soft)]) for i in (1, 2)], Z, {}, S) == []
     (r,) = diagnose([lap(i, [_kerb_corner(5, rear=strong)]) for i in (1, 2)], Z, {}, S)
     assert r.kind == "zebra_traseira"
+
+
+def _kerb_laps(front=None, rear=None, n=3):
+    return [lap(i, [_kerb_corner(5, front=front, rear=rear)]) for i in range(1, n + 1)]
+
+
+def test_unstable_on_kerb_becomes_a_felt_problem_that_beats_calm_data():
+    from lmu_setup_coach.core.corner_stats import AxleKerb
+
+    calm = AxleKerb(0.10, 1.5, 40)
+    laps = _kerb_laps(front=calm)
+    felt = {1: {5: {"zebra": "instavel"}}}
+    (p,) = diagnose(laps, Z, felt, S)
+    assert (p.category, p.corner, p.phase, p.kind, p.source, p.weight) == ("zebra", 5, "zebra", "zebra_dianteira", "sensacao", 2.0)
+    assert p.evidence.startswith("você: instável na zebra") and "0.10 m/s" in p.evidence
+    assert diagnose(laps, Z, {}, S) == []  # sem a marca, a zebra calma não é problema
+
+
+def test_unstable_counts_even_with_a_single_kerb_lap_and_both_axles():
+    from lmu_setup_coach.core.corner_stats import AxleKerb
+
+    laps = _kerb_laps(front=AxleKerb(0.12, 1.8, 30), rear=AxleKerb(0.30, 4.0, 30), n=1)
+    ps = diagnose(laps, Z, {1: {5: {"zebra": "instavel"}}}, S)
+    assert sorted(p.kind for p in ps) == ["zebra_dianteira", "zebra_traseira"] and all(p.source == "sensacao" for p in ps)
+
+
+def test_ok_on_kerb_beats_strong_data():
+    from lmu_setup_coach.core.corner_stats import AxleKerb
+
+    laps = _kerb_laps(front=AxleKerb(0.25, 4.0, 40))
+    assert len(diagnose(laps, Z, {}, S)) == 1
+    assert diagnose(laps, Z, {1: {5: {"zebra": "neutro"}}}, S) == []
+
+
+def test_unstable_without_kerb_data_makes_no_problem():
+    laps = [lap(i, [corner(5)]) for i in (1, 2, 3)]
+    assert diagnose(laps, Z, {1: {5: {"zebra": "instavel"}}}, S) == []
+
+
+def test_zebra_feeling_does_not_disturb_the_balance_phases():
+    laps = [lap(i, [corner(1, meio=phase(1.2))]) for i in (1, 2)]
+    ps = diagnose(laps, Z, {1: {1: {"zebra": "neutro", "meio": "understeer"}}}, S)
+    assert kinds(ps) == [(1, "meio", "mais_rotacao", "sensacao")]

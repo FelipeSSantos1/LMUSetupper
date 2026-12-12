@@ -850,3 +850,41 @@ def test_proposal_payload_has_signed_clicks_and_readable_values(api):
     for p in out["proposals"]:
         assert p["delta"] in (-2, -1, 1, 2) and abs(p["delta"]) == p["clicks"]
         assert not p["new"].startswith("#") and p["new"] != p["old"], p
+
+
+def test_set_feeling_accepts_unstable_only_on_the_zebra_phase(api):
+    out = api.set_feeling(SID, 1, 5, "zebra", "instavel")
+    assert out["5"]["zebra"] == "instavel"
+    assert api.set_feeling(SID, 1, 5, "zebra", "neutro")["5"]["zebra"] == "neutro"
+    assert api.set_feeling(SID, 1, 5, "zebra", None).get("5", {}) == {}
+    for phase, feeling in (("zebra", "understeer"), ("meio", "instavel"), ("zebra", "oversteer")):
+        with pytest.raises(ApiError) as e:
+            api.set_feeling(SID, 1, 5, phase, feeling)
+        assert _status(e) == 422
+
+
+def test_lap_and_virtual_carry_the_zebra_feeling(api):
+    laps = api.virtual(SID)["laps"]
+    api.set_feeling(SID, laps[0], 5, "zebra", "instavel")
+    corner = next(c for c in api.lap(SID, laps[0])["corners"] if c["n"] == 5)
+    assert corner["zebra_feeling"] == "instavel"
+    other = next(c for c in api.lap(SID, laps[1])["corners"] if c["n"] == 5)
+    assert other["zebra_feeling"] is None
+    v = next(c for c in api.virtual(SID)["corners"] if c["n"] == 5)
+    assert v["zebra_feeling"] == "instavel"
+    json.dumps([corner, v], allow_nan=False)
+
+
+def test_unstable_mark_reaches_the_suggestions_as_a_zebra_problem(api):
+    api.put_settings({"kerb_vert_max": 99.0, "kerb_vel_max": 99.0})  # sem zebra "forte" pelos dados
+    laps = api.virtual(SID)["laps"]
+    out0 = api.suggest(SID)
+    kerb_corner = next((k["corner"] for k in out0["kerb"]), None)
+    assert kerb_corner is not None
+    api.set_feeling(SID, laps[0], kerb_corner, "zebra", "instavel")
+    out = api.suggest(SID)
+    text = json.dumps(out, ensure_ascii=False)
+    # vira proposta (com o motivo "instável na zebra") ou, sem faixa do damper, "sem ajuste nesta rodada"
+    assert "instável na zebra" in text or any(
+        u["corner"] == kerb_corner and u["phase"] == "zebra" for u in out["unaddressed"]), out["unaddressed"]
+    assert "instável na zebra" not in json.dumps(out0, ensure_ascii=False)  # antes da marca, nada disso

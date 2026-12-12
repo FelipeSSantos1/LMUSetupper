@@ -360,7 +360,7 @@ def cmd_compare(a) -> int:
 def cmd_feel(a) -> int:
     import json as _json
 
-    from .core.feelings import FEELINGS, PHASES, load_feelings, set_feeling
+    from .core.feelings import FEELINGS, PHASES, ZEBRA, ZEBRA_FEELINGS, load_feelings, set_feeling
 
     session = Path(a.session)
     meta_path = session / "session.json"
@@ -372,11 +372,12 @@ def cmd_feel(a) -> int:
     if not (corner.startswith("C") and corner[1:].isdigit()):
         print(f"Curva inválida: {a.corner} (use C1, C2, ...)", file=sys.stderr)
         return 2
-    if a.phase not in PHASES:
-        print(f"Fase inválida: {a.phase} (use {', '.join(PHASES)})", file=sys.stderr)
+    if a.phase not in (*PHASES, ZEBRA):
+        print(f"Fase inválida: {a.phase} (use {', '.join((*PHASES, ZEBRA))})", file=sys.stderr)
         return 2
-    if a.feeling not in (*FEELINGS, "ok", "limpar"):
-        print(f"Sensação inválida: {a.feeling} (use understeer, oversteer, ok ou limpar)", file=sys.stderr)
+    allowed = (*(ZEBRA_FEELINGS if a.phase == ZEBRA else FEELINGS), "ok", "limpar")
+    if a.feeling not in allowed:
+        print(f"Sensação inválida para {a.phase}: {a.feeling} (use {', '.join(allowed)})", file=sys.stderr)
         return 2
     if a.lap not in laps:
         print(f"Volta {a.lap} não existe nesta sessão.", file=sys.stderr)

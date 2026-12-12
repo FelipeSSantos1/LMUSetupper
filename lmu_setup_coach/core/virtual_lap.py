@@ -60,7 +60,7 @@ def virtual_lap(laps: list[LapAnalysis], zone: NeutralZone | None, feelings: dic
         kerb = {a: (None if (number, a) not in kerbs else {"vel": kerbs[(number, a)].vel, "vert": kerbs[(number, a)].vert})
                 for a in ("front", "rear")}
         corners.append({"n": number, "brake_point_m": _median([cs.brake_point_m for cs in per_lap]), "phases": phases,
-                        "kerb": kerb})
+                        "kerb": kerb, "zebra_feeling": felt.get((number, "zebra"))})
     return {
         "lap": None,
         "virtual": True,
