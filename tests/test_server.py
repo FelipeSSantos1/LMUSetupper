@@ -86,6 +86,30 @@ class FakeApi:
         self.calls.append(("save", suggestion_id, accept))
         return {"name": "N_V2"}
 
+    def chat(self, sid):
+        self.calls.append(("chat", sid))
+        return {"messages": [], "archived": [], "busy": False}
+
+    def chat_send(self, sid, text, lap=None, retry=False):
+        self.calls.append(("chat_send", sid, text, lap, retry))
+        return {"messages": [], "error": None, "note": None}
+
+    def chat_apply(self, sid, message_id, action_id):
+        self.calls.append(("chat_apply", sid, message_id, action_id))
+        return {"action": {"status": "confirmada"}}
+
+    def chat_new(self, sid):
+        self.calls.append(("chat_new", sid))
+        return {"messages": [], "archived": []}
+
+    def chat_archive(self, sid, archive_id):
+        self.calls.append(("chat_archive", sid, archive_id))
+        return {"id": archive_id, "messages": []}
+
+    def chat_archive_delete(self, sid, archive_id):
+        self.calls.append(("chat_archive_delete", sid, archive_id))
+        return {"archived": []}
+
     def get_settings(self):
         return {"max_changes": 3}
 
@@ -420,3 +444,32 @@ def test_exclude_lap_route_needs_token_and_json(srv):
 def test_virtual_lap_route(srv):
     assert jreq(srv, "GET", "/api/sessions/s1/virtual") == (200, {"virtual": True, "lap": None})
     assert ("virtual", "s1") in srv.fake.calls
+
+
+def test_chat_routes_call_the_api(srv):
+    assert jreq(srv, "GET", "/api/sessions/s1/chat")[0] == 200
+    st, _ = jreq(srv, "POST", "/api/sessions/s1/chat", {"text": "oi", "lap": 3, "retry": True}, JSON_H)
+    assert st == 200 and ("chat_send", "s1", "oi", 3, True) in srv.fake.calls
+    jreq(srv, "POST", "/api/sessions/s1/chat", {"text": "sem volta"}, JSON_H)
+    assert ("chat_send", "s1", "sem volta", None, False) in srv.fake.calls
+    assert jreq(srv, "POST", "/api/sessions/s1/chat/actions/m1/a1/apply", {}, JSON_H)[0] == 200
+    assert ("chat_apply", "s1", "m1", "a1") in srv.fake.calls
+    assert jreq(srv, "POST", "/api/sessions/s1/chat/new", {}, JSON_H)[0] == 200
+    assert jreq(srv, "GET", "/api/sessions/s1/chat/archive/chat_20261212_101500")[0] == 200
+    assert ("chat_archive", "s1", "chat_20261212_101500") in srv.fake.calls
+
+
+def test_chat_routes_require_token_and_json_for_post_and_delete(srv):
+    for method, path in (("POST", "/api/sessions/s1/chat"), ("POST", "/api/sessions/s1/chat/new"),
+                         ("POST", "/api/sessions/s1/chat/actions/m1/a1/apply"),
+                         ("DELETE", "/api/sessions/s1/chat/archive/chat_20261212_101500")):
+        assert jreq(srv, method, path, {}, {"Content-Type": "application/json"})[0] == 403  # sem token
+        assert jreq(srv, method, path, {}, {"X-Coach-Token": TOKEN})[0] == 403  # sem JSON
+        assert jreq(srv, method, path, {}, {"Content-Type": "application/json", "X-Coach-Token": "errado"})[0] == 403
+    assert not any(c[0].startswith("chat") for c in srv.fake.calls)
+
+
+def test_delete_route_removes_the_archive(srv):
+    st, body = jreq(srv, "DELETE", "/api/sessions/s1/chat/archive/chat_20261212_101500", {}, JSON_H)
+    assert st == 200 and body == {"archived": []}
+    assert ("chat_archive_delete", "s1", "chat_20261212_101500") in srv.fake.calls

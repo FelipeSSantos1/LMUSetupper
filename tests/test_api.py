@@ -888,3 +888,232 @@ def test_unstable_mark_reaches_the_suggestions_as_a_zebra_problem(api):
     assert "instável na zebra" in text or any(
         u["corner"] == kerb_corner and u["phase"] == "zebra" for u in out["unaddressed"]), out["unaddressed"]
     assert "instável na zebra" not in json.dumps(out0, ensure_ascii=False)  # antes da marca, nada disso
+
+
+# ---------- chat com a IA ----------
+
+import threading  # noqa: E402
+
+from lmu_setup_coach.core.feelings import load_feelings  # noqa: E402
+
+
+class ChatProvider:
+    id = "falso"
+
+    def __init__(self, *script):
+        self.script = list(script)
+        self.calls = []
+        self.entered = threading.Event()
+        self.release = None
+
+    def complete(self, system, user):
+        self.calls.append((system, user))
+        self.entered.set()
+        if self.release is not None:
+            assert self.release.wait(10)
+        item = self.script.pop(0) if self.script else "Certo."
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _reply(text, actions=None):
+    return text if actions is None else f"{text}\n```acoes\n{json.dumps({'actions': actions})}\n```"
+
+
+def _valid_laps(api):
+    return [l["lap"] for l in api.session(SID)["laps"] if l["valid"]]
+
+
+FEEL = {"kind": "feeling", "corner": 3, "phase": "meio", "feeling": "oversteer"}
+CHANGE = {"kind": "change", "param": "front_arb", "delta": -1, "reason": "C3 meio: understeer", "corners": ["C3 meio"]}
+
+
+def _chat(ai, *script):
+    ai["provider"] = ChatProvider(*script)
+    return ai["api"], ai["provider"]
+
+
+def test_chat_send_answers_and_stores_both_messages(ai):
+    api, prov = _chat(ai, "A C3 está equilibrada.")
+    out = api.chat_send(SID, "como está a C3?", lap=1)
+    assert [m["role"] for m in out["messages"]] == ["user", "assistant"]
+    assert out["messages"][1]["text"] == "A C3 está equilibrada." and out["error"] is None
+    assert api.chat(SID)["messages"] == out["messages"]
+    system, user = prov.calls[0]
+    ctx = json.loads(user)
+    assert ctx["question"] == "como está a C3?" and ctx["history"] == [] and ctx["context"]["open_lap"] == 1
+
+
+def test_chat_send_parses_actions_into_pending_cards(ai):
+    api, _ = _chat(ai, _reply("Vale tentar.", [FEEL, CHANGE]))
+    out = api.chat_send(SID, "o que faço?", lap=_valid_laps(api)[0])
+    acts = out["messages"][-1]["actions"]
+    assert [(a["kind"], a["status"]) for a in acts] == [("feeling", "pendente"), ("change", "pendente")]
+    assert acts[1]["args"]["label"] == "Barra estabilizadora dianteira" and acts[1]["args"]["delta"] == -1
+    assert "acoes" not in out["messages"][-1]["text"]
+
+
+def test_one_bad_action_does_not_drop_the_others(ai):
+    bad = {**FEEL, "lap": 99}
+    api, _ = _chat(ai, _reply("Ok.", [bad, CHANGE, {"kind": "voar"}]))
+    acts = api.chat_send(SID, "x")["messages"][-1]["actions"]
+    assert [a["status"] for a in acts] == ["recusada", "pendente", "recusada"]
+    assert "volta" in acts[0]["error"] and acts[2]["error"]
+
+
+def test_broken_actions_block_returns_text_and_note(ai):
+    api, _ = _chat(ai, "Resposta.\n```acoes\n{quebrado\n```")
+    out = api.chat_send(SID, "x")
+    assert out["note"] == "não consegui ler as ações" and out["messages"][-1]["actions"] == []
+    assert out["messages"][-1]["text"].startswith("Resposta.")
+
+
+@pytest.mark.parametrize("text", ["", "   ", 5, None, "x" * 4001])
+def test_chat_send_rejects_empty_and_too_long_text(ai, text):
+    api, prov = _chat(ai)
+    with pytest.raises(ApiError) as e:
+        api.chat_send(SID, text)
+    assert e.value.status == 422 and prov.calls == [] and api.chat(SID)["messages"] == []
+
+
+def test_provider_failure_stores_error_and_retry_does_not_duplicate_the_question(ai):
+    api, prov = _chat(ai, ProviderError("sem rede"))
+    out = api.chat_send(SID, "pergunta")
+    assert out["error"] == "sem rede" and [m["role"] for m in out["messages"]] == ["user", "error"]
+    prov.script = ["Agora sim."]
+    out = api.chat_send(SID, "ignorado", retry=True)
+    assert [m["role"] for m in out["messages"]] == ["user", "assistant"] and out["error"] is None
+    assert out["messages"][0]["text"] == "pergunta"
+    assert json.loads(prov.calls[-1][1])["history"] == []
+    with pytest.raises(ApiError) as e:
+        api.chat_send(SID, "x", retry=True)  # não há erro para repetir
+    assert e.value.status == 422
+
+
+def test_error_text_never_contains_the_key_or_paths(ai):
+    api, _ = _chat(ai, RuntimeError("sk-SEGREDO C:\\Users\\felip\\x.svm"))
+    out = api.chat_send(SID, "x")
+    assert "sk-SEGREDO" not in json.dumps(out) and "felip" not in json.dumps(out)
+    assert out["error"]
+
+
+def test_send_while_busy_is_409_and_new_chat_while_busy_is_409(ai):
+    api, prov = _chat(ai, "Pronto.")
+    prov.release = threading.Event()
+    t = threading.Thread(target=lambda: api.chat_send(SID, "primeira"))
+    t.start()
+    assert prov.entered.wait(10)
+    try:
+        assert api.chat(SID)["busy"] is True
+        for call in (lambda: api.chat_send(SID, "segunda"), lambda: api.chat_new(SID)):
+            with pytest.raises(ApiError) as e:
+                call()
+            assert e.value.status == 409
+    finally:
+        prov.release.set()
+        t.join(10)
+    assert api.chat(SID)["busy"] is False and len(api.chat(SID)["messages"]) == 2
+
+
+def _first_action(out, kind):
+    msg = out["messages"][-1]
+    return msg["id"], next(a["id"] for a in msg["actions"] if a["kind"] == kind)
+
+
+def test_apply_feeling_marks_the_lap_and_is_idempotent(ai):
+    api, _ = _chat(ai, _reply("Ok.", [FEEL]))
+    lap = _valid_laps(api)[0]
+    out = api.chat_send(SID, "x", lap=lap)
+    mid, aid = _first_action(out, "feeling")
+    res = api.chat_apply(SID, mid, aid)
+    assert res["action"]["status"] == "confirmada"
+    assert load_feelings(api._session_dir(SID))[lap][3]["meio"] == "oversteer"
+    again = api.chat_apply(SID, mid, aid)
+    assert again["action"]["status"] == "confirmada"
+    assert api.chat(SID)["messages"][-1]["actions"][0]["status"] == "confirmada"
+
+
+def test_apply_change_adds_to_the_chat_suggestion_and_saves_a_version(ai):
+    api, _ = _chat(ai, _reply("Ok.", [CHANGE]))
+    api.set_feeling(SID, 1, 3, "meio", "understeer")
+    out = api.chat_send(SID, "x")
+    mid, aid = _first_action(out, "change")
+    res = api.chat_apply(SID, mid, aid)
+    sug = res["suggestion"]
+    assert sug["origin"] == "chat" and [p["label"] for p in sug["proposals"]] == ["Barra estabilizadora dianteira"]
+    saved = api.save_suggestion(sug["id"], [0])
+    assert saved["name"].endswith("_V2") and _versions(api)
+    meta = json.loads((_setups(api) / f"{saved['name']}.json").read_text("utf-8"))
+    assert {c["origin"] for c in meta["changes"]} == {"chat"}
+
+
+def test_apply_beyond_max_changes_is_422_and_stays_pending(ai):
+    api, _ = _chat(ai)
+    api.put_settings({"max_changes": 1})
+    other = {"kind": "change", "param": "rear_arb", "delta": 1, "reason": "x", "corners": ["C3 meio"]}
+    api.set_feeling(SID, 1, 3, "meio", "understeer")
+    ai["provider"].script = [_reply("Ok.", [CHANGE, other])]
+    out = api.chat_send(SID, "x")
+    msg = out["messages"][-1]
+    ids = [a["id"] for a in msg["actions"] if a["status"] == "pendente"]
+    api.chat_apply(SID, msg["id"], ids[0])
+    with pytest.raises(ApiError) as e:
+        api.chat_apply(SID, msg["id"], ids[1])
+    assert e.value.status == 422
+    assert api.chat(SID)["messages"][-1]["actions"][1]["status"] == "pendente"
+
+
+def test_apply_refused_action_is_409_and_unknown_is_404(ai):
+    api, _ = _chat(ai, _reply("Ok.", [{**FEEL, "lap": 99}]))
+    out = api.chat_send(SID, "x")
+    mid, aid = _first_action(out, "feeling")
+    for args, status in (((mid, aid), 409), (("nada", aid), 404), ((mid, "zz"), 404)):
+        with pytest.raises(ApiError) as e:
+            api.chat_apply(SID, *args)
+        assert e.value.status == status
+
+
+def test_chat_new_archives_and_starts_clean_for_the_ai(ai):
+    api, prov = _chat(ai, "Primeira.", "Segunda.")
+    api.chat_send(SID, "antes")
+    out = api.chat_new(SID)
+    assert out["messages"] == [] and len(out["archived"]) == 1 and out["archived"][0]["count"] == 2
+    api.chat_send(SID, "depois")
+    assert json.loads(prov.calls[-1][1])["history"] == []
+    arch = api.chat_archive(SID, out["archived"][0]["id"])
+    assert [m["text"] for m in arch["messages"]] == ["antes", "Primeira."]
+
+
+def test_history_carries_the_previous_turns(ai):
+    api, prov = _chat(ai, "Um.", "Dois.")
+    api.chat_send(SID, "a")
+    api.chat_send(SID, "b")
+    assert json.loads(prov.calls[-1][1])["history"] == [{"role": "user", "text": "a"}, {"role": "assistant", "text": "Um."}]
+
+
+def test_archive_read_and_delete_and_bad_ids_are_404(ai):
+    api, _ = _chat(ai, "x")
+    api.chat_send(SID, "a")
+    aid = api.chat_new(SID)["archived"][0]["id"]
+    for bad in ("../x", "chat_1", "nada"):
+        for call in (lambda b=bad: api.chat_archive(SID, b), lambda b=bad: api.chat_archive_delete(SID, b)):
+            with pytest.raises(ApiError) as e:
+                call()
+            assert e.value.status == 404
+    assert api.chat_archive_delete(SID, aid)["archived"] == []
+
+
+def test_chat_context_sent_to_the_provider_has_no_paths(ai):
+    api, prov = _chat(ai, "x")
+    api.chat_send(SID, "oi")
+    text = prov.calls[0][1]
+    for forbidden in ("\\", ".svm", "Users", "AppData", str(api._app_dir)):
+        assert forbidden not in text, forbidden
+
+
+def test_chat_works_without_setup_file_but_refuses_changes(ai, env):  # noqa: F811
+    api, _ = _chat(ai, _reply("Ok.", [CHANGE, FEEL]))
+    (_setups(api) / f"{LABEL}.svm").unlink()
+    acts = api.chat_send(SID, "x")["messages"][-1]["actions"]
+    assert [a["status"] for a in acts] == ["recusada", "pendente"] and "setup" in acts[0]["error"]

@@ -9,10 +9,14 @@ import secrets
 from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import asdict, fields, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from .core import chat as chatmod
 from .core.advisor import ask
+from .core.chat_actions import check_change, check_feeling, split_reply
+from .core.chat_prompt import CHAT_SYSTEM_PROMPT, build_chat_prompt, chat_context
 from .core.opportunities import find_opportunities
 from .core.atomic import atomic_write_text
 from .core.compare import compare_by_id, previous_version
@@ -29,6 +33,7 @@ from .core.suggest import suggest_for_session, unaddressed
 from .core.versions import list_versions, save_unnamed_version
 
 KEEP_SUGGESTIONS = 5
+MAX_CHAT_TEXT = 4000
 INT_FIELDS = {"max_changes"}
 
 
@@ -37,6 +42,10 @@ class ApiError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
 
 
 def _ui_text(msg: str) -> str:
@@ -83,6 +92,8 @@ class CoachApi:
         self._service = service
         self._write_lock = threading.RLock()  # sensações, configurações e gravação de _Vn não se atropelam
         self._suggestions: OrderedDict[str, tuple[SuggestResult, CoachSettings]] = OrderedDict()
+        self._chat_busy: set[str] = set()  # sessões com uma resposta da IA em andamento
+        self._chat_suggestions: dict[str, str] = {}  # sessão -> sugestão onde o chat junta as mudanças confirmadas
 
     # --- estado e sessões ---------------------------------------------------
 
@@ -237,40 +248,46 @@ class CoachApi:
                 self._suggestions[sid_] = (r, settings)
                 while len(self._suggestions) > KEEP_SUGGESTIONS:
                     self._suggestions.popitem(last=False)
-            def payload(i: int, p) -> dict:
-                old, new = describe_change(r, p.changes[0])
-                return {
-                    "index": i, "label": p.label, "old": old, "new": new, "clicks": abs(p.delta), "delta": p.delta,
-                    "category": p.category, "reasons": list(p.reasons), "corners": list(p.changes[0].corners),
-                    "changes": [{"section": c.section, "key": c.key, "old_index": c.old_index,
-                                 "new_index": c.new_index} for c in p.changes],
-                }
+            return self._suggestion_payload(r, settings, sid_, origin, ai_note, provider_label)
 
-            proposals = [payload(i, p) for i, p in enumerate(r.proposals)]
-            opportunities = [payload(len(r.proposals) + j, p) for j, p in enumerate(r.opportunities)]
+    def _suggestion_payload(
+        self, r: SuggestResult, settings: CoachSettings, sid_: str, origin: str, ai_note: str | None,
+        provider_label: str | None,
+    ) -> dict:
+        def payload(i: int, p) -> dict:
+            old, new = describe_change(r, p.changes[0])
             return {
-                "id": sid_,
-                "setup_label": r.setup_label,
-                "base_file": r.base_path.name,
-                "laps_used": r.laps_used,
-                "zone": {"low": r.zone.low, "high": r.zone.high, "text": r.zone.describe()},
-                "warnings": list(r.warnings),
-                "proposals": proposals,
-                "opportunities": opportunities,
-                "margins": {"front_mm": _num(r.margins.get("front")), "rear_mm": _num(r.margins.get("rear")),
-                            "floor_min_mm": settings.floor_min_mm,
-                            "needed_mm": settings.floor_min_mm + settings.opportunity_margin_mm},
-                "kerb": [{**row, "vel": _num(row["vel"]), "vert": _num(row["vert"])} for row in r.kerb],
-                "nothing_to_change": not r.problems,
-                "quiet": quiet_categories(r, settings),
-                "unaddressed": [{"corner": p.corner, "phase": p.phase, "kind": p.kind,
-                                 "text": KIND_TEXT.get(p.kind, p.kind)} for p in unaddressed(r)],
-                "floor_min_mm": _num(r.floor_min_mm),
-                "wheelspin_max": _num(r.wheelspin_max),
-                "origin": origin,
-                "ai_note": ai_note,
-                "provider": provider_label,
+                "index": i, "label": p.label, "old": old, "new": new, "clicks": abs(p.delta), "delta": p.delta,
+                "category": p.category, "reasons": list(p.reasons), "corners": list(p.changes[0].corners),
+                "changes": [{"section": c.section, "key": c.key, "old_index": c.old_index,
+                             "new_index": c.new_index} for c in p.changes],
             }
+
+        proposals = [payload(i, p) for i, p in enumerate(r.proposals)]
+        opportunities = [payload(len(r.proposals) + j, p) for j, p in enumerate(r.opportunities)]
+        return {
+            "id": sid_,
+            "setup_label": r.setup_label,
+            "base_file": r.base_path.name,
+            "laps_used": r.laps_used,
+            "zone": {"low": r.zone.low, "high": r.zone.high, "text": r.zone.describe()},
+            "warnings": list(r.warnings),
+            "proposals": proposals,
+            "opportunities": opportunities,
+            "margins": {"front_mm": _num(r.margins.get("front")), "rear_mm": _num(r.margins.get("rear")),
+                        "floor_min_mm": settings.floor_min_mm,
+                        "needed_mm": settings.floor_min_mm + settings.opportunity_margin_mm},
+            "kerb": [{**row, "vel": _num(row["vel"]), "vert": _num(row["vert"])} for row in r.kerb],
+            "nothing_to_change": not r.problems,
+            "quiet": quiet_categories(r, settings),
+            "unaddressed": [{"corner": p.corner, "phase": p.phase, "kind": p.kind,
+                             "text": KIND_TEXT.get(p.kind, p.kind)} for p in unaddressed(r)],
+            "floor_min_mm": _num(r.floor_min_mm),
+            "wheelspin_max": _num(r.wheelspin_max),
+            "origin": origin,
+            "ai_note": ai_note,
+            "provider": provider_label,
+        }
 
     def bases(self, sid: str) -> dict:
         """Arquivos .svm da pasta da pista (mais recentes primeiro), para escolher o setup base."""
@@ -316,6 +333,171 @@ class CoachApi:
                 raise ApiError(409, str(e)) from None
             self._suggestions.pop(suggestion_id, None)
             return {"saved": str(path), "name": path.stem}
+
+    # --- chat com a IA ------------------------------------------------------
+
+    @staticmethod
+    def _chat_dict(m: chatmod.ChatMessage) -> dict:
+        return asdict(m)
+
+    def _chat_payload(self, sid: str, **extra) -> dict:
+        d = self._session_dir(sid)
+        return {
+            "messages": [self._chat_dict(m) for m in chatmod.load_chat(d)],
+            "archived": chatmod.list_archive(d),
+            "busy": sid in self._chat_busy,
+            **extra,
+        }
+
+    def chat(self, sid: str) -> dict:
+        with _mapped():
+            return self._chat_payload(sid)
+
+    def chat_send(self, sid: str, text, lap=None, retry: bool = False) -> dict:
+        with _mapped():
+            d = self._session_dir(sid)
+            if retry is not True and retry is not False:
+                raise ApiError(422, "retry inválido")
+            if lap is not None and (not isinstance(lap, int) or isinstance(lap, bool)):
+                raise ApiError(422, "volta inválida")
+            if not retry:
+                if not isinstance(text, str) or not text.strip():
+                    raise ApiError(422, "escreva uma pergunta")
+                if len(text) > MAX_CHAT_TEXT:
+                    raise ApiError(422, f"a pergunta passa de {MAX_CHAT_TEXT} caracteres")
+            settings = self._settings()
+            with self._write_lock:
+                if sid in self._chat_busy:
+                    raise ApiError(409, "a IA ainda está respondendo; espere a resposta")
+                self._chat_busy.add(sid)
+            try:
+                with self._write_lock:
+                    if retry:
+                        if not chatmod.drop_last_error(d):
+                            raise ApiError(422, "não há erro para tentar de novo")
+                        messages = chatmod.load_chat(d)
+                        if not messages or messages[-1].role != "user":
+                            raise ApiError(422, "não há pergunta para tentar de novo")
+                        question, history = messages[-1].text, chatmod.history_for_prompt(messages[:-1])
+                    else:
+                        question, history = text.strip(), chatmod.history_for_prompt(chatmod.load_chat(d))
+                        chatmod.append_message(d, chatmod.ChatMessage(
+                            chatmod.new_message_id(), "user", question, _now(), []))
+                error, note, reply = None, None, None
+                try:
+                    provider = self._provider_factory(settings, self._keys())
+                    ctx, result = chat_context(d, self._app_dir, settings, lap)
+                    reply = provider.complete(CHAT_SYSTEM_PROMPT, build_chat_prompt(ctx, history, question))
+                except (ProviderError, SessionBusy) as e:
+                    error = str(e) or "A IA não respondeu."
+                except Exception:  # noqa: BLE001 - nada do provedor (chaves, caminhos) vai para a tela
+                    error = "A IA não respondeu."
+                if error is None:
+                    answer, raw_actions, note = split_reply(reply if isinstance(reply, str) else "")
+                    if not answer and not raw_actions:
+                        error = "A IA devolveu uma resposta vazia."
+                with self._write_lock:
+                    if error is not None:
+                        chatmod.append_message(d, chatmod.ChatMessage(chatmod.new_message_id(), "error", error, _now(), []))
+                    else:
+                        actions = self._chat_actions(raw_actions or [], ctx, result, settings, lap)
+                        text_out = f"{answer}\n\n({note})" if note and answer else answer or f"({note})"
+                        chatmod.append_message(d, chatmod.ChatMessage(
+                            chatmod.new_message_id(), "assistant", text_out, _now(), actions))
+                return self._chat_payload(sid, error=error, note=note)
+            finally:
+                with self._write_lock:
+                    self._chat_busy.discard(sid)
+
+    def _chat_actions(self, raw_actions: list, ctx: dict, result, settings: CoachSettings, open_lap) -> list:
+        corners = {c["corner"] for c in ctx.get("corners", [])}
+        valid_laps = {l["lap"] for l in ctx.get("session_laps", []) if l["valid"]}
+        out = []
+        for raw in raw_actions:
+            kind = raw.get("kind") if isinstance(raw, dict) else None
+            args, error = {}, None
+            try:
+                if kind == "feeling":
+                    args = check_feeling(raw, corners=corners, valid_laps=valid_laps, open_lap=open_lap)
+                elif kind == "change":
+                    if result is None:
+                        raise ValueError("setup não identificado: não dá para propor mudança de setup")
+                    prop = check_change(raw, result, settings)
+                    old, new = describe_change(result, prop.changes[0])
+                    args = {"param": prop.param, "delta": prop.delta, "reason": str(raw.get("reason", "")).strip(),
+                            "corners": list(prop.changes[0].corners), "label": prop.label, "old": old, "new": new}
+                else:
+                    raise ValueError("tipo de ação desconhecido")
+            except ValueError as e:
+                error = str(e)
+            out.append(chatmod.ChatAction(
+                chatmod.new_message_id(), kind if kind in ("feeling", "change") else "feeling",
+                args if error is None else {}, "recusada" if error else "pendente", error))
+        return out
+
+    def chat_apply(self, sid: str, message_id: str, action_id: str) -> dict:
+        with _mapped(), self._write_lock:
+            d = self._session_dir(sid)
+            found = next((a for m in chatmod.load_chat(d) if m.id == message_id for a in m.actions if a.id == action_id), None)
+            if found is None:
+                raise LookupError("ação não encontrada")
+            if found.status == "recusada":
+                raise ApiError(409, found.error or "ação recusada")
+            if found.status == "confirmada":
+                return {"action": asdict(found)}
+            if found.kind == "feeling":
+                a = found.args
+                feelings = self.set_feeling(sid, a["lap"], a["corner"], a["phase"], a["feeling"])
+                done = chatmod.update_action(d, message_id, action_id, "confirmada")
+                return {"action": asdict(done), "feelings": feelings, "lap": a["lap"]}
+            settings = self._settings()
+            try:
+                result = suggest_for_session(d, self._app_dir, settings)
+            except ValueError as e:
+                raise ApiError(422, _ui_text(str(e))) from None
+            try:
+                prop = check_change(found.args, result, settings)
+            except ValueError as e:
+                raise ApiError(422, str(e)) from None
+            sug_id = self._chat_suggestions.get(sid)
+            entry = self._suggestions.get(sug_id) if sug_id else None
+            current = list(entry[0].proposals) if entry and entry[0].base_path == result.base_path else []
+            if any(p.param == prop.param for p in current):
+                raise ApiError(422, f"{prop.label} já está na lista do chat")
+            merged = current + [prop]
+            if len(merged) > settings.max_changes:
+                raise ApiError(422, f"o chat já tem {len(current)} mudança(s) na lista (máximo {settings.max_changes} por vez)")
+            errors = validate(merged, result.base_doc, result.ranges, result.problems, settings, margins=result.margins)
+            if errors:
+                raise ApiError(422, "; ".join(errors))
+            r2 = replace(result, proposals=merged, opportunities=[])
+            if not entry or entry[0].base_path != result.base_path:
+                sug_id = secrets.token_urlsafe(9)
+            self._suggestions[sug_id] = (r2, settings)
+            self._suggestions.move_to_end(sug_id)
+            while len(self._suggestions) > KEEP_SUGGESTIONS:
+                self._suggestions.popitem(last=False)
+            self._chat_suggestions[sid] = sug_id
+            done = chatmod.update_action(d, message_id, action_id, "confirmada")
+            return {"action": asdict(done), "suggestion": self._suggestion_payload(r2, settings, sug_id, "chat", None, None)}
+
+    def chat_new(self, sid: str) -> dict:
+        with _mapped(), self._write_lock:
+            d = self._session_dir(sid)
+            if sid in self._chat_busy:
+                raise ApiError(409, "a IA ainda está respondendo; espere a resposta")
+            chatmod.archive_current(d)
+            return self._chat_payload(sid)
+
+    def chat_archive(self, sid: str, archive_id: str) -> dict:
+        with _mapped():
+            d = self._session_dir(sid)
+            return {"id": archive_id, "messages": [self._chat_dict(m) for m in chatmod.read_archive(d, archive_id)]}
+
+    def chat_archive_delete(self, sid: str, archive_id: str) -> dict:
+        with _mapped(), self._write_lock:
+            chatmod.delete_archive(self._session_dir(sid), archive_id)
+            return self._chat_payload(sid)
 
     # --- configurações ------------------------------------------------------
 

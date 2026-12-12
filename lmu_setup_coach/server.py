@@ -68,6 +68,14 @@ def _routes(api: CoachApi):
         ("POST", r"/api/sessions/([^/]+)/suggest", lambda g, b: api.suggest(g[0], b.get("base"), b.get("mode", "regras"))),
         ("POST", r"/api/suggestions/([^/]+)/save",
          lambda g, b: api.save_suggestion(g[0], _need(b, "accept")[0])),
+        ("GET", r"/api/sessions/([^/]+)/chat", lambda g, b: api.chat(g[0])),
+        ("POST", r"/api/sessions/([^/]+)/chat",
+         lambda g, b: api.chat_send(g[0], b.get("text"), b.get("lap"), b.get("retry", False))),
+        ("POST", r"/api/sessions/([^/]+)/chat/actions/([^/]+)/([^/]+)/apply",
+         lambda g, b: api.chat_apply(g[0], g[1], g[2])),
+        ("POST", r"/api/sessions/([^/]+)/chat/new", lambda g, b: api.chat_new(g[0])),
+        ("GET", r"/api/sessions/([^/]+)/chat/archive/([^/]+)", lambda g, b: api.chat_archive(g[0], g[1])),
+        ("DELETE", r"/api/sessions/([^/]+)/chat/archive/([^/]+)", lambda g, b: api.chat_archive_delete(g[0], g[1])),
         ("GET", r"/api/settings", lambda g, b: api.get_settings()),
         ("PUT", r"/api/settings", lambda g, b: api.put_settings(b)),
         ("GET", r"/api/ai", lambda g, b: api.ai_status()),
@@ -134,6 +142,9 @@ class CoachServer:
 
             def do_PUT(self):
                 self._serve("PUT")
+
+            def do_DELETE(self):
+                self._serve("DELETE")
 
             # --- respostas ---
             def _send(self, status: int, body: bytes, ctype: str, extra: dict | None = None):
