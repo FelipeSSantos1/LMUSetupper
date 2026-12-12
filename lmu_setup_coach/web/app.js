@@ -157,13 +157,16 @@ function statusText(st) {
 function renderContext() {
   const el = $("#state-context");
   const cur = state.sessions.find((x) => x.id === state.sessionId);
-  if (state.status?.state === "gravando" || !cur) { el.textContent = ""; return; }
+  if (state.status?.state === "gravando" || !cur) { el.textContent = ""; el.title = ""; return; }
   el.textContent = T.lastSession(cur.car, cur.track, setupSummary(cur) === T.none ? null : setupSummary(cur));
+  el.title = el.textContent;
 }
 
 function renderStatus(st) {
   state.status = st;
-  $("#state-text").textContent = statusText(st);
+  const text = $("#state-text");
+  text.textContent = statusText(st);
+  text.title = text.textContent;
   renderContext();
   const dot = $("#state-dot");
   dot.className = "dot" + (st.state === "gravando" ? " rec" : st.state === "aguardando_carro" ? " wait" : "");

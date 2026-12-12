@@ -513,3 +513,27 @@ def test_chat_archive_actions_confirm_before_destroying():
 def test_chat_session_switch_resets_chat_state():
     init = _js_function(read("app.js"), "function init")
     assert "loadChat" in init or "resetChat" in init
+
+
+def _rule(css: str, selector: str) -> str:
+    m = re.search(r"^" + re.escape(selector) + r" \{([^}]*)\}", css, re.M)
+    assert m, selector
+    return m.group(1)
+
+
+def test_page_never_scrolls_and_the_bar_never_wraps():
+    css = read("style.css")
+    body = _rule(css, "body")
+    assert "grid-template-rows" in body and "100dvh" in body and "overflow: hidden" in body
+    assert "100vh - 45px" not in css
+    assert "nowrap" in _rule(css, "#statusbar")
+
+
+def test_suggestions_are_never_squeezed():
+    rule = _rule(read("style.css"), "#suggestions")
+    assert "flex: none" in rule and "max-height" not in rule and "overflow" not in rule
+
+
+def test_status_texts_keep_the_full_text_in_the_title():
+    js = read("app.js")
+    assert "title" in _js_function(js, "function renderStatus") and "title" in _js_function(js, "function renderContext")
