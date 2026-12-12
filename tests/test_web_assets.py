@@ -10,7 +10,7 @@ import pytest
 from lmu_setup_coach.server import CoachServer
 
 WEB = Path(__file__).parent.parent / "lmu_setup_coach" / "web"
-FILES = ("index.html", "app.js", "style.css", "strings.js")
+FILES = ("index.html", "js/main.js", "style.css", "strings.js")
 SVG_NS = "http://www.w3.org/2000/svg"  # identificador de namespace, não é um pedido de rede
 
 
@@ -43,14 +43,19 @@ def _node() -> str | None:
 
 def test_index_references_local_assets_only():
     html = read("index.html")
-    for asset in ("app.js", "style.css", "strings.js"):
+    for asset in ("js/main.js", "style.css", "strings.js"):
         assert re.search(rf'(src|href)="{re.escape(asset)}"', html), asset
-    assert html.index('src="strings.js"') < html.index('src="app.js"')
-    assert 'type="module" src="app.js"' in html
+    assert html.index('src="strings.js"') < html.index('type="module" src="js/main.js"')
+    assert not (WEB / "app.js").exists()
+
+
+def test_only_main_runs_code_on_load():
+    users = [p.relative_to(WEB).as_posix() for p in web_files(".js") if "DOMContentLoaded" in p.read_text("utf-8")]
+    assert users == ["js/main.js"], users
 
 
 def test_no_external_requests():
-    names = [str(p.relative_to(WEB)) for ext in ("html", "js", "css", "svg") for p in WEB.rglob(f"*.{ext}")]
+    names = [p.relative_to(WEB).as_posix() for ext in ("html", "js", "css", "svg") for p in WEB.rglob(f"*.{ext}")]
     assert set(FILES) <= set(names)
     for name in names:
         text = read(name).replace(SVG_NS, "")
@@ -128,7 +133,7 @@ def test_javascript_unit_tests():
 
 def test_page_uses_the_helpers():
     js = all_js()
-    assert re.search(r'import\s*\{[^}]*\}\s*from\s*"\./js/helpers\.js"', js)
+    assert re.search(r'import\s*\{[^}]*\}\s*from\s*"\./(js/)?helpers\.js"', js)
     for fn in ("pickDefaultSession(", "balanceText(", "zoneGap(", "cornerRefLabel("):
         assert fn in js, fn
 
@@ -144,7 +149,7 @@ def test_server_serves_all_assets():
     s = CoachServer(Api(), WEB, token="t")
     s.start()
     try:
-        for path, ctype in [("/", "text/html"), ("/app.js", "text/javascript"),
+        for path, ctype in [("/", "text/html"), ("/js/main.js", "text/javascript"),
                             ("/strings.js", "text/javascript"), ("/style.css", "text/css"),
                             ("/js/helpers.js", "text/javascript")]:
             c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
@@ -156,6 +161,8 @@ def test_server_serves_all_assets():
             assert body, path
             if path == "/js/helpers.js":
                 assert b"export" in body
+            if path == "/js/main.js":
+                assert b"import" in body
         c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
         c.request("GET", "/")
         assert b'name="coach-token" content="t"' in c.getresponse().read()
