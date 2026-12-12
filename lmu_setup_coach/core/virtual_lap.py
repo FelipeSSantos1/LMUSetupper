@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from .diagnosis import PHASES, select_laps
+from .kerb import kerb_by_corner
 from .neutral_zone import NeutralZone, vote_side  # noqa: F401  (vote_side é re-exportado)
 from .session_analysis import LapAnalysis
 
@@ -36,6 +37,7 @@ def virtual_lap(laps: list[LapAnalysis], zone: NeutralZone | None, feelings: dic
                 for ph, f in phases.items():
                     felt[(c, ph)] = f  # a última volta marcada vale
 
+    kerbs = kerb_by_corner(chosen)
     corners = []
     for number in sorted({cs.corner for l in chosen for cs in l.corners}):
         per_lap = [cs for l in chosen for cs in l.corners if cs.corner == number]
@@ -55,7 +57,10 @@ def virtual_lap(laps: list[LapAnalysis], zone: NeutralZone | None, feelings: dic
                 "floor_clearance_mm": min(floors) if floors else None,
                 "feeling": felt.get((number, name)),
             }
-        corners.append({"n": number, "brake_point_m": _median([cs.brake_point_m for cs in per_lap]), "phases": phases})
+        kerb = {a: (None if (number, a) not in kerbs else {"vel": kerbs[(number, a)].vel, "vert": kerbs[(number, a)].vert})
+                for a in ("front", "rear")}
+        corners.append({"n": number, "brake_point_m": _median([cs.brake_point_m for cs in per_lap]), "phases": phases,
+                        "kerb": kerb})
     return {
         "lap": None,
         "virtual": True,

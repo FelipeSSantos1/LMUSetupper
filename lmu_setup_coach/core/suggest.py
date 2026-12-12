@@ -15,6 +15,7 @@ from .feelings import load_feelings
 from .kerb import kerb_rows
 from .known_ranges import known_ranges
 from .neutral_zone import NeutralZone, compute_zone, zone_path
+from .opportunities import axle_margins, find_opportunities
 from .rules import Proposal, propose, validate
 from .session_analysis import LapAnalysis, analyze_session
 from .session_meta import read_meta
@@ -45,6 +46,9 @@ class SuggestResult:
     felt_ok: list[tuple[int, str]] = field(default_factory=list)
     # Zebras por curva e eixo (linhas de kerb.kerb_rows), para a página e a IA.
     kerb: list[dict] = field(default_factory=list)
+    # Oportunidades (lista separada dos problemas) e a folga mínima de cada eixo, em mm.
+    opportunities: list[Proposal] = field(default_factory=list)
+    margins: dict[str, float | None] = field(default_factory=dict)
 
 
 def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
@@ -137,7 +141,10 @@ def suggest_for_session(
     problems = diagnose(laps, zone, feelings, settings)
     ranges = known_ranges(app_dir, Path(settings.setups_root), base_doc.vehicle_class)
     proposals = propose(problems, base_doc, ranges, settings)
-    errors = validate(proposals, base_doc, ranges, problems, settings)
+    margins = axle_margins(laps)
+    opportunities = find_opportunities(laps, problems, base_doc, ranges, settings)
+    errors = validate(proposals, base_doc, ranges, problems, settings, margins=margins)
+    errors += validate(opportunities, base_doc, ranges, problems, settings, margins=margins)
     if errors:  # as regras nunca deveriam gerar isso
         raise RuntimeError("proposta inválida: " + "; ".join(errors))
 
@@ -168,6 +175,8 @@ def suggest_for_session(
         track=track,
         felt_ok=sorted(k for k, v in felt_map(laps, feelings).items() if v == "neutro"),
         kerb=kerb_rows(laps, settings),
+        opportunities=opportunities,
+        margins=margins,
     )
 
 

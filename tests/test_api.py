@@ -724,3 +724,71 @@ def test_put_settings_validates_kerb_fields(api):
         with pytest.raises(ApiError) as e:
             api.put_settings(bad)
         assert _status(e) == 422, bad
+
+
+# --- zebras e oportunidades (Plano 7) -------------------------------------------
+
+
+def _calm(api):
+    api.put_settings({"kerb_vert_max": 99.0, "kerb_vel_max": 99.0})
+
+
+def test_suggest_payload_has_opportunities_margins_and_kerb(api):
+    _calm(api)
+    out = api.suggest(SID)
+    json.dumps(out, allow_nan=False)
+    assert out["opportunities"], out
+    assert [o["index"] for o in out["opportunities"]] == list(
+        range(len(out["proposals"]), len(out["proposals"]) + len(out["opportunities"])))
+    assert {o["category"] for o in out["opportunities"]} == {"oportunidade"}
+    m = out["margins"]
+    assert set(m) == {"front_mm", "rear_mm", "floor_min_mm", "needed_mm"} and m["needed_mm"] == m["floor_min_mm"] + 6.0
+    assert out["kerb"] and {"corner", "axle", "vel", "vert", "laps", "strong"} <= set(out["kerb"][0])
+
+
+def test_save_suggestion_accepts_an_opportunity(api):
+    _calm(api)
+    out = api.suggest(SID)
+    opp = out["opportunities"][0]
+    saved = api.save_suggestion(out["id"], [opp["index"]])
+    new = read_svm(_setups(api) / f"{saved['name']}.svm")
+    for c in opp["changes"]:
+        assert new.get(c["section"], c["key"]).index == c["new_index"]
+
+
+def test_save_suggestion_refuses_more_than_max_changes_with_a_clear_message(api):
+    _calm(api)
+    api.put_settings({"max_changes": 1})
+    _mark_under(api)  # a mola traseira mais dura (mais rotação no meio) não contraria o understeer sentido
+    out = api.suggest(SID)
+    assert out["proposals"] and out["opportunities"]
+    with pytest.raises(ApiError) as e:
+        api.save_suggestion(out["id"], [0, out["opportunities"][0]["index"]])  # 1 proposta + 1 oportunidade
+    assert _status(e) == 400 and "mudanças (máximo" in e.value.message
+    assert _versions(api) == []
+
+
+def test_suggest_payload_never_leaks_nan(api, monkeypatch):
+    import lmu_setup_coach.api as mod
+
+    real = mod.suggest_for_session
+
+    def with_nan(*a, **k):
+        r = real(*a, **k)
+        r.kerb[0]["vel"] = float("nan")
+        r.margins["front"] = float("nan")
+        return r
+
+    monkeypatch.setattr(mod, "suggest_for_session", with_nan)
+    out = api.suggest(SID)
+    json.dumps(out, allow_nan=False)
+    assert out["kerb"][0]["vel"] is None and out["margins"]["front_mm"] is None
+
+
+def test_lap_and_virtual_carry_kerb_and_its_limits(api):
+    lap = api.lap(SID, api.virtual(SID)["laps"][0])
+    assert lap["kerb_limits"] == {"vel": 0.20, "vert": 3.5}
+    assert all(set(c["kerb"]) == {"front", "rear"} for c in lap["corners"])
+    v = api.virtual(SID)
+    assert v["kerb_limits"]["vert"] == 3.5 and all(set(c["kerb"]) == {"front", "rear"} for c in v["corners"])
+    json.dumps([lap, v], allow_nan=False)

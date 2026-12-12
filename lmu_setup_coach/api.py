@@ -102,13 +102,17 @@ class CoachApi:
         with _mapped():
             return session_overview(self._session_dir(sid), self._app_dir)
 
+    def _kerb_limits(self) -> dict:
+        s = self._settings()
+        return {"vel": s.kerb_vel_max, "vert": s.kerb_vert_max}
+
     def lap(self, sid: str, lap: int) -> dict:
         with _mapped():
-            return lap_detail(self._session_dir(sid), self._app_dir, int(lap))
+            return {**lap_detail(self._session_dir(sid), self._app_dir, int(lap)), "kerb_limits": self._kerb_limits()}
 
     def virtual(self, sid: str) -> dict:
         with _mapped():
-            return virtual_detail(self._session_dir(sid), self._app_dir)
+            return {**virtual_detail(self._session_dir(sid), self._app_dir), "kerb_limits": self._kerb_limits()}
 
     def _session_dir(self, sid: str) -> Path:
         ok = isinstance(sid, str) and sid not in ("", ".", "..") and sid == Path(sid).name and not any(
@@ -231,15 +235,17 @@ class CoachApi:
                 self._suggestions[sid_] = (r, settings)
                 while len(self._suggestions) > KEEP_SUGGESTIONS:
                     self._suggestions.popitem(last=False)
-            proposals = []
-            for i, p in enumerate(r.proposals):
+            def payload(i: int, p) -> dict:
                 old, new = describe_change(r, p.changes[0])
-                proposals.append({
+                return {
                     "index": i, "label": p.label, "old": old, "new": new, "clicks": abs(p.delta),
                     "category": p.category, "reasons": list(p.reasons), "corners": list(p.changes[0].corners),
                     "changes": [{"section": c.section, "key": c.key, "old_index": c.old_index,
                                  "new_index": c.new_index} for c in p.changes],
-                })
+                }
+
+            proposals = [payload(i, p) for i, p in enumerate(r.proposals)]
+            opportunities = [payload(len(r.proposals) + j, p) for j, p in enumerate(r.opportunities)]
             return {
                 "id": sid_,
                 "setup_label": r.setup_label,
@@ -248,6 +254,11 @@ class CoachApi:
                 "zone": {"low": r.zone.low, "high": r.zone.high, "text": r.zone.describe()},
                 "warnings": list(r.warnings),
                 "proposals": proposals,
+                "opportunities": opportunities,
+                "margins": {"front_mm": _num(r.margins.get("front")), "rear_mm": _num(r.margins.get("rear")),
+                            "floor_min_mm": settings.floor_min_mm,
+                            "needed_mm": settings.floor_min_mm + settings.opportunity_margin_mm},
+                "kerb": [{**row, "vel": _num(row["vel"]), "vert": _num(row["vert"])} for row in r.kerb],
                 "nothing_to_change": not r.problems,
                 "quiet": quiet_categories(r, settings),
                 "unaddressed": [{"corner": p.corner, "phase": p.phase, "kind": p.kind,
@@ -283,7 +294,8 @@ class CoachApi:
             if entry is None:
                 raise ApiError(404, "sugestão expirada ou já usada; gere as sugestões de novo")
             result, settings = entry
-            n = len(result.proposals)
+            chosen_from = result.proposals + result.opportunities
+            n = len(chosen_from)
             if (
                 not isinstance(accept, list)
                 or not accept
@@ -291,8 +303,8 @@ class CoachApi:
                 or len(set(accept)) != len(accept)
             ):
                 raise ApiError(400, f"escolha ao menos uma proposta, sem repetir (0 a {n - 1})")
-            subset = [result.proposals[i] for i in sorted(accept)]
-            errors = validate(subset, result.base_doc, result.ranges, result.problems, settings)
+            subset = [chosen_from[i] for i in sorted(accept)]
+            errors = validate(subset, result.base_doc, result.ranges, result.problems, settings, margins=result.margins)
             if errors:
                 raise ApiError(400, "; ".join(errors))
             try:

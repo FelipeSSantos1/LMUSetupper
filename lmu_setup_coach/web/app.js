@@ -416,11 +416,19 @@ function renderPanel() {
         ? (p.feeling ? T.feelingShown(p.feeling) : T.none)
         : feelButtons(corner.n, name, p.feeling)));
   });
+  const lim = detail.kerb_limits ?? {};
+  const kerbLines = ["front", "rear"].filter((a) => corner.kerb?.[a]).map((a) => {
+    const k = corner.kerb[a];
+    const strong = (lim.vel != null && k.vel >= lim.vel) || (lim.vert != null && k.vert >= lim.vert);
+    return h("p", { class: strong ? "kerb strong" : "kerb muted" },
+      T.kerbLine(T.kerbAxle[a], fmtNum(k.vel, 2), fmtNum(k.vert, 1)), strong ? ` · ${T.kerbStrong}` : "");
+  });
   panel.replaceChildren(...head, h("table", {},
     h("thead", {}, h("tr", {},
       h("th", {}, ""), h("th", {}, T.balance), h("th", {}, T.minSpeed),
       h("th", {}, T.wheelspin), h("th", {}, T.floor), h("th", {}, T.feel))),
-    h("tbody", {}, rows)));
+    h("tbody", {}, rows)),
+    ...(kerbLines.length ? kerbLines : [h("p", { class: "kerb muted" }, T.kerbNone)]));
 }
 
 function feelButtons(cornerNumber, phase, current) {
@@ -555,6 +563,22 @@ function shortProvider(label) {
   return String(label ?? "").replace(/\s*\(.*\)\s*$/, "");
 }
 
+function opportunitiesBlock(r) {
+  const m = r.margins;
+  const mm = (v) => (v == null ? T.none : `${v.toFixed(0)} mm`);
+  const parts = [
+    h("h3", {}, T.opportunitiesTitle),
+    h("p", { class: "muted" }, T.marginLine(mm(m.front_mm), mm(m.rear_mm), mm(m.needed_mm))),
+  ];
+  if (r.opportunities.length) {
+    parts.push(h("p", { class: "muted" }, T.opportunitiesHint));
+    parts.push(h("ul", { class: "proposals" }, r.opportunities.map(proposalItem)));
+  } else {
+    parts.push(h("p", { class: "muted" }, T.opportunitiesEmpty));
+  }
+  return h("section", { id: "opportunities" }, ...parts);
+}
+
 function renderSuggestions() {
   const box = $("#suggestions");
   if (state.baseChoice) { renderBaseChoice(box); return; }
@@ -576,7 +600,8 @@ function renderSuggestions() {
       parts.push(h("p", { class: "muted" }, T.unaddressedLine(items.join(", "))));
     }
   }
-  if (r.proposals.length && !r.nothing_to_change) {
+  parts.push(opportunitiesBlock(r));
+  if ((r.proposals.length && !r.nothing_to_change) || r.opportunities.length) {
     if (state.saved) {
       parts.push(h("p", { class: "ok" }, T.saved(state.saved.name), " ", T.loadInGame));
     } else {

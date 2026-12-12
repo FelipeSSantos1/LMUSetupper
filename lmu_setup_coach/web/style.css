@@ -101,6 +101,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 
 #btn-normalize { margin: 0 0 8px; }
 .setups { margin: 6px 0 0; font-size: 12px; }
+.kerb { margin: 6px 0 0; font-size: 13px; }
+.kerb.strong { color: var(--os); font-weight: 600; }
+#opportunities { margin-top: 14px; }
 .setups .setup-line { color: var(--text); word-break: break-word; }
 #laps li.virtual { border-color: var(--line); border-style: dashed; margin-bottom: 6px; }
 #laps li.virtual[aria-selected="true"] { border-style: solid; border-color: var(--accent); }

@@ -170,3 +170,27 @@ def test_apply_records_balance_intents(env):
     intents = json.loads(out.with_suffix(".json").read_text("utf-8"))["intents"]
     assert {"corner": 1, "phase": "entrada", "kind": "mais_rotacao"} in intents
     assert all(i["kind"] in ("mais_rotacao", "menos_rotacao") for i in intents)
+
+
+def test_suggest_reports_margins_kerb_and_opportunities(env):
+    session, app, settings, _ = env
+    calm = replace(settings, kerb_vert_max=99.0, kerb_vel_max=99.0)
+    r = suggest_for_session(session, app, calm)
+    assert set(r.margins) == {"front", "rear"} and all(v is None or v > 0 for v in r.margins.values())
+    assert isinstance(r.kerb, list) and all({"corner", "axle", "vel", "vert", "laps", "strong"} <= set(k) for k in r.kerb)
+    assert r.opportunities, "sem zebra forte nem batente, a mola deve aparecer como oportunidade"
+    assert {p.category for p in r.opportunities} == {"oportunidade"}
+    assert not ({p.param for p in r.proposals} & {p.param for p in r.opportunities})
+    strong = suggest_for_session(session, app, replace(settings, kerb_vert_max=0.01, kerb_vel_max=0.001))
+    assert not [p for p in strong.opportunities if p.param.endswith("_spring")]  # zebra forte: nada de mola dura
+
+
+def test_apply_saves_only_the_proposals_given(env):
+    session, app, settings, setups = env
+    calm = replace(settings, kerb_vert_max=99.0, kerb_vel_max=99.0)
+    r = suggest_for_session(session, app, calm)
+    opp = r.opportunities[0]
+    path = apply(replace(r, proposals=[opp]), app, calm)
+    saved = read_svm(path)
+    for c in opp.changes:
+        assert saved.get(c.section, c.key).index == c.new_index

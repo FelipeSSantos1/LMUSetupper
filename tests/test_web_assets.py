@@ -327,3 +327,14 @@ def test_page_shows_the_setup_of_the_session_and_the_excluded_laps():
     assert 'id="session-setups"' in html
     assert "setup_laps" in js and "renderSessionSetups" in js
     assert "excluded_laps" in js and "T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)" in js
+
+
+def test_page_shows_opportunities_margins_and_kerb():
+    js = (WEB / "app.js").read_text("utf-8")
+    strings = (WEB / "strings.js").read_text("utf-8")
+    assert 'id: "opportunities"' in js and "r.opportunities" in js and "T.marginLine(" in js
+    assert "T.opportunitiesEmpty" in js and "T.kerbLine(" in js and "kerb_limits" in js
+    for key in ("opportunitiesTitle", "marginLine", "opportunitiesEmpty", "kerbLine"):
+        assert f"{key}:" in strings
+    # a opção de salvar vale também só com oportunidades
+    assert "r.opportunities.length" in js
