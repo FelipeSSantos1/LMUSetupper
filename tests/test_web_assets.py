@@ -29,10 +29,13 @@ def test_index_references_local_assets_only():
     for asset in ("app.js", "style.css", "strings.js"):
         assert re.search(rf'(src|href)="{re.escape(asset)}"', html), asset
     assert html.index('src="strings.js"') < html.index('src="app.js"')
+    assert 'type="module" src="app.js"' in html
 
 
 def test_no_external_requests():
-    for name in FILES:
+    names = [str(p.relative_to(WEB)) for ext in ("html", "js", "css", "svg") for p in WEB.rglob(f"*.{ext}")]
+    assert set(FILES) <= set(names)
+    for name in names:
         text = read(name).replace(SVG_NS, "")
         text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
         text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
@@ -91,10 +94,24 @@ def test_strings_has_no_unused_keys():
 
 
 @pytest.mark.skipif(_node() is None, reason="node não instalado")
-@pytest.mark.parametrize("name", ["app.js", "strings.js"])
+@pytest.mark.parametrize("name", ["app.js", "strings.js", "js/helpers.js"])
 def test_javascript_syntax(name):
     r = subprocess.run([_node(), "--check", str(WEB / name)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+@pytest.mark.skipif(_node() is None, reason="node não instalado")
+def test_javascript_unit_tests():
+    root = Path(__file__).parent.parent
+    r = subprocess.run([_node(), "--test", "tests/web/*.test.mjs"], cwd=root, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_page_uses_the_helpers():
+    js = read("app.js")
+    assert re.search(r'import\s*\{[^}]*\}\s*from\s*"\./js/helpers\.js"', js)
+    for fn in ("pickDefaultSession(", "balanceText(", "zoneGap(", "cornerRefLabel("):
+        assert fn in js, fn
 
 
 def test_server_serves_all_assets():

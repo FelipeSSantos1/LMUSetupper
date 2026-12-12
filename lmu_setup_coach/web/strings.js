@@ -52,6 +52,7 @@ const T = {
   feelUnder: "understeer",
   feelOk: "ok",
   feelOver: "oversteer",
+  zoneGap: (dir, deg) => `${deg} ${dir === "below" ? "abaixo" : "acima"} da zona`,
   zoneLine: (text) => `Zona neutra: ${text}`,
   zoneNone: "Zona neutra: ainda não calibrada",
   calibrate: "Calibrar zona (setup base)",

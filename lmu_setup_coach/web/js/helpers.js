@@ -1,0 +1,32 @@
+// Funções puras da página: sem DOM e sem T (textos ficam em strings.js).
+
+// A lista vem da sessão mais recente para a mais antiga.
+export function pickDefaultSession(sessions) {
+  if (!sessions.length) return null;
+  return sessions.find((s) => s.laps_valid > 0) ?? sessions[0];
+}
+
+function two(deg) {
+  const r = Math.round(deg * 100) / 100;
+  return Object.is(r, -0) || r === 0 ? "0.00" : r.toFixed(2);
+}
+
+export function balanceText(deg) {
+  if (deg == null) return null;
+  return `${two(deg)}°`;
+}
+
+export function zoneGap(deg, low, high) {
+  if (deg == null || low == null || high == null) return null;
+  if (deg >= low && deg <= high) return null;
+  const dir = deg < low ? "below" : "above";
+  const dist = dir === "below" ? low - deg : deg - high;
+  const rounded = Math.round(dist * 100) / 100;
+  return { dir, text: rounded === 0 ? "<0.01°" : `${rounded.toFixed(2)}°` };
+}
+
+export function cornerRefLabel(ref, phaseNames) {
+  const m = /^(C\d+) (\S+)$/.exec(ref);
+  if (!m || !Object.hasOwn(phaseNames, m[2])) return ref;
+  return `${m[1]} ${phaseNames[m[2]].toLowerCase()}`;
+}

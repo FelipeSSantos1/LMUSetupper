@@ -1,4 +1,4 @@
-"use strict";
+import { pickDefaultSession, balanceText, zoneGap, cornerRefLabel } from "./js/helpers.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const PHASES = ["entrada", "meio", "saida"];
@@ -222,7 +222,7 @@ async function loadSessions() {
     return;
   }
   if (!state.sessions.some((x) => x.id === state.sessionId)) {
-    state.sessionId = state.sessions[0].id;
+    state.sessionId = pickDefaultSession(state.sessions).id;
     state.virtual = false;
     state.virtualShown = false;
     resetChat();
@@ -448,12 +448,15 @@ function renderPanel() {
   const head = [h("h2", {}, T.corner(corner.n))];
   if (detail.virtual) head.push(h("p", { class: "muted" }, T.virtualNote(detail.laps.length)));
   if (corner.brake_point_m != null) head.push(h("p", { class: "muted" }, T.brakePoint(corner.brake_point_m)));
+  const zone = state.overview?.zone;
   const rows = PHASES.map((name) => {
     const p = corner.phases[name];
+    const gap = zoneGap(p.balance_deg, zone?.low, zone?.high);
     return h("tr", {},
       h("th", { scope: "row" }, T.phase[name]),
-      h("td", {}, fmtNum(p.balance_deg, 2, "°"),
+      h("td", {}, balanceText(p.balance_deg) ?? T.none,
         p.side ? h("span", { class: `side-${p.side}` }, ` ${T.side[p.side]}`) : null,
+        gap ? ` · ${T.zoneGap(gap.dir, gap.text)}` : null,
         p.votes ? h("span", { class: "sub" }, T.votes(p.votes.understeer, p.votes.oversteer, p.votes.neutro)) : null),
       h("td", {}, fmtNum(p.min_speed_kmh, 0, " km/h")),
       h("td", {}, p.wheelspin_max == null ? T.none : `${(p.wheelspin_max * 100).toFixed(0)}%`),
@@ -618,7 +621,7 @@ function proposalItem(p) {
     h("ul", { class: "reasons" }, p.reasons.map((r) => h("li", {}, r))),
     h("p", { class: "chips" }, p.corners.map((c) => h("button", {
       type: "button", class: "chip", onclick: () => selectCornerByRef(c),
-    }, c))));
+    }, cornerRefLabel(c, T.phase)))));
 }
 
 // "Claude CLI (assinatura do seu Claude)" -> "Claude CLI": evita parênteses dentro de parênteses
