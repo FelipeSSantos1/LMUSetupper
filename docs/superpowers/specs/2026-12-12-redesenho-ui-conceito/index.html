@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisão de UI do Setup Coach</title>
+<meta name="claude:search" content="Revisão da interface de um app desktop de análise de setups para simulador de corrida, com um conceito visual do redesenho da tela principal. Lista bugs de layout encontrados, oportunidades de design por tela com prioridade e um plano em etapas. Tem aparência de produto escuro, com mapa da pista colorido por fase da curva.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0e13;--ink:#e9edf3;--mute:#9aa4b4;--line:#232a35;--card:#121720;--accent:#2ee6d6;--warn:#ff9a3c;--bad:#ff5d5d;--us:#4ea1ff;--os:#ff9a3c;--neu:#aab4c3;--best:#b57bff;--ok:#45d483}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);max-width:20ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:8px}
+h3{font-size:18px}
+p{margin:0}
+.lead{font-size:17px;color:#c9d1dc;max-width:68ch;margin-top:16px}
+.sub{color:var(--mute)}
+code{font:500 .86em "JetBrains Mono",ui-monospace,monospace;background:#18202b;padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.scroll{display:flex;gap:18px;overflow-x:auto;padding:12px 0 0;font-size:14px}
+.scroll a{flex:none;color:var(--mute);text-decoration:none}
+.scroll a:hover{color:var(--ink)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:28px}
+.fig{border-top:2px solid var(--line);padding-top:12px}
+.fig b{display:block;font:600 clamp(26px,3vw,34px)/1.1 "Inter Tight",sans-serif;color:var(--warn)}
+.fig span{font-size:14px;color:var(--mute)}
+.top{background:radial-gradient(1200px 500px at 80% -10%,#12303a 0,transparent 60%),var(--bg)}
+
+/* ---------- mock-up ---------- */
+.stage{position:relative;margin-top:28px;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px #0009,0 0 0 1px #2a3240}
+.app{position:absolute;left:0;top:0;width:1240px;height:760px;transform-origin:0 0;background:#0d1117;color:#e6eaf0;font:13px/1.4 Inter,"Segoe UI",sans-serif;display:grid;grid-template-rows:56px 1fr}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.app button{font:inherit;color:inherit;background:none;border:0;cursor:default}
+.tb{display:flex;align-items:center;gap:14px;padding:0 16px;background:#10151d;border-bottom:1px solid #1e2530}
+.brand{display:flex;align-items:center;gap:8px;font:600 14px "Inter Tight",sans-serif;padding-right:6px}
+.brand svg{width:22px;height:22px}
+.sess{display:flex;align-items:center;gap:10px;padding:6px 12px!important;border:1px solid #232b37!important;border-radius:9px;background:#141a23!important}
+.sess b{font-weight:600}
+.sess span{color:#8f9aab}
+.ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.conn{display:flex;align-items:center;gap:7px;color:#8f9aab;padding:4px 10px;border-radius:99px;background:#161c25;font-size:12px}
+.conn i{width:8px;height:8px;border-radius:50%;background:#5b6675}
+.tba{margin-left:auto;display:flex;gap:8px;align-items:center}
+.bt{display:flex;align-items:center;gap:7px;height:34px;padding:0 14px!important;border-radius:8px;font-weight:600!important}
+.b1{background:var(--accent)!important;color:#04201d!important}
+.b2{border:1px solid #2a3340!important;background:#151b24!important}
+.b3{width:34px;justify-content:center;padding:0!important;color:#9aa4b4!important}
+.body{display:grid;grid-template-columns:250px minmax(0,1fr) 420px;min-height:0}
+.rail{border-right:1px solid #1e2530;padding:14px 12px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.rh{display:flex;align-items:center;justify-content:space-between}
+.rh b{font:600 14px "Inter Tight",sans-serif}
+.seg{display:flex;background:#151b24;border:1px solid #232b37;border-radius:8px;padding:2px}
+.seg button{padding:3px 9px!important;border-radius:6px;color:#8f9aab!important;font-size:12px}
+.seg .on{background:#232c39!important;color:#e6eaf0!important}
+.virt{display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px!important;border:1px dashed #2f3946!important;border-radius:9px;text-align:left}
+.virt span{color:#8f9aab;font-size:12px}
+.grp{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;padding:0 4px;font-size:12px;color:#8f9aab}
+.grp b{color:#c9d1dc;font-weight:600}
+.lap{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;padding:6px 8px;border-radius:8px}
+.lap .n{color:#6f7a8b;font-size:12px}
+.lap .t{font-size:13px}
+.lap .d{font-size:12px;color:#8f9aab}
+.lap .bar{grid-column:2/4;height:3px;border-radius:2px;background:#1b222c;margin-top:-2px}
+.lap .bar i{display:block;height:100%;border-radius:2px;background:#3b4656}
+.lap.sel{background:#16202a;box-shadow:inset 0 0 0 1px #2ee6d655}
+.lap.best .t{color:var(--best)}
+.lap.best .d{color:var(--best)}
+.hid{margin-top:auto;font-size:12px;color:#6f7a8b;padding:8px 4px;border-top:1px solid #1e2530}
+.mapc{padding:14px 18px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.mh{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.mh .lt{font:600 18px "Inter Tight",sans-serif}
+.mh .big{font-size:18px;margin-left:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;font-size:12px;background:#171e28;color:#aab4c3}
+.chip.best{background:#2a1f3d;color:var(--best)}
+.chip.warn{background:#33230f;color:var(--os)}
+.dist{display:flex;height:6px;border-radius:4px;overflow:hidden;gap:2px;width:220px}
+.dist i{display:block;height:100%}
+.distl{font-size:12px;color:#8f9aab;margin-top:4px}
+.trkbox{flex:1;min-height:0;background:#0f141b;border:1px solid #1c232d;border-radius:12px;position:relative}
+.trkbox svg{position:absolute;inset:0;width:100%;height:100%}
+.mf{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lg i{width:10px;height:3px;border-radius:2px;display:inline-block}
+.side{border-left:1px solid #1e2530;display:flex;flex-direction:column;min-height:0;background:#0f141b}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid #1e2530}
+.tabs button{padding:8px 12px!important;color:#8f9aab!important;border-bottom:2px solid transparent!important;display:flex;gap:6px;align-items:center}
+.tabs .on{color:#e6eaf0!important;border-bottom-color:var(--accent)!important}
+.tabs em{font-style:normal;font-size:11px;background:#1c2430;border-radius:99px;padding:0 7px;color:#aab4c3}
+.pane{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ch h4{margin:0;font:600 20px "Inter Tight",sans-serif}
+.ph{background:#131922;border:1px solid #1e2632;border-radius:11px;padding:10px 12px;display:grid;gap:8px}
+.phh{display:flex;align-items:baseline;gap:8px}
+.phh b{font-weight:600;width:62px}
+.phh .v{font-size:15px}
+.tag{font-size:12px;font-weight:600}
+.u{color:var(--us)}.o{color:var(--os)}.nn{color:#aab4c3}
+.phh .why{margin-left:auto;font-size:11.5px;color:#8f9aab}
+.gauge{position:relative;height:16px}
+.gauge .ax{position:absolute;left:0;right:0;top:7px;height:2px;background:#232b37;border-radius:2px}
+.gauge .zn{position:absolute;top:3px;height:10px;border-radius:3px;background:#aab4c322;box-shadow:inset 0 0 0 1px #aab4c344}
+.gauge .z0{position:absolute;top:1px;width:1px;height:14px;background:#4a5566}
+.gauge .pt{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%;box-shadow:0 0 0 3px #131922}
+.gl{display:flex;justify-content:space-between;font-size:10.5px;color:#6f7a8b;margin-top:-4px}
+.met{display:flex;gap:14px;white-space:nowrap}
+.met span{display:flex;flex-direction:column;font-size:13px}
+.met small{font-size:11px;color:#7d889a}
+.feel{display:flex;gap:4px;margin-left:auto;align-self:end}
+.feel button{padding:4px 9px!important;border:1px solid #273040!important;border-radius:7px;font-size:12px;color:#aab4c3!important}
+.row2{display:flex;align-items:flex-end;gap:12px}
+.zeb{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;background:#1a140c;border:1px solid #3a2a14}
+.zeb p{font-size:12.5px;color:#d9c3a6}
+.zeb .feel{margin-left:auto}
+
+/* ---------- report ---------- */
+.cap{font-size:14px;color:var(--mute);margin-top:12px}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+.shot{width:100%;max-width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+.good{display:grid;gap:10px;margin-top:14px;padding:0;list-style:none}
+.good li{padding-left:22px;position:relative;color:#c9d1dc}
+.good li::before{content:"";position:absolute;left:2px;top:9px;width:10px;height:6px;border-left:2px solid var(--ok);border-bottom:2px solid var(--ok);transform:rotate(-45deg)}
+.bugs{display:grid;gap:12px;margin-top:20px}
+.bug{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 28px;padding:18px 20px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.bug h3{grid-column:1/-1;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.bug h3 code{font-size:12px;font-weight:500;color:var(--mute)}
+.bug p{font-size:15px;color:#c9d1dc}
+.bug .fix{color:var(--ink)}
+.bug .fix::before{content:"Correção: ";color:var(--accent);font-weight:600}
+@media(max-width:760px){.bug{grid-template-columns:1fr}}
+.minor{margin-top:14px;font-size:15px;color:#c9d1dc}
+.area{margin-top:34px}
+.area h3{font-size:20px;margin-bottom:4px}
+.area > p{color:var(--mute);font-size:15px}
+.ops{margin-top:12px;border-top:1px solid var(--line)}
+.op{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1.25fr) 74px;gap:6px 22px;padding:14px 0;border-bottom:1px solid var(--line);font-size:15px}
+.op b{font-weight:600}
+.op .now{color:var(--mute)}
+.op .to{color:var(--ink)}
+.pr{justify-self:start;align-self:start;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px}
+.p1{background:#0f3a37;color:var(--accent)}
+.p2{background:#1d2633;color:#c9d1dc}
+.p3{background:#171c24;color:var(--mute)}
+.oph{color:var(--mute);font-size:13px;border-bottom:1px solid var(--line)}
+@media(max-width:860px){.op{grid-template-columns:minmax(0,1fr) auto}.op .pr{grid-row:1;grid-column:2}.op .now,.op .to{grid-column:1/-1}.oph{display:none}.op .now::before{content:"Hoje: ";color:#6f7a8b}.op .to::before{content:"Proposta: ";color:var(--accent);font-weight:600}}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin-top:20px}
+.step{padding:16px 18px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.step b{display:block;font:600 17px "Inter Tight",sans-serif;margin-bottom:6px}
+.step p{font-size:14.5px;color:#c9d1dc}
+.step.now{border-color:#2ee6d666;background:#0f2226}
+.foot{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+  <h1>A análise já é boa. A tela é que esconde metade dela.</h1>
+  <p class="lead">Revisei todas as telas do LMU Setup Coach rodando com as suas sessões gravadas em Watkins Glen. Para chegar numa interface moderna e elegante são três passos: corrigir os bugs que cortam conteúdo, criar um sistema visual único (cores, tipos, espaços, botões, ícones) e reorganizar a coluna da direita em abas, com o mapa como protagonista.</p>
+  <div class="figs">
+    <div class="fig"><b>103 de 840 px</b><span>é o que aparece do bloco Sugestões: a coluna o espreme</span></div>
+    <div class="fig"><b>0:06.588</b><span>aparece como melhor volta em Versões; a real é 1:46.400</span></div>
+    <div class="fig"><b>4 rolagens</b><span>ao mesmo tempo na tela principal a 1280×820</span></div>
+    <div class="fig"><b>18 campos</b><span>numa lista só em Configurações, com Salvar no fim</span></div>
+  </div>
+  <nav class="scroll"><a href="#conceito">Conceito</a><a href="#bugs">Bugs</a><a href="#oportunidades">Oportunidades</a><a href="#plano">Plano</a></nav>
+
+  <div class="stage" id="stage" aria-label="Conceito da tela principal redesenhada">
+  <div class="app" id="app">
+    <header class="tb">
+      <div class="brand"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#2ee6d6"/><path d="M6 15c2-5 4-7 6-7s3 2 6 1" stroke="#04201d" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>Setup Coach</div>
+      <button class="sess"><b>Watkins Glen</b><span>Corvette Z06 GT3.R · 11/12 17:06 · 7 válidas</span><svg class="ico" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span class="conn"><i></i>LMU desconectado</span>
+      <div class="tba">
+        <button class="bt b2"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ajustes por IA</button>
+        <button class="bt b1"><svg class="ico" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Gerar sugestões</button>
+        <button class="bt b3" aria-label="Configurações"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+      </div>
+    </header>
+    <div class="body">
+      <aside class="rail">
+        <div class="rh"><b>Voltas</b><div class="seg"><button class="on">Válidas</button><button>Todas</button></div></div>
+        <button class="virt"><b>Volta virtual</b><span>maioria de 7 voltas válidas</span></button>
+        <div id="laps"></div>
+        <div class="hid">6 voltas incompletas ocultas</div>
+      </aside>
+      <section class="mapc">
+        <div class="mh">
+          <div>
+            <div><span class="lt">Volta 16</span><span class="mono big">1:46.400</span> <span class="chip best">melhor da sessão</span></div>
+            <div class="distl">FSS Corvette 1.5.0_V3</div>
+          </div>
+          <div>
+            <div class="dist"><i style="flex:8;background:var(--us)"></i><i style="flex:4;background:#5b6675"></i><i style="flex:1;background:var(--os)"></i></div>
+            <div class="distl">8 understeer · 4 neutro · 1 oversteer</div>
+          </div>
+        </div>
+        <div class="trkbox"><svg id="trk" role="img" aria-label="Traçado de Watkins Glen pintado por fase de cada curva"></svg></div>
+        <div class="mf">
+          <span class="chip lg"><i style="background:var(--us)"></i>understeer</span>
+          <span class="chip lg"><i style="background:var(--neu)"></i>neutro</span>
+          <span class="chip lg"><i style="background:var(--os)"></i>oversteer</span>
+          <span class="chip">cada curva: entrada · meio · saída</span>
+          <span class="chip" style="margin-left:auto">Zona neutra +0.02° a +0.84°</span>
+        </div>
+      </section>
+      <section class="side">
+        <nav class="tabs"><button class="on">Curva 5</button><button>Sugestões <em>3</em></button><button>Chat</button><button>Versões <em>2</em></button></nav>
+        <div class="pane">
+          <div class="ch">
+            <div><h4>Curva 5</h4><div class="distl">Frenagem 88 m antes do apex</div></div>
+            <span class="chip warn">Zebra dianteira forte · 2.8 m/s²</span>
+          </div>
+          <div id="phases" style="display:grid;gap:10px"></div>
+          <div class="zeb"><p>Na zebra desta curva</p><div class="feel"><button>Instável</button><button>OK</button></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  </div>
+  <p class="cap" id="conceito">Conceito da tela principal, desenhado com os dados reais da sessão de 11/12 às 17:06 (volta 16, curva 5 selecionada). O traçado é pintado por fase de cada curva com a cor do balanço; a coluna direita vira abas.</p>
+</div>
+</header>
+
+<section class="band">
+<div class="wrap two">
+  <div>
+    <h2>Hoje: tudo tem o mesmo peso</h2>
+    <p class="lead" style="margin-top:8px">Os botões, títulos e painéis têm a mesma cara, a cor de destaque é o mesmo azul do understeer, e quatro áreas rolam de forma independente. A informação está lá; falta dizer ao olho por onde começar.</p>
+    <h3 style="margin-top:24px">O que já está bom e deve ficar</h3>
+    <ul class="good">
+      <li>Acessibilidade cuidada: <code>aria-label</code>, <code>aria-pressed</code>, foco visível e <code>prefers-reduced-motion</code> no spinner.</li>
+      <li>Todo o texto em <code>strings.js</code>: renomear e encurtar rótulos é barato.</li>
+      <li>Letras U/O além da cor no mapa: funciona para quem não distingue cores.</li>
+      <li>Convenção de cores do domínio (understeer azul, oversteer laranja) já correta.</li>
+      <li>Tema escuro com barras de rolagem combinando.</li>
+    </ul>
+  </div>
+  <figure style="margin:0">
+    <img class="shot" src="antes.jpg" alt="Tela atual do app com a curva 5 selecionada: três colunas, mapa cinza com círculos grandes, tabela com botões de texto">
+    <figcaption class="cap">A tela atual em 1280×820, com a curva 5 selecionada.</figcaption>
+  </figure>
+</div>
+</section>
+
+<section class="band" id="bugs" style="background:#0e1219">
+<div class="wrap">
+  <h2>Corrigir antes de redesenhar</h2>
+  <p class="sub" style="font-size:16px">Cinco problemas que hoje cortam ou contradizem conteúdo. Nenhum depende do redesenho.</p>
+  <div class="bugs" id="buglist"></div>
+  <p class="minor"><b>Menores:</b> os chips vindos do backend escrevem <code>C5 saida</code> sem acento; no chat, Enter não envia (só Ctrl+Enter, sem aviso); “Nova conversa” e “Apagar de vez” usam o <code>confirm()</code> nativo do navegador, que destoa do resto.</p>
+</div>
+</section>
+
+<section class="band" id="oportunidades">
+<div class="wrap">
+  <h2>O que muda no visual</h2>
+  <p class="sub" style="font-size:16px">Prioridade alta é o que mais muda a percepção de “moderno” com menos trabalho.</p>
+  <div id="areas"></div>
+</div>
+</section>
+
+<section class="band" id="plano" style="background:#0e1219">
+<div class="wrap">
+  <h2>Ordem sugerida</h2>
+  <p class="sub" style="font-size:16px">Cada etapa deixa o app usável e melhor que a anterior; dá para parar em qualquer uma.</p>
+  <div class="steps" id="steps"></div>
+  <p class="foot" style="margin-top:22px">Revisão feita no app rodando localmente sobre uma cópia de seis sessões gravadas (sem o jogo aberto), em 1000, 1280 e 1920 px de largura. Os dados originais não foram tocados.</p>
+</div>
+</section>
+
+<script>
+{
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// ---------- conceito: dados reais da volta 16 ----------
+const laps = [
+  { g: "FSS Corvette 1.5.0", sub: "base · 4 voltas" },
+  { n: 7, t: "1:47.790", d: 1.39 }, { n: 8, t: "1:47.070", d: 0.67 }, { n: 9, t: "1:47.240", d: 0.84 }, { n: 10, t: "1:46.670", d: 0.27 },
+  { g: "FSS Corvette 1.5.0_V3", sub: "3 voltas" },
+  { n: 14, t: "1:47.300", d: 0.9 }, { n: 15, t: "1:47.130", d: 0.73 }, { n: 16, t: "1:46.400", d: 0, best: true, sel: true },
+];
+document.getElementById("laps").innerHTML = laps.map((l) => l.g
+  ? `<div class="grp"><b>${esc(l.g)}</b><span>${esc(l.sub)}</span></div>`
+  : `<div class="lap${l.best ? " best" : ""}${l.sel ? " sel" : ""}"><span class="n mono">${l.n}</span><span class="t mono">${l.t}</span><span class="d mono">${l.best ? "melhor" : "+" + l.d.toFixed(3)}</span><span class="bar"><i style="width:${Math.round((l.d / 1.39) * 100)}%"></i></span></div>`).join("");
+
+const zone = [0.024, 0.836], lo = -1, hi = 2.5;
+const pct = (v) => ((v - lo) / (hi - lo)) * 100;
+const phases = [
+  { k: "Entrada", v: 0.214, s: "neutro", sp: 193, fl: 21, ws: null },
+  { k: "Meio", v: 0.354, s: "neutro", sp: 187, fl: 31, ws: null },
+  { k: "Saída", v: -0.00004, s: "oversteer", sp: 175, fl: 15, ws: 2, why: "0.02° abaixo da zona" },
+];
+const col = { neutro: "var(--neu)", understeer: "var(--us)", oversteer: "var(--os)" };
+const cls = { neutro: "nn", understeer: "u", oversteer: "o" };
+document.getElementById("phases").innerHTML = phases.map((p) => `
+  <div class="ph">
+    <div class="phh"><b>${p.k}</b><span class="v mono">${p.v < 0 ? "−" : "+"}${Math.abs(p.v).toFixed(2)}°</span><span class="tag ${cls[p.s]}">${p.s}</span>${p.why ? `<span class="why">${p.why}</span>` : ""}</div>
+    <div class="gauge"><span class="ax"></span><span class="zn" style="left:${pct(zone[0])}%;width:${pct(zone[1]) - pct(zone[0])}%"></span><span class="z0" style="left:${pct(0)}%"></span><span class="pt" style="left:${pct(p.v)}%;background:${col[p.s]}"></span></div>
+    <div class="gl"><span>oversteer</span><span>zona neutra</span><span>understeer</span></div>
+    <div class="row2">
+      <div class="met"><span class="mono">${p.sp} km/h<small>vel. mín.</small></span><span class="mono" style="${p.fl <= 15 ? "color:var(--os)" : ""}">${p.fl} mm<small>folga</small></span><span class="mono">${p.ws == null ? "—" : p.ws + "%"}<small>patinação</small></span></div>
+      <div class="feel"><button>Understeer</button><button>OK</button><button>Oversteer</button></div>
+    </div>
+  </div>`).join("");
+
+// traçado (pontos do minimapa da sessão, 1 a cada 2)
+const raw = "16,205 18,184 20,163 21,143 23,123 25,102 27,81 28,61 30,40 36,21 50,6 70,0 91,1 111,6 131,10 151,14 171,18 191,24 210,33 227,44 242,58 253,76 261,94 266,114 269,135 274,154 281,174 290,192 302,209 316,225 331,239 346,253 359,269 371,286 380,304 388,323 393,343 397,364 399,384 400,405 400,425 401,446 401,467 402,487 402,508 403,529 403,549 403,570 404,590 404,611 404,632 404,652 401,673 395,693 387,711 384,732 387,752 394,772 401,791 405,811 404,832 399,852 388,869 372,882 354,891 333,894 313,891 294,883 279,869 266,853 255,836 244,818 232,801 219,785 207,769 192,755 173,747 152,748 135,759 123,775 118,795 118,816 120,837 122,857 124,878 125,898 125,919 126,940 125,960 120,980 107,996 88,1000 69,992 55,977 48,958 45,937 45,917 44,896 42,876 41,855 40,834 39,814 38,793 37,772 35,752 34,732 32,711 31,690 30,669 32,649 45,633 64,627 84,631 103,639 121,650 138,662 155,672 174,681 194,686 213,680 226,664 231,644 230,624 225,604 220,584 216,563 213,543 209,522 204,502 196,484 183,468 165,456 146,449 126,446 105,447 85,448 64,447 44,443 25,435 11,420 3,401 0,381 1,360 4,340 6,319 8,298 10,278 11,257 13,236 15,216";
+const P = raw.split(" ").map((s) => s.split(",").map(Number));
+// curva: posição, início/fim relativos ao apex (m) e lado por fase [entrada, meio, saída]
+const C = [
+  [1, 43.3, 10.8, -136, 105, "nun"], [2, 258.4, 85.9, -196, 62, "nnn"], [3, 278.3, 166.7, -64, 155, "nnn"],
+  [4, 368.2, 282, -80, 209, "nnn"], [5, 400.4, 676, -93, 40, "nno"], [6, 384.4, 727.5, -55, 83, "nun"],
+  [7, 352.9, 891, -241, 217, "uuu"], [8, 155.9, 747.1, -147, 167, "nun"], [9, 92.6, 1000, -138, 160, "nnn"],
+  [10, 46.4, 631.8, -136, 124, "uun"], [11, 213.3, 680, -99, 119, "nun"], [12, 169.3, 458, -118, 125, "nun"],
+  [13, 13, 422.9, -117, 126, "nun"],
+];
+const worst = { 1: "u", 5: "o", 6: "u", 7: "u", 8: "u", 10: "u", 11: "u", 12: "u", 13: "u" };
+const sideCol = { u: "#4ea1ff", o: "#ff9a3c", n: "#aab4c3" };
+const perM = P.length / 5500;
+const svg = document.getElementById("trk");
+const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+const pad = 120;
+svg.setAttribute("viewBox", `${Math.min(...xs) - pad} ${Math.min(...ys) - pad} ${Math.max(...xs) - Math.min(...xs) + 2 * pad} ${Math.max(...ys) - Math.min(...ys) + 2 * pad}`);
+svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+const pts = (a) => a.map((p) => p.join(",")).join(" ");
+let out = `<polyline points="${pts([...P, P[0]])}" fill="none" stroke="#232b37" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>`;
+out += `<polyline points="${pts([...P, P[0]])}" fill="none" stroke="#2d3643" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`;
+for (const [n, x, y, s, e, sides] of C) {
+  let best = 0, bd = Infinity;
+  P.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = i; } });
+  const a = best + s * perM, b = best + e * perM;
+  for (let k = 0; k < 3; k++) {
+    const i0 = Math.round(a + ((b - a) * k) / 3), i1 = Math.round(a + ((b - a) * (k + 1)) / 3);
+    const seg = [];
+    for (let i = i0; i <= Math.max(i1, i0 + 1); i++) seg.push(P[(i + P.length) % P.length]);
+    out += `<polyline points="${pts(seg)}" fill="none" stroke="${sideCol[sides[k]]}" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+}
+out += `<line x1="-26" y1="205" x2="58" y2="205" stroke="#e6eaf0" stroke-width="9"/><path d="M78 150 l22 38 h-44z" fill="#e6eaf0"/>`;
+const off = { 2: [26, 6], 3: [28, 6], 4: [28, 0], 5: [34, -18], 6: [36, 14], 7: [0, 34], 8: [-14, -28], 9: [0, 34], 10: [-30, 0], 11: [30, 6], 12: [26, 20], 13: [-30, 0], 1: [-26, -14] };
+for (const [n, x, y] of C) {
+  const [dx, dy] = (off[n] ?? [0, 0]).map((v) => v * 2.7);
+  const w = worst[n] ?? "n";
+  const fill = w === "n" ? "#3a4452" : sideCol[w];
+  const txt = w === "n" ? "#e6eaf0" : "#0b1018";
+  const cx = x + dx, cy = y + dy;
+  if (dx || dy) out += `<line x1="${x}" y1="${y}" x2="${cx}" y2="${cy}" stroke="#3a4452" stroke-width="5"/>`;
+  if (n === 5) out += `<circle cx="${cx}" cy="${cy}" r="58" fill="none" stroke="#2ee6d6" stroke-width="8"/><circle cx="${cx}" cy="${cy}" r="76" fill="#2ee6d6" opacity=".14"/>`;
+  out += `<circle cx="${cx}" cy="${cy}" r="42" fill="${fill}" stroke="#0f141b" stroke-width="7"/><text x="${cx}" y="${cy}" fill="${txt}" font-family="Inter,sans-serif" font-weight="700" font-size="40" text-anchor="middle" dominant-baseline="central">${n}</text>`;
+}
+svg.innerHTML = out;
+
+const stage = document.getElementById("stage"), app = document.getElementById("app");
+const fit = () => { const k = stage.clientWidth / 1240; app.style.transform = `scale(${k})`; stage.style.height = `${760 * k}px`; };
+const ro = new ResizeObserver(fit);
+ro.observe(stage);
+fit();
+
+// ---------- bugs ----------
+const bugs = [
+  ["O bloco Sugestões fica espremido", "style.css:48 e :82",
+    "A coluna da direita é um flex em coluna e <code>#suggestions</code> pode encolher; com <code>max-height: 58vh</code> e rolagem própria, ele fica com cerca de 103 px. O piloto vê o título e um pedaço da primeira proposta; o botão Salvar só aparece rolando dentro de um quadro minúsculo.",
+    "<code>flex: none</code> no bloco e sem <code>max-height</code> próprio: uma rolagem só, a da coluna (ou a aba Sugestões, no redesenho)."],
+  ["Altura fixa de 45 px para a barra de estado", "style.css:23",
+    "<code>main</code> usa <code>height: calc(100vh - 45px)</code>, mas a barra quebra linha e chega a 94 px. A página inteira ganha uma rolagem por cima das três colunas, e abrir a comparação empurra a barra para fora da tela.",
+    "<code>body</code> como grid (<code>grid-template-rows: auto 1fr; height: 100dvh</code>) e uma barra que nunca quebra: texto curto e detalhes num popover."],
+  ["Versões contam voltas incompletas", "api.py:151 e core/versions.py (list_versions)",
+    "As voltas 11 e 17 percorreram só 200 e 149 m, mas entram na lista de versões: ela mostra 5 e 4 voltas válidas, com melhor 0:06.588 e 0:05.658. A comparação, que filtra certo, diz 4 e 3.",
+    "aplicar o mesmo filtro de volta curta do <code>session_view</code> (<code>short_laps</code>) ao listar versões."],
+  ["O app abre numa sessão vazia", "app.js (loadSessions)",
+    "A sessão mais recente (12/12, 0 de 1 válida) é a escolhida ao abrir, e a primeira tela é um mapa vazio com “Sem mapa”.",
+    "abrir a última sessão com voltas válidas; sem nenhuma, um estado vazio com os passos (abrir o LMU, ativar plugins, dar voltas)."],
+  ["“−0.00° oversteer” ao lado de “zona +0.0°..+0.8°”", "strings.js e renderPanel",
+    "O valor real é −0.00004° e a zona começa em +0.024°: a classificação está certa, mas com duas casas no valor e uma na zona a tela parece se contradizer.",
+    "a mesma precisão nos dois (+0.02°..+0.84°) e a distância até a zona escrita ao lado (“0.02° abaixo”)."],
+];
+document.getElementById("buglist").innerHTML = bugs.map(([t, w, p, f]) =>
+  `<div class="bug"><h3>${t}<code>${w}</code></h3><p>${p}</p><p class="fix">${f}</p></div>`).join("");
+
+// ---------- oportunidades ----------
+const areas = [
+  { t: "Fundamentos: um sistema visual", d: "A base que faz tudo parecer de um produto só. Vira um arquivo tokens.css e algumas classes de componente.", o: [
+    ["Cores", "9 variáveis e cores soltas pelo CSS (#c792ea, #3a1d1d, #12301f…). O destaque #7cc4ff é quase o azul do understeer #5aa9ff: volta selecionada e foco parecem “understeer”.", "Tokens em três camadas: superfícies (fundo, painel, painel elevado, borda), texto (forte, normal, suave) e semânticas (understeer azul, oversteer laranja, neutro cinza, ok verde, erro vermelho, melhor volta roxo, como na cronometragem). Destaque fora da família do azul, por exemplo verde-água.", 1],
+    ["Tipografia", "14 px de system-ui; títulos de seção em 12 px, caixa-alta e cinza, menores que o texto.", "Escala fixa (12, 13, 14, 16, 20, 28 px). Inter empacotada no app ou Segoe UI Variable (o app roda offline). Números com tabular-nums e tempos de volta em fonte mono. Títulos em caixa normal, peso 600.", 1],
+    ["Botões", "Todos iguais: Sugestões, IA, Configurações, Calibrar e Excluir têm o mesmo peso.", "Quatro variantes: primário (uma ação por tela: Gerar sugestões, Salvar versão), secundário, fantasma (só ícone) e perigo. Carregando vira spinner dentro do próprio botão.", 1],
+    ["Espaço e cantos", "Espaçamentos de 2 a 20 px e raios 6, 8, 10 e 999 misturados.", "Grade de 4 px (4, 8, 12, 16, 24, 32) e três raios: 6 nos controles, 10 nos cartões, 999 nos chips.", 2],
+    ["Ícones", "Nenhum; tudo é texto (“×”, “▲”, “★”).", "Um conjunto SVG guardado no app (Lucide, licença MIT): engrenagem, faísca da IA, bandeira, lixeira, setas, alerta.", 2],
+  ]},
+  { t: "Estrutura da tela", d: "Onde cada coisa mora. É o que tira as quatro rolagens e devolve espaço ao mapa.", o: [
+    ["Barra superior", "Frase longa (“LMU não encontrado — abra o jogo e ative Settings > Gameplay > Enable Plugins”) e contexto em duas linhas; o botão “Ajustes recomendados (IA)” quebra em três.", "Pílula de conexão (cinza: desconectado; vermelha pulsando: gravando volta 17), seletor de sessão na barra e ações à direita com ícone. As instruções de conexão vão para um popover ou para o estado vazio.", 1],
+    ["Coluna direita", "Sugestões, curva, chat e versões empilhados numa rolagem; Versões fica num <details> fechado no fim.", "Abas: Curva · Sugestões (n) · Chat · Versões (n). A aba troca sozinha quando faz sentido: gerar sugestões abre Sugestões, clicar numa curva abre Curva.", 1],
+    ["Proporções", "A 1920 px a coluna direita estica as tabelas; a 1000 px o painel da curva e o chat vão para baixo da dobra.", "Coluna direita de largura fixa (380 a 440 px) e mapa com o resto. Abaixo de 1100 px o painel vira gaveta sobre o mapa.", 2],
+    ["Seletor de sessão", "Select nativo com “data · setups · pista · carro · válidas” numa linha cortada.", "Menu próprio em cartões: pista em destaque, carro, data, voltas válidas e melhor volta; sessões sem volta válida esmaecidas.", 2],
+  ]},
+  { t: "Cada tela", d: "Componentes que mostram o dado em vez de descrevê-lo.", o: [
+    ["Lista de voltas", "6 das 13 linhas em vermelho (incompletas), o setup repetido em cada volta, × sempre visível.", "Agrupar por setup, delta para a melhor (+0.270) com barrinha, melhor volta em roxo, incompletas recolhidas numa linha cinza, × só ao passar o mouse, “Só válidas” ligado por padrão.", 1],
+    ["Mapa", "Pista cinza e círculos grandes (raio 34) que se sobrepõem nas curvas 5 e 6; legenda em parágrafo.", "Traçado pintado por fase (entrada, meio, saída) com a cor do balanço, marcadores menores com linha guia, anel no selecionado, tooltip ao passar o mouse, legenda em chips, marca de largada e sentido.", 1],
+    ["Painel da curva", "Tabela de 6 colunas com 3 botões de texto por linha; números quebram em duas linhas (“193 / km/h”).", "Um cartão por fase com régua de balanço (zona neutra sombreada e o ponto da volta), métricas em linha e controle segmentado Understeer · OK · Oversteer. Zebra vira um selo.", 1],
+    ["Sugestões", "Cartões razoáveis, mas Salvar fica no fim de uma lista longa; “Sem ajuste nesta rodada” é um parágrafo de cinco linhas.", "Rodapé fixo “Salvar como _V4 · 3 mudanças”; antes → depois com chip de cliques; motivos recolhíveis; origem como selo (Regras ou IA).", 2],
+    ["Chat", "Mensagens em caixas iguais, sem alinhamento por autor; fica abaixo do painel da curva.", "Balões (você à direita, IA à esquerda), Markdown simples, Enter envia e Shift+Enter quebra linha, perguntas sugeridas em chips, cartão de ação com Confirmar em destaque.", 2],
+    ["Versões e comparação", "Tabela de texto “a → b” com cabeçalhos longos (“Balanço médio (graus) · Entrada”).", "Linha do tempo V1 → V3 com melhor volta e veredito; deltas coloridos (melhorou, piorou) e cabeçalho agrupado por fase.", 2],
+    ["Configurações", "18 campos numa lista de 1.767 px de altura, rótulos longos, Salvar só no fim.", "Seções em abas laterais (Análise, Zebra e altura, Comparação, Pastas, IA), unidade como sufixo no campo, ajuda curta abaixo e rodapé fixo com Salvar.", 2],
+  ]},
+  { t: "Acabamento", d: "Detalhes que fazem o app parecer rápido e cuidado.", o: [
+    ["Avisos", "Fixos em top: 52 px, em cima da barra quando ela tem 94 px; somem em 6 s sem botão de fechar.", "Pilha no canto inferior direito, com ícone, fechar e “Desfazer” quando cabe (excluir volta).", 3],
+    ["Carregando", "Só o texto do botão muda (“Analisando…”).", "Esqueleto no painel e barra fina de progresso; para a IA, o contador de segundos que o chat já tem.", 3],
+    ["Movimento", "Nenhuma transição.", "150 a 200 ms em hover, seleção e troca de aba, desligado com prefers-reduced-motion.", 3],
+    ["Atalhos", "Nenhum.", "↑ e ↓ trocam de volta, 1 a 9 selecionam curva, Ctrl+K abre as sessões.", 3],
+  ]},
+];
+const pn = { 1: ["p1", "Alta"], 2: ["p2", "Média"], 3: ["p3", "Baixa"] };
+document.getElementById("areas").innerHTML = areas.map((a) => `
+  <div class="area"><h3>${a.t}</h3><p>${a.d}</p>
+  <div class="ops"><div class="op oph"><span>Área</span><span>Hoje</span><span>Proposta</span><span>Prioridade</span></div>
+  ${a.o.map(([k, now, to, p]) => `<div class="op"><b>${k}</b><span class="now">${esc(now)}</span><span class="to">${esc(to)}</span><span class="pr ${pn[p][0]}">${pn[p][1]}</span></div>`).join("")}
+  </div></div>`).join("");
+
+// ---------- plano ----------
+const steps = [
+  ["Bugs", "Sugestões espremidas, altura fixa da barra, versões com volta curta, sessão vazia ao abrir, precisão da zona.", true],
+  ["Fundação", "tokens.css, escala tipográfica, fonte empacotada, quatro variantes de botão, ícones SVG e a nova barra superior."],
+  ["Estrutura", "Abas na coluna direita, voltas agrupadas por setup, painel da curva em cartões por fase."],
+  ["Dado no visual", "Traçado pintado por fase, régua de balanço, deltas coloridos na comparação, linha do tempo das versões."],
+  ["Acabamento", "Configurações em seções, avisos novos, esqueletos de carregamento, transições e atalhos."],
+];
+document.getElementById("steps").innerHTML = steps.map(([t, p, now]) => `<div class="step${now ? " now" : ""}"><b>${t}</b><p>${p}</p></div>`).join("");
+}
+</script>
+</body>
+</html>
