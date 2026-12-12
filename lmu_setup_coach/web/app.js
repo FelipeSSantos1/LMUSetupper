@@ -738,6 +738,15 @@ function renderCompare() {
     });
     parts.push(h("table", {}, h("thead", {}, head), h("tbody", {}, rows)));
   }
+  if (r.kerb_checks?.length) {
+    parts.push(h("h4", {}, T.kerbTitle));
+    parts.push(h("table", {},
+      h("thead", {}, h("tr", {}, ...T.kerbCheckHead.map((x) => h("th", {}, x)))),
+      h("tbody", {}, r.kerb_checks.map((k) => h("tr", {},
+        h("td", {}, `C${k.corner}`), h("td", {}, T.kerbAxle[k.axle]),
+        h("td", {}, pairCell(k.old_vert, k.new_vert, 1)),
+        h("td", { class: k.ok === false ? "kerb strong" : "" }, T.kerbOk[String(k.ok)]))))));
+  }
   panel.replaceChildren(...parts);
 }
 

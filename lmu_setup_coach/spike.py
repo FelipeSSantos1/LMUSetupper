@@ -347,6 +347,12 @@ def cmd_compare(a) -> int:
         print(f"  - {r}")
     for w in c.warnings:
         print(f"Aviso: {w}")
+    for k in c.kerb_checks:
+        eixo = "dianteira" if k.axle == "front" else "traseira"
+        antes = "--" if k.old_vert is None else f"{k.old_vert:.1f}"
+        depois = "--" if k.new_vert is None else f"{k.new_vert:.1f}"
+        res = {True: "acalmou ou ficou igual", False: "piorou", None: "sem zebra suficiente"}[k.ok]
+        print(f"Zebra C{k.corner} {eixo}: {antes} → {depois} m/s² ({res})")
     print(f"Voltas válidas: {c.old.laps} (antiga), {c.new.laps} (nova)")
     return 0
 

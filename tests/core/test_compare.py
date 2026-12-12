@@ -141,3 +141,58 @@ def test_compare_by_id_end_to_end(tmp_path):
     with pytest.raises(ValueError, match="sem nome"):
         write_session(rec, "20261213_100000_c", [lapdict(1, "u", None)])
         compare_by_id(rec, app, setups, CAR, TRACK, "s1", "u", SET)
+
+
+# --- zebra: confere, mas não muda o veredito (Plano 7) -------------------------
+
+from lmu_setup_coach.core.compare import KerbCheck  # noqa: E402
+from lmu_setup_coach.core.corner_stats import AxleKerb, KerbStats  # noqa: E402
+from lmu_setup_coach.core.kerb import kerb_by_corner  # noqa: E402
+
+ZEBRA = [{"corner": 5, "phase": "zebra", "kind": "zebra_dianteira"}]
+
+
+def kerb_laps(vert, n=3, axle="front"):
+    laps = []
+    for i in range(n):
+        c = corner(5, meio=phase())
+        c.kerb = KerbStats(**{axle: AxleKerb(0.25, vert, 30)})
+        laps.append(lap(i + 1, [c]))
+    return laps
+
+
+def compare_kerb(old_laps, new_laps, intents=ZEBRA):
+    return compare_versions(
+        metrics([100.0, 100.5, 100.2, 100.1]), metrics([100.0, 100.5, 100.2, 100.1]), intents, ZONE, [], [], SET,
+        kerb_by_corner(old_laps), kerb_by_corner(new_laps),
+    )
+
+
+def test_kerb_check_ok_when_the_kerb_calms_down():
+    c = compare_kerb(kerb_laps(4.0), kerb_laps(3.2))
+    assert c.kerb_checks == [KerbCheck(5, "front", 4.0, 3.2, True)]
+    assert c.intent_checks == []  # zebra não vira intenção de balanço
+
+
+def test_kerb_check_fails_above_the_tolerance_and_passes_within_it():
+    assert compare_kerb(kerb_laps(4.0), kerb_laps(4.3)).kerb_checks[0].ok is False
+    assert compare_kerb(kerb_laps(4.0), kerb_laps(4.15)).kerb_checks[0].ok is True  # +3,75% ≤ 5%
+
+
+def test_kerb_check_is_unknown_without_enough_kerb_laps():
+    assert compare_kerb(kerb_laps(4.0), kerb_laps(3.0, n=1)).kerb_checks[0].ok is None
+    c = compare_kerb(kerb_laps(4.0), [lap(1, [corner(5, meio=phase())])])
+    assert c.kerb_checks == [KerbCheck(5, "front", 4.0, None, None)]
+
+
+def test_kerb_check_never_changes_the_verdict():
+    for new_vert in (1.0, 9.0):
+        a = compare_kerb(kerb_laps(4.0), kerb_laps(new_vert))
+        b = compare_kerb([], [], intents=[])
+        assert a.verdict == b.verdict and a.reasons == b.reasons
+
+
+def test_rear_kerb_intent_looks_at_the_rear_axle():
+    intents = [{"corner": 5, "phase": "zebra", "kind": "zebra_traseira"}]
+    c = compare_kerb(kerb_laps(4.0, axle="rear"), kerb_laps(3.0, axle="rear"), intents)
+    assert c.kerb_checks == [KerbCheck(5, "rear", 4.0, 3.0, True)]

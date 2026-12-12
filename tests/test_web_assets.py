@@ -338,3 +338,11 @@ def test_page_shows_opportunities_margins_and_kerb():
         assert f"{key}:" in strings
     # a opção de salvar vale também só com oportunidades
     assert "r.opportunities.length" in js
+
+
+def test_compare_page_shows_the_kerb_table_only_with_checks():
+    js = (WEB / "app.js").read_text("utf-8")
+    strings = (WEB / "strings.js").read_text("utf-8")
+    assert "r.kerb_checks?.length" in js and "T.kerbTitle" in js and "T.kerbOk[String(k.ok)]" in js
+    for key in ("kerbTitle", "kerbCheckHead", "kerbOk"):
+        assert f"{key}:" in strings

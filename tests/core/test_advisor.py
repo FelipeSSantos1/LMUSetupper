@@ -330,3 +330,42 @@ def test_system_prompt_says_feelings_decide_the_phase_and_ok_marks_are_respected
     low = SYSTEM_PROMPT.lower()
     assert "felt_ok" in low
     assert "a sensação decide" in low
+
+
+# --- zebra e margens (Plano 7) --------------------------------------------------
+
+
+def test_request_carries_kerb_and_margins_without_private_data(result):
+    r, settings = result
+    req = build_request(r, settings)
+    assert req["kerb"] and {"corner", "axle", "susp_vel_ms", "vertical_ms2", "laps", "strong"} <= set(req["kerb"][0])
+    assert set(req["margins"]) == {"front_mm", "rear_mm", "floor_min_mm", "needed_mm"}
+    assert req["margins"]["needed_mm"] == settings.floor_min_mm + settings.opportunity_margin_mm
+    text = json.dumps(req, ensure_ascii=False)
+    for forbidden in ("\\", "felip", ".svm", "C:/"):
+        assert forbidden not in text
+
+
+def test_system_prompt_explains_zebra_and_pair_only_ride_height():
+    assert "zebra_" in SYSTEM_PROMPT and "fast bump" in SYSTEM_PROMPT and "mais macio" in SYSTEM_PROMPT
+    assert "ride_pair" in SYSTEM_PROMPT and "só desce em par" in SYSTEM_PROMPT and "needed_mm" in SYSTEM_PROMPT
+
+
+def test_ai_cannot_lower_a_single_axle_or_the_pair_without_margin(result):
+    r, settings = result
+    for answer in (_change("front_ride", -1, corners=()), _change("rear_ride", -1, corners=())):
+        _, errors = parse_response(_answer(answer), r, settings)
+        assert any("só desce em par" in e for e in errors), answer
+    r.margins = {"front": 16.0, "rear": 19.0}  # a volta real de Watkins: abaixo de 21 mm
+    _, errors = parse_response(_answer(_change("ride_pair", -1, corners=())), r, settings)
+    assert any("sem folga" in e for e in errors)
+
+
+def test_ai_zebra_change_is_linked_to_the_kerb_problem(result):
+    from lmu_setup_coach.core.diagnosis import Problem
+
+    r, settings = result
+    r.problems = [*r.problems, Problem("zebra", 5, "zebra", "zebra_dianteira", "dados", 1.0, "zebra C5", 120.0)]
+    props, errors = parse_response(_answer(_change("front_fast_bump", -1, corners=["C5 zebra"])), r, settings)
+    assert errors == [], errors
+    assert len(props) == 1 and props[0].category == "zebra" and props[0].sources[0].kind == "zebra_dianteira"

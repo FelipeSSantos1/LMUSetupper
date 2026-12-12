@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import math
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from .kerb import KerbMedian, kerb_by_corner
 from .neutral_zone import NeutralZone, zone_path
 from .session_analysis import LapAnalysis, analyze_session
 from .settings import CoachSettings
@@ -43,6 +44,15 @@ class IntentCheck:
 
 
 @dataclass
+class KerbCheck:
+    corner: int
+    axle: str  # "front" | "rear"
+    old_vert: float | None  # mediana do p95 da aceleração vertical filtrada, m/s²
+    new_vert: float | None
+    ok: bool | None  # None = sem zebra suficiente nos dois lados para conferir
+
+
+@dataclass
 class Comparison:
     verdict: Verdict
     reasons: list[str]
@@ -50,6 +60,7 @@ class Comparison:
     old: VersionMetrics
     new: VersionMetrics
     intent_checks: list[IntentCheck]
+    kerb_checks: list[KerbCheck] = field(default_factory=list)
     old_label: str | None = None
     new_label: str | None = None
 
@@ -133,6 +144,29 @@ def _intent_checks(old, new, intents, halfwidth) -> list[IntentCheck]:
     return out
 
 
+AXLE_OF_KIND = {"zebra_dianteira": "front", "zebra_traseira": "rear"}
+
+
+def _kerb_checks(intents, old: dict, new: dict, s: CoachSettings) -> list[KerbCheck]:
+    """Só confere; nunca muda o veredito: a zebra de uma curva varia com a linha que o piloto fez."""
+    out: list[KerbCheck] = []
+    seen: set[tuple[int, str]] = set()
+    for i in intents:
+        axle = AXLE_OF_KIND.get(i.get("kind"))
+        if i.get("phase") != "zebra" or axle is None:
+            continue
+        key = (int(i["corner"]), axle)
+        if key in seen:
+            continue
+        seen.add(key)
+        o, n = old.get(key), new.get(key)
+        if o is None or n is None or o.laps < s.kerb_min_laps or n.laps < s.kerb_min_laps:
+            out.append(KerbCheck(key[0], axle, o.vert if o else None, n.vert if n else None, None))
+            continue
+        out.append(KerbCheck(key[0], axle, o.vert, n.vert, n.vert <= o.vert * (1 + s.compare_kerb_tol_frac)))
+    return out
+
+
 def compare_versions(
     old: VersionMetrics,
     new: VersionMetrics,
@@ -141,14 +175,17 @@ def compare_versions(
     conditions_old: list[dict | None],
     conditions_new: list[dict | None],
     settings: CoachSettings,
+    kerb_old: dict[tuple[int, str], KerbMedian] | None = None,
+    kerb_new: dict[tuple[int, str], KerbMedian] | None = None,
 ) -> Comparison:
     reasons: list[str] = []
     warnings = _condition_warnings(conditions_old, conditions_new, settings)
     halfwidth = zone.halfwidth_deg if zone else settings.neutral_min_halfwidth_deg
-    checks = _intent_checks(old, new, intents, halfwidth)
+    checks = _intent_checks(old, new, [i for i in intents if i.get("phase") in PHASES], halfwidth)
+    kerb = _kerb_checks(intents, kerb_old or {}, kerb_new or {}, settings)
 
     def done(verdict: Verdict) -> Comparison:
-        return Comparison(verdict, reasons, warnings, old, new, checks)
+        return Comparison(verdict, reasons, warnings, old, new, checks, kerb)
 
     need = settings.compare_min_laps
     if old.laps < need or new.laps < need:
@@ -188,7 +225,7 @@ def compare_versions(
         else:
             reasons.append(f"C{ck.corner} {ck.phase}: sem dados para conferir a intenção")
     if not checks:
-        reasons.append("nenhuma intenção registrada nessa versão")
+        reasons.append("nenhuma intenção de balanço registrada nessa versão")
     b = all(ck.ok is not False for ck in checks)
 
     if a is None:
@@ -245,14 +282,18 @@ def compare_by_id(
             raise ValueError("uma das versões está sem nome; salve-a como _Vn antes de comparar")
     zp = zone_path(app_dir, car, track)
     zone = NeutralZone.load(zp) if zp.exists() else None
+    old_laps = version_laps(recordings_dir, app_dir, old)
+    new_laps = version_laps(recordings_dir, app_dir, new)
     cmp = compare_versions(
-        version_metrics(version_laps(recordings_dir, app_dir, old)),
-        version_metrics(version_laps(recordings_dir, app_dir, new)),
+        version_metrics(old_laps),
+        version_metrics(new_laps),
         _intents(setups_root, track, new.label),
         zone,
         [l.conditions for l in old.laps],
         [l.conditions for l in new.laps],
         settings,
+        kerb_by_corner(old_laps),
+        kerb_by_corner(new_laps),
     )
     if old.lineage == new.lineage and old.number < new.number - 1:
         cmp.warnings.append(

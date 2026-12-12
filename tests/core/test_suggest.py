@@ -194,3 +194,29 @@ def test_apply_saves_only_the_proposals_given(env):
     saved = read_svm(path)
     for c in opp.changes:
         assert saved.get(c.section, c.key).index == c.new_index
+
+
+def test_kerb_intents_come_from_the_zebra_proposals_only():
+    from lmu_setup_coach.core.diagnosis import Problem
+    from lmu_setup_coach.core.rules import Proposal
+    from lmu_setup_coach.core.suggest import kerb_intents
+
+    z = Problem("zebra", 5, "zebra", "zebra_dianteira", "dados", 1.0, "x", 100.0)
+    b = Problem("balanco", 1, "entrada", "mais_rotacao", "dados", 1.0, "y", 100.0)
+    props = [Proposal("front_fast_bump", "x", -1, [], [], 1.0, "zebra", [z, z]),
+             Proposal("brake_bias", "y", 1, [], [], 1.0, "balanco", [b])]
+    assert kerb_intents(props) == [{"corner": 5, "phase": "zebra", "kind": "zebra_dianteira"}]
+
+
+def test_apply_saves_the_kerb_intents_in_the_version_json(env):
+    session, app, settings, setups = env
+    from lmu_setup_coach.core.diagnosis import Problem
+    from lmu_setup_coach.core.rules import build_proposal
+
+    r = suggest_for_session(session, app, replace(settings, kerb_vert_max=99.0, kerb_vel_max=99.0))
+    base = read_svm(r.base_path)
+    z = Problem("zebra", 5, "zebra", "zebra_dianteira", "dados", 1.0, "zebra C5", 120.0)
+    prop = build_proposal("brake_bias", 1, base, ["C5 zebra: x"], ["C5 zebra"], [z], "zebra", 1.0)
+    path = apply(replace(r, proposals=[prop]), app, settings)
+    intents = json.loads(path.with_suffix(".json").read_text("utf-8"))["intents"]
+    assert {"corner": 5, "phase": "zebra", "kind": "zebra_dianteira"} in intents

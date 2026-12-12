@@ -126,6 +126,20 @@ Este passo só você consegue fazer: abrir o `.exe` de verdade e dirigir.
 
 ---
 
+## Q12 — Zebras, margens e dampers (com o jogo aberto)
+Só você consegue confirmar se o fast damper mais macio acalma a zebra de verdade. O app mede e compara; o carro diz o resto.
+
+1. Com um setup nomeado (por exemplo `FSS Corvette 1.5.0_V6`), dê 5 voltas limpas em Watkins Glen, **passando pelas zebras como você faz normalmente**. Volte ao box.
+2. No app, abra uma volta: o painel de cada curva mostra **Zebra dianteira/traseira: x m/s · y m/s²**, com a palavra **forte** quando passa do limite (Configurações → "Zebra forte a partir de ...").
+3. Clique em **Sugestões**. Zebra forte em 2 voltas ou mais vira um problema da categoria *zebra*, com 1 clique no fast bump ou fast rebound **mais macio** do eixo afetado. A lista **Oportunidades (sem problema medido)** mostra a folga mínima de cada eixo e, se houver margem nos dois eixos, descer a altura **em par** (frente e traseira juntas).
+4. Salve como `_Vn`, carregue na garagem e dê mais 5 voltas passando pelas mesmas zebras.
+5. Em **Versões do setup**, compare as duas. Abaixo do veredito aparece, por curva e eixo, a zebra antes e depois (m/s²). O veredito não muda por causa dela.
+6. A zebra caiu? O carro ficou menos instável nela? E a folga do chão ficou igual?
+
+**Achado:**
+
+---
+
 ## Decisão (preencher no fim)
 - [x] Gravar `.svm` na pasta de setups (padrão) — confirmado na Q3
 - [ ] Exportar texto para digitar na garagem (fallback)

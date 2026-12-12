@@ -792,3 +792,23 @@ def test_lap_and_virtual_carry_kerb_and_its_limits(api):
     v = api.virtual(SID)
     assert v["kerb_limits"]["vert"] == 3.5 and all(set(c["kerb"]) == {"front", "rear"} for c in v["corners"])
     json.dumps([lap, v], allow_nan=False)
+
+
+def test_compare_returns_kerb_checks_and_they_serialize(vapi):
+    api, setups = vapi
+    from lmu_setup_coach.core.kerb import kerb_by_corner  # noqa: F401
+
+    intents = [{"corner": n, "phase": "zebra", "kind": k} for n in range(1, 14)
+               for k in ("zebra_dianteira", "zebra_traseira")]
+    (setups / "FSS Corvette 1.5.0_V2.json").write_text(json.dumps({"intents": intents}), "utf-8")
+    out = api.compare("20261213_100000_c", "s1", "s2")
+    json.dumps(out, allow_nan=False)
+    assert out["verdict"] == "melhor"  # a zebra nunca muda o veredito
+    checks = out["kerb_checks"]
+    assert checks and {"corner", "axle", "old_vert", "new_vert", "ok"} <= set(checks[0])
+    assert any(k["ok"] is True for k in checks)  # mesma volta nos dois lados: a zebra ficou igual
+
+
+def test_compare_without_kerb_intents_has_an_empty_list(vapi):
+    api, _ = vapi
+    assert api.compare("20261213_100000_c", "s1", "s2")["kerb_checks"] == []

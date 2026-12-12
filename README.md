@@ -18,6 +18,8 @@ Com o ambiente criado (veja "Desenvolvimento" abaixo), abra a janela do app:
 
 Para usar DeepSeek ou Gemini na IA, instale também `.[ai]`. O Claude CLI não precisa de chave.
 
+O app também mede a reação do carro nas zebras de cada curva (por eixo) e propõe dampers fast mais macios quando ela é forte. Em "Oportunidades" ele mostra a folga do chão e sugere descer o carro **em par** (frente e traseira juntas) ou endurecer a mola, só quando a telemetria mostra margem.
+
 ## Gerar o .exe
 
 Na pasta do projeto, com o `.venv` já criado:

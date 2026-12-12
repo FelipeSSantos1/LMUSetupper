@@ -38,6 +38,8 @@ Regras:
 - Em "corners", "side" é o lado que o piloto fez na maioria das voltas e "votes" conta as voltas de cada lado; "balance_deg" é a mediana.
 - Prioridade: assoalho (folga no chão) primeiro, depois balanço, depois tração.
 - Prefira barras, balanço de freio, diferencial e asa. Toe, camber e molas mudam também desgaste, temperatura dos pneus e plataforma aerodinâmica, que você não vê: use-os só quando os comuns não servirem. Os dampers "fast" mexem mais em zebras e ondulações do que no balanço; os "slow" são os de balanço.
+- Em "problems", um "kind" que começa com "zebra_" (zebra_dianteira ou zebra_traseira) pede o fast bump ou o fast rebound mais macio (delta -1) do eixo afetado; use "corners": ["C<número> zebra"]. "kerb" mostra, por curva e eixo, a velocidade da suspensão e a aceleração vertical na zebra ("strong" = acima do limite).
+- A altura do carro só desce em par: use "ride_pair" com delta -1, e só se "margins" mostrar folga mínima de pelo menos "needed_mm" na frente e na traseira. Nunca baixe "front_ride" ou "rear_ride" sozinhos: isso muda o rake.
 - "corners" lista as curvas e fases que motivam a mudança, no formato "C<número> <entrada|meio|saida>"."""
 
 
@@ -119,6 +121,15 @@ def build_request(result: SuggestResult, settings: CoachSettings) -> dict:
             {"corner": p.corner, "phase": p.phase, "kind": p.kind, "source": p.source, "evidence": p.evidence}
             for p in _drop_opposed(result.problems)
         ],
+        "kerb": [
+            {"corner": k["corner"], "axle": k["axle"], "susp_vel_ms": _num(k["vel"]), "vertical_ms2": _num(k["vert"]),
+             "laps": k["laps"], "strong": k["strong"]}
+            for k in result.kerb
+        ],
+        "margins": {
+            "front_mm": _num(result.margins.get("front")), "rear_mm": _num(result.margins.get("rear")),
+            "floor_min_mm": settings.floor_min_mm, "needed_mm": settings.floor_min_mm + settings.opportunity_margin_mm,
+        },
         "catalog": _catalog(result),
         "limits": {"max_changes": settings.max_changes, "allowed_deltas": ALLOWED_DELTAS},
     }
@@ -195,7 +206,7 @@ def parse_response(
             proposals.append(Proposal(param, PARAMS[param].label, delta, changes, [reason.strip()], 0.0,
                                       category, sources))
 
-    errors += validate(proposals, result.base_doc, result.ranges, result.problems, settings)
+    errors += validate(proposals, result.base_doc, result.ranges, result.problems, settings, margins=result.margins)
     return proposals, errors
 
 
