@@ -137,9 +137,12 @@ Decisões:
 - **Zebra por curva e eixo** (suspensão p95 e vertical p95, só com a roda do eixo na zebra). Vira problema só se
   a mediana das voltas passar de 0,20 m/s ou 3,5 m/s² em pelo menos 2 voltas. O remédio é amolecer o fast
   damper do eixo (bump, depois rebound), um clique. É teoria de setup, como os outros dampers: a comparação confere.
-- **Oportunidades** ficam numa lista separada, nunca misturada aos problemas, sempre desmarcadas: descer a altura
-  de um eixo (folga mínima acima de 15 mm + 6 mm) e endurecer a mola de um eixo (sem contato com o batente e zebras
+- **Oportunidades** ficam numa lista separada, nunca misturada aos problemas, sempre desmarcadas: descer o carro
+  (**frente e traseira juntas**, o mesmo número de cliques: nos `.svm` do Felipe cada clique vale 1 mm nos dois eixos,
+  então o rake não muda; as duas precisam de folga mínima acima de 15 mm + 6 mm e de espaço na faixa; nunca um eixo
+  só, porque mexer só na traseira muda o rake e empurra o balanço para understeer) e endurecer a mola de um eixo (sem contato com o batente e zebras
   calmas, abaixo de 70% dos limites). Nenhuma contraria uma sensação marcada nem entra num eixo com problema de assoalho.
+  No setup atual a frente já está em 5,0 cm (índice 0, o mínimo): descer em par é impossível.
   A telemetria mostra que há margem; se o carro fica mais rápido, só a comparação e a sensação dizem.
 - Fora do escopo: botão "instável na zebra", tire_load, pressão dos pneus.
 

@@ -17,6 +17,7 @@
 - Nunca sobrescrever um `.svm` existente. A página não faz pedidos externos. O servidor escuta só em 127.0.0.1.
 - `surface == 5` é zebra. **Nunca usar `tire_load`**: vem sempre zero neste build do jogo.
 - Valores novos de `CoachSettings`: `kerb_vert_max = 3.5` (m/s²), `kerb_vel_max = 0.20` (m/s), `kerb_min_laps = 2`, `kerb_calm_factor = 0.7`, `opportunity_margin_mm = 6.0`, `compare_kerb_tol_frac = 0.05`.
+- A altura do carro só **desce em par**: frente e traseira juntas, o mesmo número de cliques (1 mm por clique nos dois eixos nos `.svm` do Felipe), para não mudar o rake. Nunca um eixo só.
 - Passos de damper por zebra: sempre 1 clique. No máximo `max_changes` mudanças ao salvar (proposals + oportunidades somadas).
 - Commits terminam com `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
@@ -27,6 +28,7 @@
 - Roda na zebra a menos de 20 m/s (saída do box, carro parado): ignorada.
 - Valores não finitos (NaN) em `kerb` ou `margins` nunca chegam ao JSON da API (`json.dumps(..., allow_nan=False)`).
 - A IA propõe descer a altura de um eixo sem margem, ou o piloto marca 3 propostas + 1 oportunidade: erro claro em português (400), nunca uma gravação.
+- Frente no mínimo da faixa (o caso do setup atual: índice 0 = 5,0 cm): descer em par é impossível e a lista nunca oferece só a traseira.
 - Oportunidade que contraria uma sensação marcada, ou num eixo com problema de assoalho: nunca aparece.
 
 ---
@@ -96,17 +98,18 @@
   - `rules.build_proposal(param: str, delta: int, base_doc: SvmDocument, reasons: list[str], corners: list[str], voters: list[Problem], category: str, score: float, source: str = "regra") -> Proposal`. `propose` passa a usá-la (comportamento idêntico; testes existentes seguem verdes).
   - `opportunities.axle_margins(laps) -> dict[str, float | None]` (`"front"`, `"rear"`: menor folga no asfalto em mm sobre todas as fases e voltas).
   - `opportunities.stop_contact(laps) -> dict[str, bool]` (algum `packer_frac > 0` nas rodas do eixo).
-  - `opportunities.find_opportunities(laps, problems, base_doc, ranges, settings) -> list[Proposal]`, categoria `"oportunidade"`, no máximo 2, altura antes de mola, dianteiro antes de traseiro.
-  - `rules.validate(..., margins: dict[str, float | None] | None = None)`: baixar `front_ride`/`rear_ride` (`delta < 0`) é erro ("reduz a altura sem folga suficiente") se `margins` for `None` ou a folga do eixo menos `floor_min_mm` ficar abaixo de `opportunity_margin_mm`.
+  - `rules.PARAMS["ride_pair"]`: as 4 chaves `RideHeight` (FRONTLEFT, FRONTRIGHT, REARLEFT, REARRIGHT), rótulo "Altura do carro (frente e traseira)", sem efeito de rotação.
+  - `opportunities.find_opportunities(laps, problems, base_doc, ranges, settings) -> list[Proposal]`, categoria `"oportunidade"`, no máximo 2: primeiro `ride_pair -1`, depois molas (dianteira antes de traseira).
+  - `rules.validate(..., margins: dict[str, float | None] | None = None)`: `front_ride` ou `rear_ride` com `delta < 0` é erro ("altura só desce em par: use ride_pair, para não mudar o rake"); `ride_pair` com `delta < 0` é erro ("reduz a altura sem folga suficiente") se `margins` for `None` ou se, em qualquer eixo, a folga menos `floor_min_mm` ficar abaixo de `opportunity_margin_mm`.
 
 - [ ] **Step 1: Escrever os testes que falham.**
-  - Altura: folga mínima dianteira 27 mm (limite 15 + 6) → `front_ride -1` com `reasons[0]` contendo "27 mm"; 20 mm → nenhuma; traseira idêntica.
+  - Altura: folga mínima 27 mm na frente e 30 mm atrás (limite 15 + 6) → uma única proposta `ride_pair -1` com 4 `ChangeRecord` (esquerda e direita dos dois eixos) e `reasons[0]` contendo "27 mm"; 27 mm na frente e 20 mm atrás → nenhuma (nunca só um eixo); frente no índice mínimo da faixa (`_fits` falso) → nenhuma.
   - Mola: eixo sem contato com batente e sem zebra → `front_spring +1`; com `packer_frac > 0` numa roda do eixo → nenhuma; zebra forte no eixo → nenhuma; zebra "calma" (0.10 m/s, 1.5 m/s²) → permitida; faixa sem espaço (`_fits` falso) → nenhuma.
   - Bloqueios: problema `folga_dianteira` → nenhuma oportunidade de altura/mola dianteira; sensação de understeer no meio marcada (quer mais rotação; `front_spring +1` dá menos rotação no meio) → `front_spring` não aparece.
   - Nenhuma oportunidade quando todos os eixos estão no limite (o caso real de Watkins: frente 15,4 mm, traseira 18,9 mm) → lista vazia.
-  - `validate` com `margins=None` ou `{"front": 18.0}` recusa `front_ride -1`; com `{"front": 27.0}` aceita.
+  - `validate`: `front_ride -1` e `rear_ride -1` sozinhos são recusados; `ride_pair -1` com `margins=None` ou `{"front": 27.0, "rear": 18.0}` é recusado; com `{"front": 27.0, "rear": 30.0}` é aceito; `front_ride +1` (remédio de assoalho) continua aceito.
 - [ ] **Step 2: Rodar e ver falhar.**
-- [ ] **Step 3: Implementar.** Oportunidade de altura exige margem do eixo `>= floor_min_mm + opportunity_margin_mm`. Oportunidade de mola exige: sem contato com batente, `is_calm` em todas as curvas medidas do eixo (ou nenhuma medida), `_fits(+1)`, sem contradição com sensações e sem o eixo em `_reserved(problems)`. As sensações vêm dos `problems` (`source == "sensacao"`), como em `propose`. Texto do motivo: "folga mínima dianteira 27 mm (limite 15 mm): dá para descer 1 clique" e "sem contato com o batente e zebras calmas neste eixo".
+- [ ] **Step 3: Implementar.** Oportunidade de altura (`ride_pair`, `delta = -1`) exige margem dos **dois** eixos `>= floor_min_mm + opportunity_margin_mm` e `_fits(-1)` nas quatro chaves. Oportunidade de mola exige: sem contato com batente, `is_calm` em todas as curvas medidas do eixo (ou nenhuma medida), `_fits(+1)`, sem contradição com sensações e sem o eixo em `_reserved(problems)`. As sensações vêm dos `problems` (`source == "sensacao"`), como em `propose`. Texto do motivo: "folga mínima 27 mm na frente e 30 mm atrás (limite 15 mm): dá para descer o carro 1 clique nos dois eixos" e "sem contato com o batente e zebras calmas neste eixo".
 - [ ] **Step 4: Rodar a suíte inteira.**
 - [ ] **Step 5: Commit.** `feat: margens por eixo e lista de oportunidades (altura e mola)`.
 
@@ -132,7 +135,7 @@
   - `test_session_view.py` / `test_virtual_lap.py`: `corners[i]["kerb"]` presente; sem zebra → `{"front": None, "rear": None}`.
   - `test_web_assets.py`: `index.html` ou `app.js` têm a seção de oportunidades (`id="opportunities"`), o texto de margem e a linha "Zebra" do painel da curva; `node --check` do `app.js` passa.
 - [ ] **Step 2: Rodar e ver falhar.**
-- [ ] **Step 3: Implementar.** Página: abaixo das propostas, a seção "Oportunidades (sem problema medido)" com caixas **desmarcadas** (reaproveitar `proposalItem`). Linha de margem: "Folga mínima: dianteira 15 mm, traseira 19 mm (para descer: limite 15 mm + 6 mm)". Vazia, a seção diz por quê ("sem folga para descer; sem eixo com zebras calmas e sem batente"). Painel da curva: linha "Zebra" por eixo ("dianteira 0,25 m/s · 3,9 m/s²") com destaque quando passa do limite. Estado da página (`state.accept`) segue valendo para as duas listas.
+- [ ] **Step 3: Implementar.** Página: abaixo das propostas, a seção "Oportunidades (sem problema medido)" com caixas **desmarcadas** (reaproveitar `proposalItem`). Linha de margem: "Folga mínima: dianteira 15 mm, traseira 19 mm (para descer: limite 15 mm + 6 mm)". Vazia, a seção diz por quê ("sem folga para descer o carro (frente e traseira juntas); sem eixo com zebras calmas e sem batente"). Painel da curva: linha "Zebra" por eixo ("dianteira 0,25 m/s · 3,9 m/s²") com destaque quando passa do limite. Estado da página (`state.accept`) segue valendo para as duas listas.
 - [ ] **Step 4: Rodar a suíte inteira e `node --check`.** Conferir no navegador interno do Claude com uma cópia temporária da sessão real de Watkins Glen (pasta temporária; nunca `%APPDATA%`): a seção de oportunidades aparece vazia com a explicação, e a C5 mostra a zebra forte.
 - [ ] **Step 5: Commit.** `feat: oportunidades e zebra nas sugestões, na API e na página`.
 
@@ -152,7 +155,7 @@
   - `compare.KerbCheck(corner: int, axle: str, old_vert: float | None, new_vert: float | None, ok: bool | None)`; `Comparison.kerb_checks: list[KerbCheck]` e o campo correspondente na resposta de `compare`. O veredito **não** muda.
 
 - [ ] **Step 1: Escrever os testes que falham.**
-  - `test_advisor.py`: o pedido tem `kerb` e `margins`, sem caminhos nem nome de usuário; o texto do sistema manda amolecer o fast do eixo para problemas `zebra_*` e diz que descer a altura exige folga em `margins`; uma resposta da IA com `front_ride -1` e folga insuficiente volta com erro de `validate` e o app cai para as regras.
+  - `test_advisor.py`: o pedido tem `kerb` e `margins`, sem caminhos nem nome de usuário; o texto do sistema manda amolecer o fast do eixo para problemas `zebra_*` e diz que a altura só desce em par (`ride_pair`) e com folga nos dois eixos em `margins`; uma resposta da IA com `rear_ride -1` sozinho, ou com `ride_pair -1` e folga insuficiente, volta com erro de `validate` e o app cai para as regras.
   - `test_suggest.py`: `kerb_intents` devolve as curvas dos problemas de zebra atendidos; o `_Vn.json` gravado contém `phase == "zebra"`.
   - `test_compare.py`: duas versões em que a C5 dianteira cai de 4,0 para 3,2 m/s² e o `_Vn.json` pediu zebra → `KerbCheck(5, "front", 4.0, 3.2, True)`; subindo mais de 5% (`compare_kerb_tol_frac`) → `ok False`; uma das versões sem zebra na curva → `ok None`; o veredito é o mesmo com e sem `kerb_checks`.
   - `test_api.py` e `test_web_assets.py`: a resposta de `compare` traz `kerb_checks` serializável; a tabela da comparação mostra uma coluna "Zebra" só quando há checagens.
