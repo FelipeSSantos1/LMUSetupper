@@ -140,6 +140,24 @@ Só você consegue confirmar se o fast damper mais macio acalma a zebra de verda
 
 ---
 
+## Q13 — Conversa real com a IA (com o jogo aberto ou com uma sessão já gravada)
+Só você confirma se a conversa com o Claude CLI (ou DeepSeek/Gemini) faz sentido na prática. Use o provedor que você escolheu em Configurações; o Claude CLI usa a sua assinatura.
+
+1. Abra o `.exe` (ou `python -m lmu_setup_coach.app`) e escolha uma sessão com 2 ou mais voltas válidas.
+2. No painel **Chat com a IA**, pergunte: "por que o app sugeriu o que sugeriu?" e clique em **Enviar**. Confira que aparece o círculo girando com "pensando… N s", com os segundos contando, que **Enviar** e **Nova conversa** ficam desabilitados e que, quando a resposta chega, o indicador some e a resposta aparece.
+3. Peça: "marca a C7 meio como oversteer". A resposta deve trazer um cartão **Marcar C7 meio como oversteer na volta N** com o botão **Confirmar**. Confirme e veja o anel de "você marcou algo" na C7 e o botão **oversteer** pintado no painel da curva.
+4. Peça uma mudança, por exemplo "quero mais rotação no meio das curvas". Confirme um cartão de mudança: ela entra nas Sugestões com **Origem: chat**. Clique em **Salvar como nova versão (_Vn)**.
+5. Abra o `_Vn.json` ao lado do `.svm` novo: cada mudança do chat deve ter `"origin": "chat"` e o motivo.
+6. Peça algo que o app deve recusar (por exemplo, uma mudança contra uma sensação que você marcou): o cartão aparece cinza, com "Recusada: ...", sem botão.
+7. Clique em **Nova conversa** e confirme. A conversa some do painel e aparece em **Conversas anteriores**; abra-a (só leitura, sem caixa de texto) e depois use **Apagar de vez**.
+8. Feche e reabra o app: a conversa atual da sessão continua lá.
+
+Perguntas: a IA respondeu em português e usou as suas marcações? Ela propôs algo contra o que você marcou? O tempo de resposta do Claude CLI foi aceitável?
+
+**Achado:**
+
+---
+
 ## Decisão (preencher no fim)
 - [x] Gravar `.svm` na pasta de setups (padrão) — confirmado na Q3
 - [ ] Exportar texto para digitar na garagem (fallback)

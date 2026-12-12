@@ -5,7 +5,7 @@ e o setup atual, analisa as voltas curva a curva e gera versões novas do setup 
 sem sobrescrever o original.
 
 Status: os planos 1 a 6 estão prontos (gravação, análise por curva, sugestões, janela, IA e comparação
-de versões). Veja `docs/superpowers/specs/` (design) e `docs/superpowers/plans/`.
+de versões), mais o chat com a IA. Veja `docs/superpowers/specs/` (design) e `docs/superpowers/plans/`.
 
 ## Usar o app
 
@@ -17,6 +17,8 @@ Com o ambiente criado (veja "Desenvolvimento" abaixo), abra a janela do app:
 ```
 
 Para usar DeepSeek ou Gemini na IA, instale também `.[ai]`. O Claude CLI não precisa de chave.
+
+O painel **Chat com a IA** (coluna da direita) responde perguntas sobre a sessão aberta e propõe ações, como marcar uma sensação ou mudar um ajuste, que só valem depois do seu **Confirmar**. **Nova conversa** guarda a anterior em *Conversas anteriores*. O roteiro para testar com a IA de verdade é a Q13 em `docs/spikes.md`.
 
 O app também mede a reação do carro nas zebras de cada curva (por eixo) e propõe dampers fast mais macios quando ela é forte. Em "Oportunidades" ele mostra a folga do chão e sugere descer o carro **em par** (frente e traseira juntas) ou endurecer a mola, só quando a telemetria mostra margem.
 
