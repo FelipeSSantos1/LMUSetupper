@@ -46,6 +46,8 @@ py -3.12 -m venv .venv
 .venv\Scripts\pytest
 ```
 
+Para ver a página sem o jogo, numa cópia das suas sessões: `.venv\Scripts\python -m lmu_setup_coach.preview` e abra o endereço impresso.
+
 ## Licença e créditos
 
 GPLv3 (ver `LICENSE`). Partes deste projeto são derivadas do
