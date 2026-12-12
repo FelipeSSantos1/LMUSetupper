@@ -25,7 +25,7 @@ export function renderLaps() {
       tabindex: l.valid ? "0" : null,
     },
     ...(l.valid
-      ? [h("span", { class: "time" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
+      ? [h("span", { class: "time mono" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
         severalSetups ? h("span", { class: "sub" }, l.setup_label ?? T.setupUnknown) : null]
       : [h("span", { class: "lap-bad", title: reason }, `${T.lapLabel(l.lap)} · ${reason}`)]));
     if (l.valid) {
@@ -54,7 +54,7 @@ export function virtualEntry() {
   const n = state.detail?.virtual ? state.detail.laps.length : null;
   const pick = () => guarded(async () => { state.virtual = true; await loadLap(++state.seq); });
   const li = h("li", { class: "virtual", "aria-selected": String(state.virtual), tabindex: "0" },
-    h("span", { class: "time" }, T.virtualLap),
+    h("span", { class: "time mono" }, T.virtualLap),
     h("span", { class: "sub" }, n == null ? "" : T.virtualSub(n, state.detail.setup_label)));
   li.addEventListener("click", pick);
   li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });

@@ -23,7 +23,7 @@ export function versionItem(v) {
   const label = v.named ? v.label : (v.ambiguous ? T.versionAmbiguous(v.label) : T.versionUnnamed);
   const parts = [
     h("span", { class: "vlabel" }, label),
-    h("span", { class: "sub" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)),
+    h("span", { class: "sub mono" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)),
   ];
   if (v.named && v.previous_id) {
     parts.push(h("button", {

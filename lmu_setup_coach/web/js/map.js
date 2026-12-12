@@ -42,7 +42,7 @@ export function renderMinimap() {
   const mm = state.overview?.minimap;
   svg.replaceChildren(title);
   if (!mm || !mm.points.length) {
-    svg.append(s("text", { x: 500, y: 500, "text-anchor": "middle", fill: "#9aa4b2", "font-size": 32 }, T.noMap));
+    svg.append(s("text", { x: 500, y: 500, class: "map-empty", "text-anchor": "middle", "font-size": 32 }, T.noMap));
     return;
   }
   // Enquadra o mapa pela caixa da pista (+ o que as curvas desenham em volta) e deixa a coluna do tamanho dele.
@@ -70,8 +70,8 @@ export function renderMinimap() {
     s("circle", { class: "fill", r: 34 }),
     state.corner === c.n ? s("circle", { class: "sel", r: 42 }) : null,
     data && hasFeeling(data) ? s("circle", { class: "ring", r: 50 }) : null,
-    s("text", { class: "num", y: -2 }, String(c.n)),
-    s("text", { class: "badge", y: 64 }, T.sideLetter[side]));
+    s("text", { class: "num", y: -2, "font-size": 30 }, String(c.n)),
+    s("text", { class: "badge", y: 64, "font-size": 22 }, T.sideLetter[side]));
     svg.append(g);
   }
 }

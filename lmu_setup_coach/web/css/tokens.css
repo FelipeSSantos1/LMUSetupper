@@ -1,0 +1,45 @@
+/* Tokens visuais. Único arquivo com cores em hexadecimal; o resto do CSS só usa estas variáveis. */
+:root {
+  color-scheme: dark;
+
+  --bg: #0d1117;
+  --surface-1: #10151d;
+  --surface-2: #131922;
+  --surface-3: #1a212c;
+  --line: #1e2530;
+  --line-strong: #2a3340;
+  --text-strong: #e6eaf0;
+  --text: #aab4c3;
+  --text-muted: #8f9aab;
+  --accent: #2ee6d6;
+  --on-accent: #04201d;
+  --us: #4ea1ff;
+  --os: #ff9a3c;
+  --neutral: #aab4c3;
+  --neutral-fill: #3a4452;
+  --ok: #45d483;
+  --bad: #ff5d5d;
+  --warn: #f5c84c;
+  --best: #b57bff;
+  --scroll-hover: #566172;
+
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-pill: 999px;
+
+  --dur: 160ms;
+}

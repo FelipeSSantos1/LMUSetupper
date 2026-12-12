@@ -53,3 +53,6 @@ Para ver a página sem o jogo, numa cópia das suas sessões: `.venv\Scripts\pyt
 GPLv3 (ver `LICENSE`). Partes deste projeto são derivadas do
 [TinyPedal](https://github.com/TinyPedal/TinyPedal) (GPLv3) e incluem o
 `pyLMUSharedMemory` (MIT), distribuído com o TinyPedal.
+
+Fontes empacotadas em `lmu_setup_coach/web/fonts/`: Inter e JetBrains Mono (SIL OFL 1.1; licenças em
+`LICENSE-Inter.txt` e `LICENSE-JetBrainsMono.txt` na mesma pasta).

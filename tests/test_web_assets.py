@@ -10,7 +10,8 @@ import pytest
 from lmu_setup_coach.server import CoachServer
 
 WEB = Path(__file__).parent.parent / "lmu_setup_coach" / "web"
-FILES = ("index.html", "js/main.js", "style.css", "strings.js")
+CSS_FILES = ("css/tokens.css", "css/base.css", "css/components.css", "css/screens.css")
+FILES = ("index.html", "js/main.js", *CSS_FILES, "strings.js")
 SVG_NS = "http://www.w3.org/2000/svg"  # identificador de namespace, não é um pedido de rede
 
 
@@ -28,7 +29,8 @@ def all_js() -> str:
 
 def _css_order() -> list[str]:
     hrefs = re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', read("index.html"))
-    return hrefs or ["style.css"]
+    assert hrefs, "index.html sem <link rel=\"stylesheet\" href=...>"
+    return hrefs
 
 
 def all_css() -> str:
@@ -43,8 +45,10 @@ def _node() -> str | None:
 
 def test_index_references_local_assets_only():
     html = read("index.html")
-    for asset in ("js/main.js", "style.css", "strings.js"):
+    for asset in ("js/main.js", *CSS_FILES, "strings.js"):
         assert re.search(rf'(src|href)="{re.escape(asset)}"', html), asset
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', html) == list(CSS_FILES)
+    assert "style.css" not in html and not (WEB / "style.css").exists()
     assert html.index('src="strings.js"') < html.index('type="module" src="js/main.js"')
     assert not (WEB / "app.js").exists()
 
@@ -150,7 +154,7 @@ def test_server_serves_all_assets():
     s.start()
     try:
         for path, ctype in [("/", "text/html"), ("/js/main.js", "text/javascript"),
-                            ("/strings.js", "text/javascript"), ("/style.css", "text/css"),
+                            ("/strings.js", "text/javascript"), ("/css/tokens.css", "text/css"),
                             ("/js/helpers.js", "text/javascript")]:
             c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
             c.request("GET", path)
@@ -159,6 +163,8 @@ def test_server_serves_all_assets():
             c.close()
             assert r.status == 200 and r.getheader("Content-Type").startswith(ctype), path
             assert body, path
+            if path == "/css/tokens.css":
+                assert b"--bg" in body
             if path == "/js/helpers.js":
                 assert b"export" in body
             if path == "/js/main.js":
@@ -424,7 +430,7 @@ def test_map_column_follows_the_map_and_the_map_is_centered():
 def test_lap_setup_name_is_a_small_subtitle_on_its_own_line():
     css = all_css()
     rule = css.split("#laps .sub {", 1)[1].split("}", 1)[0]
-    assert "display: block" in rule and "font-size: 11px" in rule
+    assert "display: block" in rule and "font-size: var(--fs-xs)" in rule
 
 
 def test_center_column_has_a_fixed_minimum_width():
@@ -602,3 +608,112 @@ def test_server_serves_fonts(tmp_path):
         assert body == b"wOF2"
     finally:
         s.stop()
+
+
+# ---------- tokens, tipografia e fontes (etapa 2, tarefa 3) ----------
+
+COLOR_TOKENS = {
+    "bg": "#0d1117", "surface-1": "#10151d", "surface-2": "#131922", "surface-3": "#1a212c",
+    "line": "#1e2530", "line-strong": "#2a3340", "text-strong": "#e6eaf0", "text": "#aab4c3",
+    "text-muted": "#8f9aab", "accent": "#2ee6d6", "on-accent": "#04201d", "us": "#4ea1ff", "os": "#ff9a3c",
+    "neutral": "#aab4c3", "neutral-fill": "#3a4452", "ok": "#45d483", "bad": "#ff5d5d", "warn": "#f5c84c",
+    "best": "#b57bff", "scroll-hover": "#566172",
+}
+FONT_FILES = [f"inter-latin-{w}-normal.woff2" for w in (400, 500, 600, 700)] + [
+    f"jetbrains-mono-latin-{w}-normal.woff2" for w in (400, 500, 600)]
+
+
+def _bodies(css: str) -> list[tuple[str, str]]:
+    """Pares (seletor, corpo) de cada bloco, inclusive os de dentro de @media."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    return [(m.group(1).strip(), m.group(2)) for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css)]
+
+
+def _outside_tokens() -> list[tuple[str, str]]:
+    return [b for name in CSS_FILES if name != "css/tokens.css" for b in _bodies(read(name))]
+
+
+def test_tokens_have_the_spec_values():
+    tokens = read("css/tokens.css")
+    for name, value in COLOR_TOKENS.items():
+        assert re.search(rf"--{re.escape(name)}:\s*{value}\b", tokens, re.I), name
+    for token in ("fs-xs: 12px", "fs-sm: 13px", "fs-md: 14px", "fs-lg: 16px", "fs-xl: 20px", "fs-2xl: 28px",
+                  "sp-1: 4px", "sp-2: 8px", "sp-3: 12px", "sp-4: 16px", "sp-6: 24px", "sp-8: 32px",
+                  "r-sm: 6px", "r-md: 10px", "r-pill: 999px", "dur: 160ms"):
+        assert re.search(rf"--{re.escape(token)}\b", tokens), token
+
+
+def test_colors_only_come_from_tokens():
+    for selector, body in _outside_tokens():
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b", body), selector
+        assert not re.search(r"\brgba?\(", body), selector
+    for p in web_files(".js"):
+        if p.name != "strings.js":
+            assert not re.search(r"""["']#[0-9a-fA-F]{3,8}["']""", p.read_text("utf-8")), p.name
+
+
+def test_font_sizes_follow_the_scale():
+    found = 0
+    for selector, body in _outside_tokens():
+        for size in re.findall(r"font-size:\s*([^;]+)", body):
+            found += 1
+            assert size.strip().startswith("var(--fs-"), (selector, size)
+        for shorthand in re.findall(r"(?<![-\w])font:\s*([^;]+)", body):
+            assert "var(--fs-" in shorthand or shorthand.strip() == "inherit", (selector, shorthand)
+    assert found >= 10
+
+
+def test_purple_is_only_for_the_best_lap():
+    used = [s for s, body in _bodies(all_css()) if "var(--best)" in body]
+    assert used
+    for selector in used:
+        assert "best" in selector, selector
+
+
+def test_unstable_kerb_is_yellow():
+    bodies = dict(_bodies(all_css()))
+    body = next(b for s, b in bodies.items() if s == 'button[aria-pressed="true"].unstable')
+    assert "var(--warn)" in body and "var(--best)" not in body
+
+
+def test_fonts_are_bundled_with_fallback():
+    for name in FONT_FILES:
+        assert (WEB / "fonts" / name).stat().st_size > 10_000, name
+    for licence in ("LICENSE-Inter.txt", "LICENSE-JetBrainsMono.txt"):
+        assert "SIL Open Font License" in read(f"fonts/{licence}"), licence
+    base = read("css/base.css")
+    assert "font-display: swap" in base
+    for name in FONT_FILES:
+        assert f'url("../fonts/{name}")' in base, name
+    body = _rule(base, "body")
+    assert '"Inter"' in body and '"Segoe UI"' in body and "tabular-nums" in body
+    assert '"JetBrains Mono"' in _rule(base, ".mono") and "Consolas" in _rule(base, ".mono")
+
+    class Api:
+        def status(self):
+            return {"state": "parado"}
+
+        def subscribe(self, cb):
+            return lambda: None
+
+    s = CoachServer(Api(), WEB, token="t")
+    s.start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
+        c.request("GET", "/fonts/inter-latin-400-normal.woff2")
+        r = c.getresponse()
+        r.read()
+        c.close()
+        assert r.status == 200 and r.getheader("Content-Type") == "font/woff2"
+    finally:
+        s.stop()
+
+
+def test_map_empty_text_uses_a_class_not_a_color():
+    js = all_js()
+    assert 'class: "map-empty"' in js and ".map-empty" in all_css()
+
+
+def test_lap_times_use_the_mono_font():
+    for name in ("laps", "versions"):
+        assert re.search(r'class: "[^"]*\bmono\b', read(f"js/{name}.js")), name
