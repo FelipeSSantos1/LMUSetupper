@@ -25,6 +25,15 @@ CATEGORY_ORDER = ("assoalho", "balanco", "tracao", "zebra")
 INTENT_SIGN = {"mais_rotacao": 1, "menos_rotacao": -1}
 
 
+def category_rank(category: str, voters: list[Problem]) -> float:
+    """Posição na fila de mudanças (menor = primeiro). A zebra medida fica por último; uma zebra que o
+    piloto marcou como instável é risco de sair da pista: passa à frente do balanço e da tração,
+    só atrás da folga do chão."""
+    if category == "zebra" and any(p.source == "sensacao" for p in voters):
+        return CATEGORY_ORDER.index("assoalho") + 0.5
+    return CATEGORY_ORDER.index(category)
+
+
 @dataclass(frozen=True)
 class ParamInfo:
     keys: tuple[tuple[str, str], ...]
@@ -226,6 +235,7 @@ def propose(
                 break
 
     proposals = []
+    voters_of: dict[str, list[Problem]] = {}
     for param in {k[0] for k in votes}:
         up, down = votes.get((param, 1), []), votes.get((param, -1), [])
         net = sum(p.weight for p in up) - sum(p.weight for p in down)
@@ -238,8 +248,9 @@ def propose(
         reasons = [f"C{p.corner} {p.phase}: {p.evidence}" for p in voters]
         corners = [f"C{p.corner} {p.phase}" for p in voters]
         proposals.append(build_proposal(param, delta, base_doc, reasons, corners, voters, category, abs(net)))
+        voters_of[param] = voters
 
-    proposals.sort(key=lambda p: (CATEGORY_ORDER.index(p.category), -p.score, p.param))
+    proposals.sort(key=lambda p: (category_rank(p.category, voters_of[p.param]), -p.score, p.param))
     return proposals[: settings.max_changes]
 
 

@@ -357,3 +357,33 @@ def test_validate_refuses_two_changes_to_the_same_key(tmp_path):
     errs = validate([up, pair], doc, rr, [], S, margins={"front": 30.0, "rear": 30.0})
     assert any("mesmo ajuste" in e for e in errs)
     assert validate([pair], doc, rr, [], S, margins={"front": 30.0, "rear": 30.0}) == []
+
+
+def _felt_zebra(kind="zebra_dianteira", corner=5):
+    return Problem("zebra", corner, "zebra", kind, "sensacao", 2.0, f"você: instável na zebra C{corner}", 120.0)
+
+
+def test_felt_unstable_kerb_outranks_balance_and_traction():
+    from dataclasses import replace
+
+    s1 = replace(S, max_changes=1)
+    (p,) = propose([_felt_zebra(), P("mais_rotacao", phase="entrada")], DOC, FAST_RANGES, s1)
+    assert p.param == "front_fast_bump" and p.category == "zebra"
+    (q,) = propose([_felt_zebra(), P("patinacao", phase="saida", category="tracao")], DOC, FAST_RANGES, s1)
+    assert q.category == "zebra"
+
+
+def test_felt_unstable_kerb_still_ranks_after_the_floor():
+    from dataclasses import replace
+
+    s1 = replace(S, max_changes=1)
+    (p,) = propose([_felt_zebra(), P("folga_dianteira", phase="meio")], DOC, FAST_RANGES, s1)
+    assert p.category == "assoalho"
+
+
+def test_measured_kerb_without_a_feeling_keeps_the_lowest_priority():
+    from dataclasses import replace
+
+    s1 = replace(S, max_changes=1)
+    (p,) = propose([_zebra(), P("mais_rotacao", phase="entrada")], DOC, FAST_RANGES, s1)
+    assert p.param == "brake_bias"
