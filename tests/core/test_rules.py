@@ -254,7 +254,7 @@ def test_validate_lets_a_floor_proposal_ignore_a_balance_feeling():
 EXPECTED_ROTATION = {
     "front_arb": {"entrada": -1, "meio": -1, "saida": -1}, "rear_arb": {"entrada": 1, "meio": 1, "saida": 1},
     "brake_bias": {"entrada": 1}, "diff_preload": {"entrada": -1, "saida": -1}, "rear_wing": {"meio": -1},
-    "tc_map": {"saida": -1}, "front_ride": {}, "rear_ride": {},
+    "tc_map": {"saida": -1}, "front_ride": {}, "rear_ride": {}, "ride_pair": {},
     "front_packer": {"entrada": -1, "meio": -1}, "rear_packer": {"meio": 1, "saida": 1},
     "front_spring": {"meio": -1, "saida": -1}, "rear_spring": {"meio": 1, "saida": 1},
     "front_toe": {"entrada": -1}, "rear_toe": {"entrada": -1, "saida": -1},
@@ -313,3 +313,36 @@ def test_zebra_ranks_after_balance_and_traction():
     s1 = replace(S, max_changes=1)
     (p,) = propose([_zebra(), P("mais_rotacao", phase="entrada")], DOC, FAST_RANGES, s1)
     assert p.param == "brake_bias"
+
+
+def _ride_doc(tmp_path):
+    text = (Path(__file__).parent.parent / "fixtures" / "wg_loaded.svm").read_text("utf-8")
+    p = tmp_path / "d.svm"
+    p.write_text(text.replace("RideHeightSetting=0//5.0 cm", "RideHeightSetting=5//5.5 cm"), "utf-8")
+    return read_svm(p)
+
+
+def _ride_ranges():
+    return {(w, "RideHeight"): R(0, 30) for w in ("FRONTLEFT", "FRONTRIGHT", "REARLEFT", "REARRIGHT")}
+
+
+def test_ride_height_only_lowers_in_pair(tmp_path):
+    from lmu_setup_coach.core.rules import build_proposal
+
+    doc, rr = _ride_doc(tmp_path), _ride_ranges()
+    for single in ("front_ride", "rear_ride"):
+        prop = build_proposal(single, -1, doc, ["x"], [], [], "oportunidade", 0.0)
+        errs = validate([prop], doc, rr, [], S, margins={"front": 30.0, "rear": 30.0})
+        assert any("só desce em par" in e for e in errs), single
+    pair = build_proposal("ride_pair", -1, doc, ["x"], [], [], "oportunidade", 0.0)
+    assert any("sem folga" in e for e in validate([pair], doc, rr, [], S))  # margins=None
+    assert any("sem folga" in e for e in validate([pair], doc, rr, [], S, margins={"front": 27.0, "rear": 18.0}))
+    assert validate([pair], doc, rr, [], S, margins={"front": 27.0, "rear": 30.0}) == []
+
+
+def test_raising_a_single_axle_for_the_floor_is_still_allowed(tmp_path):
+    from lmu_setup_coach.core.rules import build_proposal
+
+    doc, rr = _ride_doc(tmp_path), _ride_ranges()
+    up = build_proposal("front_ride", 1, doc, ["x"], [], [], "assoalho", 0.0)
+    assert validate([up], doc, rr, [], S) == []

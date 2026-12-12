@@ -4,8 +4,8 @@ from lmu_setup_coach.core.corner_stats import CornerStats, PhaseStats
 from lmu_setup_coach.core.session_analysis import LapAnalysis
 
 
-def phase(balance=0.5, min_speed=120.0, spin=None, floor=30.0):
-    return PhaseStats(balance, min_speed, spin, floor, (0.0, 0.0, 0.0, 0.0))
+def phase(balance=0.5, min_speed=120.0, spin=None, floor=30.0, front_mm=None, rear_mm=None, packer=(0.0, 0.0, 0.0, 0.0)):
+    return PhaseStats(balance, min_speed, spin, floor, packer, None, front_mm, rear_mm)
 
 
 def corner(n, entrada=None, meio=None, saida=None, brake=-100.0):

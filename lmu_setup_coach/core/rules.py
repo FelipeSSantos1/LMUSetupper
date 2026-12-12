@@ -61,6 +61,12 @@ PARAMS: dict[str, ParamInfo] = {
     "rear_camber": ParamInfo(_axle("REAR", "Camber"), "Camber traseiro", {"meio": 1, "saida": 1}),
 }
 
+# Descer o carro mexe nos dois eixos juntos e com o mesmo número de cliques (1 mm por clique nos dois eixos
+# nos .svm do Felipe): mexer num eixo só muda o rake e empurra o balanço. Sem efeito de rotação por isso.
+PARAMS["ride_pair"] = ParamInfo(
+    _axle("FRONT", "RideHeight") + _axle("REAR", "RideHeight"), "Altura do carro (frente e traseira)"
+)
+
 # Dampers: +1 = mais duro. Cada um age na fase em que o seu eixo se move naquele sentido:
 # na entrada (frenagem) o eixo dianteiro comprime (bump) e o traseiro estende (rebound); na saída
 # (aceleração) o dianteiro estende (rebound) e o traseiro comprime (bump).
@@ -190,6 +196,18 @@ def _drop_opposed(problems: list[Problem]) -> list[Problem]:
     return [p for p in problems if p.kind not in INTENT_SIGN] + keep
 
 
+def build_proposal(
+    param: str, delta: int, base_doc: SvmDocument, reasons: list[str], corners: list[str],
+    voters: list[Problem], category: str, score: float, source: str = "regra",
+) -> Proposal:
+    changes = [
+        ChangeRecord(s, k, base_doc.get(s, k).index, base_doc.get(s, k).index + delta,
+                     "; ".join(reasons), corners, source)
+        for s, k in PARAMS[param].keys
+    ]
+    return Proposal(param, PARAMS[param].label, delta, changes, reasons, score, category, voters)
+
+
 def propose(
     problems: list[Problem],
     base_doc: SvmDocument,
@@ -219,12 +237,7 @@ def propose(
         delta = 2 * sign if len(voters) >= 3 and category != "zebra" and _fits(param, 2 * sign, base_doc, ranges) else sign
         reasons = [f"C{p.corner} {p.phase}: {p.evidence}" for p in voters]
         corners = [f"C{p.corner} {p.phase}" for p in voters]
-        changes = [
-            ChangeRecord(s, k, base_doc.get(s, k).index, base_doc.get(s, k).index + delta,
-                         "; ".join(reasons), corners, "regra")
-            for s, k in PARAMS[param].keys
-        ]
-        proposals.append(Proposal(param, PARAMS[param].label, delta, changes, reasons, abs(net), category, voters))
+        proposals.append(build_proposal(param, delta, base_doc, reasons, corners, voters, category, abs(net)))
 
     proposals.sort(key=lambda p: (CATEGORY_ORDER.index(p.category), -p.score, p.param))
     return proposals[: settings.max_changes]
@@ -236,8 +249,11 @@ def validate(
     ranges: dict[tuple[str, str], KnownRange],
     felt_problems: list[Problem],
     settings: CoachSettings,
+    margins: dict[str, float | None] | None = None,
 ) -> list[str]:
-    """Erros de uma proposta (das regras ou da IA). Lista vazia = válida."""
+    """Erros de uma proposta (das regras ou da IA). Lista vazia = válida.
+
+    margins: folga mínima no asfalto de cada eixo ("front"/"rear", em mm). Sem ela, descer o carro é recusado."""
     errors = []
     if len(proposals) > settings.max_changes:
         errors.append(f"{len(proposals)} mudanças (máximo {settings.max_changes})")
@@ -249,6 +265,12 @@ def validate(
             continue
         if prop.param in reserved and prop.delta < 0:
             errors.append(f"{prop.label}: reduz a folga de um eixo que está raspando o chão")
+        if prop.param in ("front_ride", "rear_ride") and prop.delta < 0:
+            errors.append(f"{prop.label}: a altura só desce em par (use ride_pair), para não mudar o rake")
+        if prop.param == "ride_pair" and prop.delta < 0:
+            need = settings.floor_min_mm + settings.opportunity_margin_mm
+            if not margins or any(margins.get(a) is None or margins[a] < need for a in ("front", "rear")):
+                errors.append(f"{prop.label}: reduz a altura sem folga suficiente (precisa de {need:.0f} mm nos dois eixos)")
         if prop.category != "assoalho" and _contradicts(prop.param, prop.delta, felt):
             errors.append(f"{prop.label}: contraria uma sensação marcada")
         for c in prop.changes:
