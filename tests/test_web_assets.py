@@ -18,6 +18,23 @@ def read(name: str) -> str:
     return (WEB / name).read_text("utf-8")
 
 
+def web_files(*suffixes: str) -> list[Path]:
+    return sorted(p for p in WEB.rglob("*") if p.is_file() and (not suffixes or p.suffix in suffixes))
+
+
+def all_js() -> str:
+    return "\n".join(p.read_text("utf-8") for p in web_files(".js") if p.name != "strings.js")
+
+
+def _css_order() -> list[str]:
+    hrefs = re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', read("index.html"))
+    return hrefs or ["style.css"]
+
+
+def all_css() -> str:
+    return "\n".join(read(h) for h in _css_order())
+
+
 def _node() -> str | None:
     return shutil.which("node") or next(
         (p for p in (r"C:\Program Files\nodejs\node.exe",) if Path(p).exists()), None
@@ -78,7 +95,7 @@ def _keys() -> set[str]:
 
 def test_every_T_key_used_exists():
     keys = _keys()
-    used = set(re.findall(r"\bT\.(\w+)", read("app.js")))
+    used = set(re.findall(r"\bT\.(\w+)", all_js()))
     assert used and used <= keys, used - keys
     p = _Visible()
     p.feed(read("index.html"))
@@ -87,16 +104,16 @@ def test_every_T_key_used_exists():
 
 
 def test_strings_has_no_unused_keys():
-    used = set(re.findall(r"\bT\.(\w+)", read("app.js")))
+    used = set(re.findall(r"\bT\.(\w+)", all_js()))
     p = _Visible()
     p.feed(read("index.html"))
     assert _keys() - used - p.data_t == set()
 
 
 @pytest.mark.skipif(_node() is None, reason="node não instalado")
-@pytest.mark.parametrize("name", ["app.js", "strings.js", "js/helpers.js"])
-def test_javascript_syntax(name):
-    r = subprocess.run([_node(), "--check", str(WEB / name)], capture_output=True, text=True)
+@pytest.mark.parametrize("path", web_files(".js"), ids=lambda p: p.relative_to(WEB).as_posix())
+def test_javascript_syntax(path):
+    r = subprocess.run([_node(), "--check", str(path)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 
 
@@ -110,7 +127,7 @@ def test_javascript_unit_tests():
 
 
 def test_page_uses_the_helpers():
-    js = read("app.js")
+    js = all_js()
     assert re.search(r'import\s*\{[^}]*\}\s*from\s*"\./js/helpers\.js"', js)
     for fn in ("pickDefaultSession(", "balanceText(", "zoneGap(", "cornerRefLabel("):
         assert fn in js, fn
@@ -152,7 +169,7 @@ def test_settings_fields_match_core():
 
     from lmu_setup_coach.core.settings import CoachSettings
 
-    js = read("app.js")
+    js = all_js()
     block = js[js.index("const SETTINGS_FIELDS"): js.index("];", js.index("const SETTINGS_FIELDS"))]
     keys = re.findall(r'key:\s*"(\w+)"', block)
     # os campos ai_* são editados na seção de IA (própria), não na lista geral
@@ -170,7 +187,7 @@ def test_js_api_calls_match_server_routes():
             return lambda *a, **k: None
 
     routes = [(m, re.compile(rx + "$")) for m, rx, _ in _routes(Dummy())]
-    calls = re.findall(r'api(?:Retry)?\("(GET|POST|PUT|DELETE)",\s*[`"](/api/[^`"?]*)[`"]', read("app.js"))
+    calls = re.findall(r'api(?:Retry)?\("(GET|POST|PUT|DELETE)",\s*[`"](/api/[^`"?]*)[`"]', all_js())
     assert len(calls) >= 8, calls
     for method, path in calls:
         concrete = re.sub(r"\$\{[^}]*\}", "1", path)
@@ -193,24 +210,24 @@ def _js_function(src: str, name: str) -> str:
 
 
 def test_lap_pick_discards_responses_of_earlier_clicks():
-    js = read("app.js")
+    js = all_js()
     assert "++state.seq" in _js_function(js, "function renderLaps")
 
 
 def test_load_lap_does_not_blank_the_panel_while_waiting():
-    body = _js_function(read("app.js"), "async function loadLap")
+    body = _js_function(all_js(), "async function loadLap")
     before_await = body[: body.index("await")]
     assert "state.detail = null" not in before_await.replace("if (state.lap == null) state.detail = null;", "")
 
 
 def test_feeling_goes_to_the_lap_that_is_on_screen():
-    body = _js_function(read("app.js"), "function setFeeling")
+    body = _js_function(all_js(), "function setFeeling")
     assert "lap: state.lap" not in body
     assert "state.detail" in body and "shown.lap" in body
 
 
 def test_suggest_button_does_not_pass_the_click_event_as_base():
-    js = read("app.js")
+    js = all_js()
     assert 'addEventListener("click", runSuggest)' not in js
     assert 'addEventListener("click", () => runSuggest())' in js
 
@@ -219,7 +236,7 @@ def test_suggest_button_does_not_pass_the_click_event_as_base():
 
 
 def test_ai_button_exists_and_uses_mode_ia():
-    html, js = read("index.html"), read("app.js")
+    html, js = read("index.html"), all_js()
     assert re.search(r'<button id="btn-suggest-ai"[^>]*data-t="suggestAi"', html)
     assert 'addEventListener("click", () => runSuggest(null, "ia"))' in js
     assert 'addEventListener("click", runSuggest' not in js
@@ -241,7 +258,7 @@ def test_ai_strings_exist_in_strings_js():
 
 
 def test_key_field_is_write_only():
-    html, js = read("index.html"), read("app.js")
+    html, js = read("index.html"), all_js()
     field = re.search(r'<input[^>]*id="ai-key"[^>]*>', html).group(0)
     assert 'type="password"' in field and 'autocomplete="off"' in field and "value=" not in field
     # o campo só recebe "" (limpar); nada vindo da API é jogado nele
@@ -255,13 +272,13 @@ def test_ai_privacy_text_mentions_gemini_free_tier():
 
     assert "plano gratuito" in PROVIDERS["gemini"].privacy and "estatísticas" in PROVIDERS["gemini"].privacy
     # a página mostra o texto que o servidor manda, e o aviso comum fica sempre visível
-    js = read("app.js")
+    js = all_js()
     assert re.search(r"\.privacy\b", js) and "T.aiPrivacyCommon" in js
     assert "#ai-privacy" in js
 
 
 def test_ai_routes_are_called_from_the_page():
-    js = read("app.js")
+    js = all_js()
     seen = set(re.findall(r'api(?:Retry)?\("(GET|POST|PUT|DELETE)",\s*[`"](/api/ai[^`"?]*)[`"]', js))
     assert {("GET", "/api/ai"), ("PUT", "/api/ai/key"), ("POST", "/api/ai/test")} <= seen, seen
 
@@ -273,28 +290,28 @@ def test_ai_settings_validation_errors_show_next_to_their_field():
 
 
 def test_ai_test_button_saves_ai_fields_before_testing():
-    body = _js_function(read("app.js"), "async function testAi")
+    body = _js_function(all_js(), "async function testAi")
     assert body.index('"PUT", "/api/settings"') < body.index('"POST", "/api/ai/test"')
     assert "aiSettingsBody()" in body
-    fields = _js_function(read("app.js"), "function aiSettingsBody")
+    fields = _js_function(all_js(), "function aiSettingsBody")
     assert "ai_provider" in fields and "ai_model" in fields and "ai_timeout_s" in fields
 
 
 def test_origin_label_and_note_are_rendered():
-    body = _js_function(read("app.js"), "function renderSuggestions")
+    body = _js_function(all_js(), "function renderSuggestions")
     assert "T.originAi" in body and "T.originRules" in body and "ai_note" in body
 
 
 def test_provider_label_is_shortened_in_the_origin_line():
-    js = read("app.js")
+    js = all_js()
     assert "T.originAi(shortProvider(r.provider))" in js
     assert "function shortProvider" in js
 
 
 def test_hidden_attribute_wins_over_display_rules():
     # .field { display: grid } esconderia o rótulo da chave se o [hidden] perdesse a disputa
-    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", read("style.css"))
-    assert '$("#ai-key").closest("label").hidden = !needsKey' in read("app.js")
+    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", all_css())
+    assert '$("#ai-key").closest("label").hidden = !needsKey' in all_js()
 
 
 def test_versions_section_present_with_text_in_strings():
@@ -306,7 +323,7 @@ def test_versions_section_present_with_text_in_strings():
 
 
 def test_verdict_badge_has_text_not_only_color():
-    js, css, strings = read("app.js"), read("style.css"), read("strings.js")
+    js, css, strings = all_js(), all_css(), read("strings.js")
     assert "T.verdict[" in js
     block = strings[strings.index("  verdict:"): strings.index("},", strings.index("  verdict:"))]
     for word in ("Melhor", "Pior", "Inconclusivo"):
@@ -317,27 +334,27 @@ def test_verdict_badge_has_text_not_only_color():
 
 
 def test_compare_values_are_rendered_as_text_not_html():
-    js = read("app.js")
+    js = all_js()
     assert "innerHTML" not in js
 
 
 def test_lap_list_has_exclude_button_that_does_not_select_the_lap():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert "/excluded" in js and '"PUT"' in js
     assert 'class: "lap-x"' in js and "stopPropagation" in js
     assert "T.excludeLap(" in js and "T.restoreLap(" in js
 
 
 def test_virtual_lap_is_read_only_and_built_from_the_virtual_route():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert "/virtual" in js and "btn-normalize" in js
     assert "shown.virtual" in js  # marcar sensação na volta virtual não faz nada
     assert "T.votes(" in js and "T.virtualNote(" in js
 
 
 def test_ok_button_is_a_real_mark_that_stays_pressed():
-    js = (WEB / "app.js").read_text("utf-8")
-    css = (WEB / "style.css").read_text("utf-8")
+    js = all_js()
+    css = all_css()
     assert 'button(T.feelOk, "neutro", "ok")' in js
     assert 'String(current === value)' in js  # o botão marcado aparece pintado, OK inclusive
     assert 'button[aria-pressed="true"].ok' in css
@@ -345,14 +362,14 @@ def test_ok_button_is_a_real_mark_that_stays_pressed():
 
 def test_page_shows_the_setup_of_the_session_and_the_excluded_laps():
     html = (WEB / "index.html").read_text("utf-8")
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert 'id="session-setups"' in html
     assert "setup_laps" in js and "renderSessionSetups" in js
     assert "excluded_laps" in js and "T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)" in js
 
 
 def test_page_shows_opportunities_margins_and_kerb():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     strings = (WEB / "strings.js").read_text("utf-8")
     assert 'id: "opportunities"' in js and "r.opportunities" in js and "T.marginLine(" in js
     assert "T.opportunitiesEmpty" in js and "T.kerbLine(" in js and "kerb_limits" in js
@@ -363,7 +380,7 @@ def test_page_shows_opportunities_margins_and_kerb():
 
 
 def test_compare_page_shows_the_kerb_table_only_with_checks():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     strings = (WEB / "strings.js").read_text("utf-8")
     assert "r.kerb_checks?.length" in js and "T.kerbTitle" in js and "T.kerbOk[String(k.ok)]" in js
     for key in ("kerbTitle", "kerbCheckHead", "kerbOk"):
@@ -374,20 +391,20 @@ def test_compare_page_shows_the_kerb_table_only_with_checks():
 
 
 def test_invalid_laps_are_one_compact_red_line_without_a_time():
-    js = (WEB / "app.js").read_text("utf-8")
-    css = (WEB / "style.css").read_text("utf-8")
+    js = all_js()
+    css = all_css()
     assert 'class: "lap-bad"' in js and "li.invalid" in css and ".lap-bad" in css
     assert "var(--bad)" in css.split("li.invalid", 1)[1].split("}", 1)[0]
 
 
 def test_lap_setup_label_is_shown_only_when_the_session_has_several_setups():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert "severalSetups" in js
 
 
 def test_map_column_follows_the_map_and_the_map_is_centered():
-    js = (WEB / "app.js").read_text("utf-8")
-    css = (WEB / "style.css").read_text("utf-8")
+    js = all_js()
+    css = all_css()
     assert "viewBox" in js and "--map-ratio" in js  # o enquadramento sai dos pontos da pista
     assert "var(--map-ratio)" in css and "margin: 0 auto" in css.split("#minimap", 1)[1].split("}", 1)[0]
     main = css.split("main {", 1)[1].split("}", 1)[0]
@@ -398,20 +415,20 @@ def test_map_column_follows_the_map_and_the_map_is_centered():
 
 
 def test_lap_setup_name_is_a_small_subtitle_on_its_own_line():
-    css = (WEB / "style.css").read_text("utf-8")
+    css = all_css()
     rule = css.split("#laps .sub {", 1)[1].split("}", 1)[0]
     assert "display: block" in rule and "font-size: 11px" in rule
 
 
 def test_center_column_has_a_fixed_minimum_width():
-    css = (WEB / "style.css").read_text("utf-8")
+    css = all_css()
     main = css.split("main {", 1)[1].split("}", 1)[0]
     assert "minmax(420px, calc(var(--map-h) * var(--map-ratio)))" in main
 
 
 def test_lap_summary_sits_above_the_map_and_counts_the_corner_sides():
     html = (WEB / "index.html").read_text("utf-8")
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert html.index('id="lap-summary"') < html.index('id="minimap"')
     assert "function renderSummary" in js and "T.summaryCounts(" in js and "worstSide(" in js
 
@@ -421,14 +438,14 @@ def test_suggestions_come_first_in_the_right_column_and_versions_are_collapsed()
     right = html.split('<section id="right">', 1)[1]
     assert right.index('id="suggestions"') < right.index('id="corner-panel"') < right.index('id="versions"')
     assert '<details id="versions">' in html and "open" not in html.split('<details id="versions"', 1)[1].split(">", 1)[0]
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert '$("#versions").open = true' in js  # abre sozinha ao comparar
 
 
 def test_best_lap_is_marked_and_valid_only_filter_exists():
     html = (WEB / "index.html").read_text("utf-8")
-    js = (WEB / "app.js").read_text("utf-8")
-    css = (WEB / "style.css").read_text("utf-8")
+    js = all_js()
+    css = all_css()
     assert 'id="only-valid"' in html and "onlyValid" in js
     assert "bestLap" in js and "li.best" in css
     # a melhor volta ignora as excluídas e as inválidas
@@ -437,27 +454,27 @@ def test_best_lap_is_marked_and_valid_only_filter_exists():
 
 def test_status_bar_shows_car_track_and_setup_when_not_recording():
     html = (WEB / "index.html").read_text("utf-8")
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     assert 'id="state-context"' in html and "function renderContext" in js
     assert 'st.state === "gravando"' in js.split("function renderContext", 1)[1].split("\n}", 1)[0] or "gravando" in js.split("function renderContext", 1)[1].split("\n}", 1)[0]
 
 
 def test_scrollbars_follow_the_dark_theme():
-    css = (WEB / "style.css").read_text("utf-8")
+    css = all_css()
     assert "color-scheme: dark" in css  # controles e rolagem nativos escuros
     assert "scrollbar-color:" in css and "scrollbar-width:" in css
     assert "::-webkit-scrollbar-thumb" in css  # WebView2/Chromium mais antigo
 
 
 def test_proposal_line_shows_signed_clicks_and_explains_the_signs():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     strings = (WEB / "strings.js").read_text("utf-8")
     assert "T.proposalClicks(p.delta)" in js and "T.clicksHint" in js
     assert "proposalClicks:" in strings and "clicksHint:" in strings and "≈" in strings
 
 
 def test_corner_panel_has_unstable_on_kerb_buttons_that_stay_pressed():
-    js = (WEB / "app.js").read_text("utf-8")
+    js = all_js()
     strings = (WEB / "strings.js").read_text("utf-8")
     assert "function zebraButtons" in js and 'setFeeling(cornerNumber, "zebra"' in js
     assert '"instavel"' in js and "zebra_feeling" in js
@@ -484,24 +501,24 @@ def test_chat_strings_exist():
 
 
 def test_chat_loading_indicator_is_wired():
-    js, css = read("app.js"), read("style.css")
+    js, css = all_js(), all_css()
     assert "startedAt" in js and "setInterval" in js and "clearInterval" in js and "T.chatThinking(" in js
     assert 'role: "status"' in _js_function(js, "function renderChat")
     assert "@keyframes" in css and ".chat-spinner" in css and "prefers-reduced-motion" in css
 
 
 def test_chat_send_disables_send_and_new_while_busy():
-    body = _js_function(read("app.js"), "function renderChat")
+    body = _js_function(all_js(), "function renderChat")
     assert "chat.busy" in body and body.count("disabled") >= 2
 
 
 def test_chat_sends_open_lap_and_never_for_virtual():
-    send = _js_function(read("app.js"), "async function sendChat")
+    send = _js_function(all_js(), "async function sendChat")
     assert "state.virtual" in send and "state.detail" in send and "lap" in send
 
 
 def test_chat_cards_use_apply_endpoint_and_refresh_suggestions():
-    js = read("app.js")
+    js = all_js()
     apply_fn = _js_function(js, "async function applyAction")
     assert "/apply" in apply_fn and "state.suggestion = " in apply_fn and "renderSuggestions()" in apply_fn
     assert "loadLap(" in apply_fn  # a sensação confirmada aparece no mapa
@@ -509,7 +526,7 @@ def test_chat_cards_use_apply_endpoint_and_refresh_suggestions():
 
 
 def test_chat_archive_actions_confirm_before_destroying():
-    js = read("app.js")
+    js = all_js()
     assert "confirmDialog(T.chatNewConfirm, T.chatNew)" in _js_function(js, "async function newChat")
     assert "confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever)" in _js_function(js, "async function deleteArchived")
     assert not re.search(r"(?<![\w.$])confirm\(", js)
@@ -517,14 +534,14 @@ def test_chat_archive_actions_confirm_before_destroying():
 
 
 def test_chat_enter_sends_and_shift_enter_breaks_line():
-    body = _js_function(read("app.js"), "function renderChat")
+    body = _js_function(all_js(), "function renderChat")
     assert 'e.key === "Enter"' in body and "!e.shiftKey" in body and "isComposing" in body
     assert "ctrlKey" not in body
     assert 'id="confirm-dialog"' in read("index.html")
 
 
 def test_chat_session_switch_resets_chat_state():
-    init = _js_function(read("app.js"), "function init")
+    init = _js_function(all_js(), "function init")
     assert "loadChat" in init or "resetChat" in init
 
 
@@ -535,7 +552,7 @@ def _rule(css: str, selector: str) -> str:
 
 
 def test_page_never_scrolls_and_the_bar_never_wraps():
-    css = read("style.css")
+    css = all_css()
     body = _rule(css, "body")
     assert "grid-template-rows" in body and "100dvh" in body and "overflow: hidden" in body
     assert "100vh - 45px" not in css
@@ -545,10 +562,36 @@ def test_page_never_scrolls_and_the_bar_never_wraps():
 
 
 def test_suggestions_are_never_squeezed():
-    rule = _rule(read("style.css"), "#suggestions")
+    rule = _rule(all_css(), "#suggestions")
     assert "flex: none" in rule and "max-height" not in rule and "overflow" not in rule
 
 
 def test_status_texts_keep_the_full_text_in_the_title():
-    js = read("app.js")
+    js = all_js()
     assert "title" in _js_function(js, "function renderStatus") and "title" in _js_function(js, "function renderContext")
+
+
+def test_server_serves_fonts(tmp_path):
+    (tmp_path / "fonts").mkdir()
+    (tmp_path / "index.html").write_text("<html></html>", "utf-8")
+    (tmp_path / "fonts" / "x.woff2").write_bytes(b"wOF2")
+
+    class Api:
+        def status(self):
+            return {"state": "parado"}
+
+        def subscribe(self, cb):
+            return lambda: None
+
+    s = CoachServer(Api(), tmp_path, token="t")
+    s.start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
+        c.request("GET", "/fonts/x.woff2")
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        assert r.status == 200 and r.getheader("Content-Type") == "font/woff2"
+        assert body == b"wOF2"
+    finally:
+        s.stop()
