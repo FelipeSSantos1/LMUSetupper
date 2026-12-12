@@ -285,10 +285,9 @@ def test_system_prompt_warns_about_toe_camber_and_springs():
 
 
 def _summary_with(r, balances):
-    import dataclasses
     from tests.core.helpers import corner, lap, phase
     laps = [lap(i, [corner(1, meio=phase(b))]) for i, b in enumerate(balances, start=1)]
-    return advisor._corner_summary(dataclasses.replace(r, laps=laps))[0]["phases"]["meio"]
+    return advisor._corner_summary(laps, r.zone)[0]["phases"]["meio"]
 
 
 def test_side_is_the_majority_vote_even_when_the_median_disagrees(result):

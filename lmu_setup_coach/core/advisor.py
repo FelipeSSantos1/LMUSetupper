@@ -64,16 +64,16 @@ def _median(values) -> float | None:
     return _num(np.median(vals)) if vals else None
 
 
-def _corner_summary(result: SuggestResult) -> list[dict]:
-    numbers = sorted({cs.corner for lap in result.laps for cs in lap.corners})
+def _corner_summary(laps: list, zone) -> list[dict]:
+    numbers = sorted({cs.corner for lap in laps for cs in lap.corners})
     out = []
     for n in numbers:
         phases = {}
         for ph in PHASES:
-            stats = [cs.phases[ph] for lap in result.laps for cs in lap.corners if cs.corner == n]
+            stats = [cs.phases[ph] for lap in laps for cs in lap.corners if cs.corner == n]
             balance = _median(s.balance_deg for s in stats)
             floors = [s.floor_clearance_mm for s in stats if s.floor_clearance_mm is not None]
-            side, votes = vote_side([s.balance_deg for s in stats if s.balance_deg is not None and np.isfinite(s.balance_deg)], result.zone)
+            side, votes = vote_side([s.balance_deg for s in stats if s.balance_deg is not None and np.isfinite(s.balance_deg)], zone)
             phases[ph] = {
                 "balance_deg": balance,
                 "side": side,
@@ -113,7 +113,7 @@ def build_request(result: SuggestResult, settings: CoachSettings) -> dict:
         "track": result.track,
         "laps_used": result.laps_used,
         "zone": {"low": _num(result.zone.low), "high": _num(result.zone.high)},
-        "corners": _corner_summary(result),
+        "corners": _corner_summary(result.laps, result.zone),
         "feelings": [
             {"corner": p.corner, "phase": p.phase, "felt": p.evidence.removeprefix("você: ")}
             for p in result.problems if p.source == "sensacao"
