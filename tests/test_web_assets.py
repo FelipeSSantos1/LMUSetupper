@@ -103,7 +103,9 @@ def test_javascript_syntax(name):
 @pytest.mark.skipif(_node() is None, reason="node não instalado")
 def test_javascript_unit_tests():
     root = Path(__file__).parent.parent
-    r = subprocess.run([_node(), "--test", "tests/web/*.test.mjs"], cwd=root, capture_output=True, text=True)
+    files = sorted(str(p.relative_to(root)) for p in (root / "tests" / "web").glob("*.test.mjs"))
+    assert files
+    r = subprocess.run([_node(), "--test", *files], cwd=root, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
 
 
@@ -126,7 +128,8 @@ def test_server_serves_all_assets():
     s.start()
     try:
         for path, ctype in [("/", "text/html"), ("/app.js", "text/javascript"),
-                            ("/strings.js", "text/javascript"), ("/style.css", "text/css")]:
+                            ("/strings.js", "text/javascript"), ("/style.css", "text/css"),
+                            ("/js/helpers.js", "text/javascript")]:
             c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
             c.request("GET", path)
             r = c.getresponse()
@@ -134,6 +137,8 @@ def test_server_serves_all_assets():
             c.close()
             assert r.status == 200 and r.getheader("Content-Type").startswith(ctype), path
             assert body, path
+            if path == "/js/helpers.js":
+                assert b"export" in body
         c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
         c.request("GET", "/")
         assert b'name="coach-token" content="t"' in c.getresponse().read()

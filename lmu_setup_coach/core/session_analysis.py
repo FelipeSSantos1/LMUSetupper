@@ -60,7 +60,14 @@ def _save_length_cache() -> None:
     with _LOCK:
         if _CACHE_FILE is None:
             return
-        keep = [[p, m, s, n] for (p, m, s), n in _LENGTHS.items() if Path(p).exists()]
+        keep = []
+        for (p, m, s), n in _LENGTHS.items():
+            try:
+                st = Path(p).stat()
+            except OSError:
+                continue
+            if st.st_mtime_ns == m and st.st_size == s:  # arquivo regravado: a entrada antiga sai
+                keep.append([p, m, s, n])
         target = _CACHE_FILE
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -93,7 +100,7 @@ def short_laps(session_dir: Path, laps: list[dict]) -> dict[int, float]:
         if l.get("complete") and not l.get("invalid"):
             try:
                 lengths[l["lap"]], fresh = _lap_length(session_dir / l["file"])
-            except (OSError, ValueError, KeyError, IndexError, StopIteration, EOFError):
+            except Exception:  # noqa: BLE001 - sondagem best-effort: volta ilegível conta como válida
                 continue
             computed = computed or fresh
     if computed:

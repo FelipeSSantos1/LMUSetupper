@@ -149,3 +149,40 @@ def test_broken_length_cache_is_ignored(tmp_path):
         use_length_cache(cache)  # não lança
     finally:
         use_length_cache(None)
+
+
+def test_unexpected_load_error_still_lists_the_session(tmp_path, monkeypatch):
+    s = make_session(tmp_path)
+    laps = json.loads((s / "session.json").read_text("utf-8"))["laps"]
+
+    def boom(*a, **k):
+        raise RuntimeError("zlib/csv qualquer")
+
+    monkeypatch.setattr(sa, "load_lap", boom)
+    assert short_laps(s, laps) == {}
+
+
+def test_rewritten_lap_file_drops_its_stale_cache_entry(tmp_path):
+    s = make_session(tmp_path)
+    laps = json.loads((s / "session.json").read_text("utf-8"))["laps"]
+    cache = tmp_path / "app" / "cache" / "lap_lengths.json"
+    sa._LENGTHS.clear()
+    use_length_cache(cache)
+    short_laps(s, laps)
+    lap_file = s / "lap_001.csv"
+    old_key = next(k for k in sa._LENGTHS if k[0] == str(lap_file))
+    lines = lap_file.read_bytes().splitlines(keepends=True)
+    lap_file.write_bytes(b"".join(lines) + lines[-1])  # regravada: outro tamanho/data
+    short_laps(s, laps)
+    saved = json.loads(cache.read_text("utf-8"))["laps"]
+    entries = [e for e in saved if e[0] == str(lap_file)]
+    assert len(entries) == 1
+    assert (entries[0][1], entries[0][2]) != (old_key[1], old_key[2])
+
+
+def test_length_cache_of_another_version_is_ignored(tmp_path):
+    cache = tmp_path / "lap_lengths.json"
+    cache.write_text(json.dumps({"version": 99, "laps": [["x", 1, 1, 5.0]]}), "utf-8")
+    sa._LENGTHS.clear()
+    use_length_cache(cache)
+    assert sa._LENGTHS == {}

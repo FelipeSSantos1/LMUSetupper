@@ -112,7 +112,8 @@ def selftest(out_file: Path | None = None) -> int:
             if status != 200 or b'"state"' not in body:
                 problems.append(f"/api/status respondeu {status}")
             for path, marker in (("/", b'name="coach-token"'), ("/app.js", b"function"),
-                                 ("/strings.js", b"const T"), ("/style.css", b"{")):
+                                 ("/strings.js", b"const T"), ("/style.css", b"{"),
+                                 ("/js/helpers.js", b"export")):
                 status, body = _http_get(server.port, path)
                 if status != 200 or marker not in body:
                     problems.append(f"{'index.html' if path == '/' else path[1:]} não foi servido ({status})")

@@ -20,7 +20,7 @@ build = ["pyinstaller"]
 include = ["lmu_setup_coach*"]
 
 [tool.setuptools.package-data]
-lmu_setup_coach = ["web/*"]
+lmu_setup_coach = ["web/*", "web/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

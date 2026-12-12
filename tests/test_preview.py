@@ -39,3 +39,38 @@ def test_existing_copy_is_reused(tmp_path):
     (other / "recordings" / "20270101_000000_z").mkdir(parents=True)
     prepare_copy(other, dest, sessions=1)
     assert [p.name for p in (dest / "recordings").iterdir()] == ["20261212_100000_c"]
+
+
+def test_partial_copy_is_not_reused(tmp_path, monkeypatch):
+    import shutil
+
+    import pytest
+
+    src = _make_source(tmp_path)
+    dest = tmp_path / "copy"
+    real = shutil.copytree
+
+    def boom(*a, **k):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(shutil, "copytree", boom)
+    with pytest.raises(OSError):
+        prepare_copy(src, dest, sessions=2)
+    assert not dest.exists() and not (tmp_path / "copy.partial").exists()
+    monkeypatch.setattr(shutil, "copytree", real)
+    prepare_copy(src, dest, sessions=2)
+    assert (dest / "settings.json").exists() and (dest / "recordings").is_dir()
+
+
+def test_main_refuses_the_real_app_dir(tmp_path, monkeypatch, capsys):
+    from lmu_setup_coach import preview
+
+    real = tmp_path / "LMUSetupCoach"
+    (real / "recordings").mkdir(parents=True)
+    keep = real / "recordings" / "x.txt"
+    keep.write_text("dados", "utf-8")
+    monkeypatch.setattr(preview, "default_app_dir", lambda: real)
+    for data in (real, real / "recordings", tmp_path):
+        assert preview.main(["--data", str(data), "--fresh"]) != 0
+    assert keep.read_text("utf-8") == "dados"
+    assert "pasta real" in capsys.readouterr().err
