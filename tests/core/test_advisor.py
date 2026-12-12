@@ -369,3 +369,14 @@ def test_ai_zebra_change_is_linked_to_the_kerb_problem(result):
     props, errors = parse_response(_answer(_change("front_fast_bump", -1, corners=["C5 zebra"])), r, settings)
     assert errors == [], errors
     assert len(props) == 1 and props[0].category == "zebra" and props[0].sources[0].kind == "zebra_dianteira"
+
+
+def test_build_proposals_marks_origin_chat(result):
+    from lmu_setup_coach.core.advisor import build_proposals
+
+    r, settings = result
+    props, errors = build_proposals([_change("front_arb", -1, corners=["C3 meio"])], r, settings, origin="chat")
+    assert errors == [] and props
+    assert all(c.origin == "chat" for p in props for c in p.changes)
+    props, _ = build_proposals([_change("front_arb", -1, corners=["C3 meio"])], r, settings)
+    assert all(c.origin == "ia" for p in props for c in p.changes)

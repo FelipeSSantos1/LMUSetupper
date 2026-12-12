@@ -22,7 +22,7 @@ class ChangeRecord:
     new_index: int
     reason: str
     corners: list[str]
-    origin: Literal["regra", "ia", "manual"]
+    origin: Literal["regra", "ia", "manual", "chat"]
 
 
 def base_name(stem: str) -> str:

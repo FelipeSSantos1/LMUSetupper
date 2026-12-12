@@ -171,7 +171,13 @@ def parse_response(
     items = obj.get("changes")
     if not isinstance(items, list):
         return [], ['o JSON precisa ter a lista "changes"']
+    return build_proposals(items, result, settings)
 
+
+def build_proposals(
+    items: list, result: SuggestResult, settings: CoachSettings, origin: Literal["ia", "chat"] = "ia"
+) -> tuple[list[Proposal], list[str]]:
+    """Monta e confere as mudanças pedidas (da IA das sugestões ou do chat) contra o setup base e as regras."""
     proposals: list[Proposal] = []
     errors: list[str] = []
     seen: set[str] = set()
@@ -201,7 +207,7 @@ def parse_response(
             if line is None:
                 errors.append(f"{where} ({param}): {section}.{key} não existe neste setup")
                 break
-            changes.append(ChangeRecord(section, key, line.index, line.index + delta, reason.strip(), corners, "ia"))
+            changes.append(ChangeRecord(section, key, line.index, line.index + delta, reason.strip(), corners, origin))
         else:
             seen.add(param)
             sources, category = _sources(result, corners)
