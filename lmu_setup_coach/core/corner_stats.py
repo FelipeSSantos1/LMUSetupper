@@ -16,6 +16,11 @@ BRAKE_POINT_ON = 0.1
 BRAKE_LOOKBACK_M = 300.0
 PACKER_MARGIN_M = 0.002
 ASPHALT = (0.0, 1.0)  # surface: seco, molhado
+KERB_SURFACE = 5  # zebra
+KERB_WINDOW_M = 20.0
+KERB_MIN_SAMPLES = 5
+KERB_MIN_SPEED = 20.0  # m/s: parado ou saindo do box não conta
+VERT_HP_SAMPLES = 19  # média móvel tirada da aceleração vertical
 
 
 @dataclass
@@ -26,6 +31,21 @@ class PhaseStats:
     floor_clearance_mm: float | None
     packer_frac: tuple[float, float, float, float]
     floor_axle: str | None = None  # "front" | "rear": eixo com a menor folga no asfalto
+    front_clearance_mm: float | None = None  # menor folga no asfalto de cada eixo
+    rear_clearance_mm: float | None = None
+
+
+@dataclass(frozen=True)
+class AxleKerb:
+    susp_vel_p95: float  # m/s, da roda do eixo que mais se mexeu
+    vert_p95: float  # m/s², aceleração vertical sem a parte lenta
+    samples: int
+
+
+@dataclass(frozen=True)
+class KerbStats:
+    front: AxleKerb | None = None
+    rear: AxleKerb | None = None
 
 
 @dataclass
@@ -33,6 +53,7 @@ class CornerStats:
     corner: int
     brake_point_m: float | None  # relativo ao apex (negativo = antes)
     phases: dict[str, PhaseStats] = field(default_factory=dict)
+    kerb: KerbStats = field(default_factory=KerbStats)
 
 
 PACKER_MIN_ABOVE_MEDIAN_M = 0.005
@@ -97,9 +118,11 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
         on_asphalt &= np.isin(lap[f"surface_{w}"][mask], ASPHALT)
     clearance = None
     axle = None
+    front_mm = rear_mm = None
     if on_asphalt.any():
         front = float(np.min(lap["front_ride_height"][mask][on_asphalt]))
         rear = float(np.min(lap["rear_ride_height"][mask][on_asphalt]))
+        front_mm, rear_mm = front * 1000.0, rear * 1000.0
         axle = "front" if front <= rear else "rear"
         h = np.minimum(lap["front_ride_height"][mask], lap["rear_ride_height"][mask])
         clearance = float(np.min(h[on_asphalt]) * 1000.0)
@@ -109,7 +132,8 @@ def _phase_stats(lap: LapData, mask: np.ndarray, phase: str, packer) -> PhaseSta
         else float(np.mean(lap[f"susp_deflection_{w}"][mask] >= packer[i] - PACKER_MARGIN_M))
         for i, w in enumerate(W)
     )
-    return PhaseStats(balance, float(np.min(speed) * 3.6), wheelspin, clearance, frac, axle)  # type: ignore[arg-type]
+    return PhaseStats(balance, float(np.min(speed) * 3.6), wheelspin, clearance, frac, axle,  # type: ignore[arg-type]
+                      front_mm, rear_mm)
 
 
 def _wheel_calibration(lap: LapData, w: str) -> float:
@@ -119,6 +143,37 @@ def _wheel_calibration(lap: LapData, w: str) -> float:
     if straight.sum() < 20:
         return 1.0
     return float(np.median(lap[f"wheel_speed_{w}"][straight] / v[straight]))
+
+
+def kerb_stats(lap: LapData, c: Corner) -> KerbStats:
+    """Reação de cada eixo nas zebras da curva (janela de 20 m em volta, acima de 20 m/s).
+
+    Mede a velocidade da suspensão e a aceleração vertical filtrada, só nas amostras em que uma roda do
+    eixo está na zebra. tire_load não serve: vem sempre zero neste build do jogo.
+    """
+    need = ("accel_vert", "t", "speed", "susp_deflection_fl", "surface_fl")
+    if not all(lap.has(n) for n in need):
+        return KerbStats()
+    d, t = lap.dist, lap["t"]
+    base = (d >= c.start - KERB_WINDOW_M) & (d <= c.end + KERB_WINDOW_M) & (lap["speed"] > KERB_MIN_SPEED)
+    if not base.any():
+        return KerbStats()
+    az = lap["accel_vert"]
+    vert = np.abs(az - np.convolve(az, np.ones(VERT_HP_SAMPLES) / VERT_HP_SAMPLES, mode="same"))
+    vel = {w: np.abs(np.gradient(lap[f"susp_deflection_{w}"], t)) for w in W}
+    out = {}
+    for name, wheels in (("front", ("fl", "fr")), ("rear", ("rl", "rr"))):
+        on = np.zeros(len(d), dtype=bool)
+        for w in wheels:
+            on |= lap[f"surface_{w}"] == KERB_SURFACE
+        m = base & on
+        if int(m.sum()) < KERB_MIN_SAMPLES:
+            out[name] = None
+            continue
+        v = float(np.percentile(np.max(np.stack([vel[w][m] for w in wheels]), axis=0), 95))
+        a = float(np.percentile(vert[m], 95))
+        out[name] = AxleKerb(v, a, int(m.sum())) if np.isfinite(v) and np.isfinite(a) else None
+    return KerbStats(out["front"], out["rear"])
 
 
 def corner_stats(lap: LapData, track: TrackMap, packer) -> list[CornerStats]:
@@ -134,6 +189,7 @@ def corner_stats(lap: LapData, track: TrackMap, packer) -> list[CornerStats]:
             brake_point = None  # já freando desde a curva anterior: início real desconhecido
         masks = _phase_masks(d, c)
         out.append(CornerStats(c.number, brake_point,
-                               {p: _phase_stats(lap, masks[p], p, packer) for p in PHASES}))
+                               {p: _phase_stats(lap, masks[p], p, packer) for p in PHASES},
+                               kerb_stats(lap, c)))
         prev_end = c.end
     return out

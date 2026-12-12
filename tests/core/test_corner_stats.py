@@ -167,3 +167,67 @@ def test_wheelspin_ignores_wheel_off_ground(tmp_path):
             r["long_ground_vel_rr"] = 0.0
     _, _, stats = _analyze(rows, tmp_path, "b.csv")
     assert stats[0].phases["saida"].wheelspin_max == pytest.approx(0.0, abs=0.01)
+
+
+def _rows_with_front_kerb(tmp_path, speed=None):
+    import math
+
+    rows = make_lap()
+    lap0 = load_lap(write_csv(rows, tmp_path / "a.csv"))
+    for i, (r, d) in enumerate(zip(rows, lap0.dist)):
+        if 235 <= d <= 265:
+            r["surface_fl"] = 5
+            r["accel_vert"] = 5.0 if i % 2 == 0 else -5.0
+            osc = 0.030 + 0.005 * math.sin(2 * math.pi * 5.0 * r["t"])
+            r["susp_deflection_fl"] = osc
+            r["susp_deflection_fr"] = osc
+            if speed is not None:
+                r["speed"] = speed
+    return rows
+
+
+def test_kerb_front_only(tmp_path):
+    _, _, stats = _analyze(_rows_with_front_kerb(tmp_path), tmp_path, "b.csv")
+    k = stats[0].kerb
+    assert k.rear is None and k.front is not None
+    assert 0.10 <= k.front.susp_vel_p95 <= 0.20
+    assert 4.0 <= k.front.vert_p95 <= 6.0
+    assert k.front.samples >= 5
+
+
+def test_kerb_none_without_kerb_or_when_slow(tmp_path):
+    _, _, stats = _analyze(make_lap(), tmp_path)
+    assert stats[0].kerb.front is None and stats[0].kerb.rear is None
+    _, _, slow = _analyze(_rows_with_front_kerb(tmp_path, speed=10.0), tmp_path, "b.csv")
+    assert slow[0].kerb.front is None and slow[0].kerb.rear is None
+
+
+def test_kerb_ignores_tire_load(tmp_path):
+    rows = _rows_with_front_kerb(tmp_path)
+    for r in rows:
+        for w in W:
+            r[f"tire_load_{w}"] = 0.0  # neste build do jogo vem sempre zero
+    _, _, stats = _analyze(rows, tmp_path, "b.csv")
+    assert stats[0].kerb.front is not None
+
+
+def test_kerb_missing_columns(tmp_path):
+    rows = _rows_with_front_kerb(tmp_path)
+    for r in rows:
+        del r["accel_vert"]  # só a zebra usa esta coluna: o resto da análise segue funcionando
+    _, _, stats = _analyze(rows, tmp_path, "b.csv")
+    assert stats[0].kerb.front is None and stats[0].kerb.rear is None
+
+
+def test_axle_clearance_per_axle(tmp_path):
+    rows = make_lap()
+    lap0 = load_lap(write_csv(rows, tmp_path / "a.csv"))
+    for r, d in zip(rows, lap0.dist):
+        if 235 <= d <= 265:
+            r["front_ride_height"] = 0.018
+            r["rear_ride_height"] = 0.025
+    _, _, stats = _analyze(rows, tmp_path, "b.csv")
+    meio = stats[0].phases["meio"]
+    assert meio.front_clearance_mm == pytest.approx(18.0, abs=0.5)
+    assert meio.rear_clearance_mm == pytest.approx(25.0, abs=0.5)
+    assert meio.floor_axle == "front"
