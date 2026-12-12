@@ -11,7 +11,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .dot.rec { background: var(--bad); }
 .dot.wait { background: var(--os); }
 #toast { position: fixed; right: 16px; top: 52px; max-width: 420px; background: #3a1d1d; border: 1px solid var(--bad); padding: 10px 14px; border-radius: 6px; z-index: 5; }
-main { display: grid; grid-template-columns: 280px minmax(320px, 1fr) 440px; gap: 16px; padding: 16px; height: calc(100vh - 45px); }
+:root { --map-ratio: 0.8; --map-h: calc(100vh - 190px); }
+main { display: grid; grid-template-columns: 290px minmax(300px, calc(var(--map-h) * var(--map-ratio))) minmax(440px, 1fr); gap: 16px; padding: 16px; height: calc(100vh - 45px); }
 aside, #center, #right { min-width: 0; overflow: auto; }
 select, button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; }
 select { width: 100%; margin-top: 4px; }
@@ -25,11 +26,12 @@ button[aria-pressed="true"].ok { background: var(--good); color: #04140c; border
 #laps li { padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
 #laps li:hover { border-color: var(--line); }
 #laps li[aria-selected="true"] { background: var(--panel); border-color: var(--accent); }
-#laps li.invalid { color: var(--muted); cursor: default; }
+#laps li.invalid { color: var(--bad); cursor: default; padding: 2px 8px; font-size: 12px; opacity: .85; display: flex; align-items: center; gap: 6px; }
+#laps .lap-bad { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #laps .time { font-variant-numeric: tabular-nums; font-weight: 600; }
-#laps .sub { display: block; font-size: 12px; color: var(--muted); }
+#laps .sub { display: inline; margin-left: 8px; font-size: 12px; color: var(--muted); }
 #warnings { color: var(--os); font-size: 12px; padding-left: 16px; }
-#minimap { width: 100%; max-height: 62vh; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#minimap { display: block; width: 100%; height: auto; max-height: var(--map-h); margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .track { fill: none; stroke: #4a5361; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
 .corner { cursor: pointer; }
 .corner circle { stroke: var(--bg); stroke-width: 4; }
@@ -50,6 +52,7 @@ button[aria-pressed="true"].ok { background: var(--good); color: #04140c; border
 .feel-buttons button { padding: 4px 8px; font-size: 12px; }
 @media (max-width: 1100px) {
   main { grid-template-columns: 240px minmax(0, 1fr); height: auto; }
+  #center { grid-column: 2; }
   #right { grid-column: 1 / -1; }
 }
 
@@ -97,7 +100,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 #laps li { position: relative; }
 #laps .lap-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; line-height: 1; border-radius: 6px; background: transparent; border: 1px solid transparent; color: var(--muted); cursor: pointer; }
 #laps .lap-x:hover, #laps .lap-x:focus-visible { border-color: var(--bad); color: var(--bad); }
-#laps .lap-restore { margin-top: 4px; font-size: 12px; }
+#laps .lap-restore { margin: 0; padding: 1px 8px; font-size: 11px; flex: none; }
 
 #btn-normalize { margin: 0 0 8px; }
 .setups { margin: 6px 0 0; font-size: 12px; }

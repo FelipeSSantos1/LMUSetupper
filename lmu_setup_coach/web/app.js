@@ -279,15 +279,19 @@ function renderLaps() {
   const warnings = $("#warnings");
   if (!ov) { list.replaceChildren(); warnings.replaceChildren(); return; }
   const virtualItem = state.virtualShown ? [virtualEntry()] : [];
+  // O nome do setup só aparece por volta quando a sessão teve mais de um (senão ele já está acima da lista).
+  const severalSetups = new Set(ov.laps.filter((l) => l.valid).map((l) => l.setup_label ?? "")).size > 1;
   list.replaceChildren(...virtualItem, ...ov.laps.map((l) => {
+    const reason = l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid);
     const li = h("li", {
       class: l.valid ? "" : "invalid",
       "aria-selected": String(l.lap === state.lap && !state.virtual),
       tabindex: l.valid ? "0" : null,
     },
-    h("span", { class: "time" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
-    h("span", { class: "sub" }, l.valid ? (l.setup_label ?? T.setupUnknown)
-      : (l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid))));
+    ...(l.valid
+      ? [h("span", { class: "time" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
+        severalSetups ? h("span", { class: "sub" }, l.setup_label ?? T.setupUnknown) : null]
+      : [h("span", { class: "lap-bad", title: reason }, `${T.lapLabel(l.lap)} · ${reason}`)]));
     if (l.valid) {
       li.append(h("button", {
         type: "button", class: "lap-x", title: T.excludeLap(l.lap), "aria-label": T.excludeLap(l.lap),
@@ -364,6 +368,14 @@ function renderMinimap() {
     svg.append(s("text", { x: 500, y: 500, "text-anchor": "middle", fill: "#9aa4b2", "font-size": 32 }, T.noMap));
     return;
   }
+  // Enquadra o mapa pela caixa da pista (+ o que as curvas desenham em volta) e deixa a coluna do tamanho dele.
+  const xs = [...mm.points.map((p) => p[0]), ...mm.corners.map((c) => c.x)];
+  const ys = [...mm.points.map((p) => p[1]), ...mm.corners.map((c) => c.y)];
+  const pad = 80;
+  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+  const w = Math.max(...xs) + pad - x0, hgt = Math.max(...ys) + pad - y0;
+  svg.setAttribute("viewBox", `${x0} ${y0} ${w} ${hgt}`);
+  document.documentElement.style.setProperty("--map-ratio", String((w / hgt).toFixed(4)));
   svg.append(s("polyline", { class: "track", points: mm.points.map((p) => p.join(",")).join(" ") }));
   const byNumber = new Map((state.detail?.corners ?? []).map((c) => [c.n, c]));
   for (const c of mm.corners) {

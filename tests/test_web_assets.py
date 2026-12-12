@@ -346,3 +346,27 @@ def test_compare_page_shows_the_kerb_table_only_with_checks():
     assert "r.kerb_checks?.length" in js and "T.kerbTitle" in js and "T.kerbOk[String(k.ok)]" in js
     for key in ("kerbTitle", "kerbCheckHead", "kerbOk"):
         assert f"{key}:" in strings
+
+
+# --- interface compacta (lista de voltas e coluna do mapa) ------------------------
+
+
+def test_invalid_laps_are_one_compact_red_line_without_a_time():
+    js = (WEB / "app.js").read_text("utf-8")
+    css = (WEB / "style.css").read_text("utf-8")
+    assert 'class: "lap-bad"' in js and "li.invalid" in css and ".lap-bad" in css
+    assert "var(--bad)" in css.split("li.invalid", 1)[1].split("}", 1)[0]
+
+
+def test_lap_setup_label_is_shown_only_when_the_session_has_several_setups():
+    js = (WEB / "app.js").read_text("utf-8")
+    assert "severalSetups" in js
+
+
+def test_map_column_follows_the_map_and_the_map_is_centered():
+    js = (WEB / "app.js").read_text("utf-8")
+    css = (WEB / "style.css").read_text("utf-8")
+    assert "viewBox" in js and "--map-ratio" in js  # o enquadramento sai dos pontos da pista
+    assert "var(--map-ratio)" in css and "margin: 0 auto" in css.split("#minimap", 1)[1].split("}", 1)[0]
+    main = css.split("main {", 1)[1].split("}", 1)[0]
+    assert "var(--map-h)" in main and "minmax(440px, 1fr)" in main  # a direita nunca fica abaixo de 440 px
