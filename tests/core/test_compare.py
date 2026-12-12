@@ -97,6 +97,14 @@ def test_corner_present_only_in_one_version_is_skipped():
     assert any("C2 meio" in r and "sem dados" in r for r in c.reasons)
 
 
+def test_corner_only_in_one_version_shows_the_phase_with_accent():
+    old = metrics([100.0, 101.0, 102.0, 103.0])
+    new = metrics([100.0, 101.0, 102.0, 103.0])
+    new.corners.pop(2)
+    c = compare_versions(old, new, [{"corner": 2, "phase": "saida", "kind": "menos_rotacao"}], ZONE, [], [], SET)
+    assert any("C2 saída" in r and "sem dados" in r for r in c.reasons)
+
+
 def test_previous_version_skips_gap_and_picks_most_laps():
     def v(n, sid, laps=4):
         return VersionInfo(f"{LABEL}_V{n}" if n > 1 else LABEL, LABEL, n, sid, True, False, [None] * laps)

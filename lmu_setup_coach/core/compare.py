@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from .corner_stats import PHASE_LABEL
 from .kerb import KerbMedian, kerb_by_corner
 from .neutral_zone import NeutralZone, zone_path
 from .session_analysis import LapAnalysis, analyze_session
@@ -219,11 +220,11 @@ def compare_versions(
     a = None if lap_a is None and corner_a is None else bool(lap_a or corner_a)
     for ck in checks:
         if ck.ok is False:
-            reasons.append(f"C{ck.corner} {ck.phase}: o balanço andou {ck.shift_deg:+.2f}° contra o que você pediu")
+            reasons.append(f"C{ck.corner} {PHASE_LABEL.get(ck.phase, ck.phase)}: o balanço andou {ck.shift_deg:+.2f}° contra o que você pediu")
         elif ck.ok is True:
-            reasons.append(f"C{ck.corner} {ck.phase}: balanço {ck.shift_deg:+.2f}° na direção pedida")
+            reasons.append(f"C{ck.corner} {PHASE_LABEL.get(ck.phase, ck.phase)}: balanço {ck.shift_deg:+.2f}° na direção pedida")
         else:
-            reasons.append(f"C{ck.corner} {ck.phase}: sem dados para conferir a intenção")
+            reasons.append(f"C{ck.corner} {PHASE_LABEL.get(ck.phase, ck.phase)}: sem dados para conferir a intenção")
     if not checks:
         reasons.append("nenhuma intenção de balanço registrada nessa versão")
     b = all(ck.ok is not False for ck in checks)

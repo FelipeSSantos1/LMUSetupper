@@ -46,7 +46,7 @@ class NeutralZone:
         return "neutro"
 
     def describe(self) -> str:
-        return f"{self.low:+.1f}°..{self.high:+.1f}°"
+        return f"{self.low:+.2f}°..{self.high:+.2f}°"
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

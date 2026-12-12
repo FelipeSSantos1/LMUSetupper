@@ -70,7 +70,7 @@ def test_overview_reports_zone(tmp_path):
     NeutralZone("y", TRACK, 0.5, 0.4, "Base", 5).save(zone_path(app, "y", TRACK))
     z = session_overview(s, app)["zone"]
     assert z["low"] == pytest.approx(0.1) and z["high"] == pytest.approx(0.9)
-    assert z["text"] == "+0.1°..+0.9°" and z["laps"] == 5 and z["source_setup"] == "Base"
+    assert z["text"] == "+0.10°..+0.90°" and z["laps"] == 5 and z["source_setup"] == "Base"
 
 
 def test_lap_detail_side_follows_zone(tmp_path):

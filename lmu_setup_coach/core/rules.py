@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .corner_stats import PHASE_LABEL
 from .diagnosis import Problem
 from .settings import CoachSettings
 from .setup_ranges import KnownRange
@@ -245,7 +246,7 @@ def propose(
         category = min((p.category for p in voters), key=CATEGORY_ORDER.index)
         # Zebra: sempre um clique (o dano de passar do ponto é maior que o ganho de andar rápido).
         delta = 2 * sign if len(voters) >= 3 and category != "zebra" and _fits(param, 2 * sign, base_doc, ranges) else sign
-        reasons = [f"C{p.corner} {p.phase}: {p.evidence}" for p in voters]
+        reasons = [f"C{p.corner} {PHASE_LABEL.get(p.phase, p.phase)}: {p.evidence}" for p in voters]
         corners = [f"C{p.corner} {p.phase}" for p in voters]
         proposals.append(build_proposal(param, delta, base_doc, reasons, corners, voters, category, abs(net)))
         voters_of[param] = voters

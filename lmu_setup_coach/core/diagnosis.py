@@ -98,7 +98,7 @@ def diagnose(
                     side, votes = vote_side(bal, zone)
                     if side in ("understeer", "oversteer") and votes[side] >= MIN_LAPS_SAME_SIDE:
                         kind = "mais_rotacao" if side == "understeer" else "menos_rotacao"
-                        ev = f"balanço {float(np.median(bal)):+.1f}° (zona {zone.describe()})"
+                        ev = f"balanço {float(np.median(bal)):+.2f}° (zona {zone.describe()})"
                         out.append(Problem("balanco", c, ph, kind, "dados", DATA_WEIGHT, ev, vmin))
 
             floors = [(p.floor_clearance_mm, p.floor_axle) for p in stats if p.floor_clearance_mm is not None]

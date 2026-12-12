@@ -10,6 +10,7 @@ from .lap_data import LapData
 from .track_map import PHASE_MID_FRAC, Corner, TrackMap
 
 PHASES = ("entrada", "meio", "saida")
+PHASE_LABEL: dict[str, str] = {"entrada": "entrada", "meio": "meio", "saida": "saída"}
 W = ("fl", "fr", "rl", "rr")
 MIN_SPEED_FOR_BALANCE = 15.0  # m/s
 BRAKE_POINT_ON = 0.1

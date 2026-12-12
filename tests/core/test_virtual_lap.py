@@ -81,7 +81,7 @@ def test_diagnosis_follows_the_majority_not_the_mean():
     laps = [lap(i, [corner(1, meio=phase(b))]) for i, b in enumerate([1.2, 1.2, 1.2, -2.0], start=1)]
     ps = diagnose(laps, Z, {}, S)
     assert [(p.corner, p.phase, p.kind) for p in ps] == [(1, "meio", "mais_rotacao")]
-    assert "+1.2°" in ps[0].evidence  # a mediana das voltas, não a média
+    assert "+1.20°" in ps[0].evidence  # a mediana das voltas, não a média
 
 
 def test_diagnosis_tie_is_not_a_problem():

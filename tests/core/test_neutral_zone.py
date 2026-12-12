@@ -60,3 +60,7 @@ def test_real_lap_zone(tmp_path):
     assert analyzed[0].setup_id == "abc"
     z = compute_zone(analyzed, "c", "t", S)
     assert 0.2 <= z.center_deg <= 1.0
+
+
+def test_describe_uses_two_decimals():
+    assert NeutralZone("c", "t", 0.43, 0.41, None, 2).describe() == "+0.02°..+0.84°"

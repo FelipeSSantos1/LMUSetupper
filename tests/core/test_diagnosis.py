@@ -19,7 +19,7 @@ def test_understeer_from_data():
     ps = diagnose(laps, Z, {}, S)
     assert kinds(ps) == [(1, "meio", "mais_rotacao", "dados")]
     assert ps[0].weight == 1.0 and ps[0].category == "balanco"
-    assert "+1.2°" in ps[0].evidence
+    assert "+1.20°" in ps[0].evidence
 
 
 def test_single_lap_outlier_ignored():

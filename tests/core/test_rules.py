@@ -387,3 +387,9 @@ def test_measured_kerb_without_a_feeling_keeps_the_lowest_priority():
     s1 = replace(S, max_changes=1)
     (p,) = propose([_zebra(), P("mais_rotacao", phase="entrada")], DOC, FAST_RANGES, s1)
     assert p.param == "brake_bias"
+
+
+def test_reasons_show_the_phase_with_accent_and_corners_keep_the_key():
+    props = propose([P("mais_rotacao", phase="saida")], DOC, RANGES, S)
+    assert props
+    assert all(p.reasons == ["C1 saída: ev1"] and all(c.corners == ["C1 saida"] for c in p.changes) for p in props)
