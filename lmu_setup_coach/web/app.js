@@ -593,7 +593,8 @@ function proposalItem(p) {
     },
   });
   return h("li", { class: "proposal" },
-    h("label", {}, pick, h("strong", {}, T.proposalLine(p.label, p.old, p.new, p.clicks))),
+    h("label", {}, pick, h("strong", {}, T.proposalLine(p.label, p.old, p.new)),
+      h("span", { class: "clicks" }, T.proposalClicks(p.delta))),
     h("ul", { class: "reasons" }, p.reasons.map((r) => h("li", {}, r))),
     h("p", { class: "chips" }, p.corners.map((c) => h("button", {
       type: "button", class: "chip", onclick: () => selectCornerByRef(c),
@@ -630,6 +631,7 @@ function renderSuggestions() {
   $("#right").scrollTop = 0;
   const parts = [h("h2", {}, T.suggestionsTitle(r.setup_label ?? r.base_file, r.laps_used, r.zone.text))];
   parts.push(h("p", { class: "origin" }, r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : T.originRules));
+  if (r.proposals.length || r.opportunities.length) parts.push(h("p", { class: "origin" }, T.clicksHint));
   if (r.ai_note) parts.push(h("p", { class: r.origin === "ia" ? "muted" : "warn-note", role: "status" }, r.ai_note));
   if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", {}, w))));
   if (r.nothing_to_change) {

@@ -240,7 +240,7 @@ class CoachApi:
             def payload(i: int, p) -> dict:
                 old, new = describe_change(r, p.changes[0])
                 return {
-                    "index": i, "label": p.label, "old": old, "new": new, "clicks": abs(p.delta),
+                    "index": i, "label": p.label, "old": old, "new": new, "clicks": abs(p.delta), "delta": p.delta,
                     "category": p.category, "reasons": list(p.reasons), "corners": list(p.changes[0].corners),
                     "changes": [{"section": c.section, "key": c.key, "old_index": c.old_index,
                                  "new_index": c.new_index} for c in p.changes],

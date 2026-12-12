@@ -220,3 +220,69 @@ def test_apply_saves_the_kerb_intents_in_the_version_json(env):
     path = apply(replace(r, proposals=[prop]), app, settings)
     intents = json.loads(path.with_suffix(".json").read_text("utf-8"))["intents"]
     assert {"corner": 5, "phase": "zebra", "kind": "zebra_dianteira"} in intents
+
+
+# --- texto das sugestões: valor estimado e "posição" (em vez de "#n") ---------------
+
+
+def _doc_with(display, index):
+    class L:  # só o que setting_text lê
+        pass
+
+    class D:
+        def get(self, s, k):
+            l = L()
+            l.index, l.display = index, display
+            return l
+
+    return D()
+
+
+def test_estimate_extends_a_linear_display_scale():
+    from lmu_setup_coach.core.setup_ranges import KnownRange
+    from lmu_setup_coach.core.suggest import estimate_setting_text
+
+    r = {("S", "K"): KnownRange(0, 9, 3, {0: "0.5 deg", 4: "4.5 deg", 6: "6.5 deg"})}
+    assert estimate_setting_text(r, "S", "K", 2) == "≈2.5 deg"
+    assert estimate_setting_text(r, "S", "K", 9) == "≈9.5 deg"
+    arb = {("S", "K"): KnownRange(0, 29, 3, {10: "P10", 7: "P7", 8: "P8"})}
+    assert estimate_setting_text(arb, "S", "K", 6) == "≈P6"
+
+
+def test_estimate_refuses_what_it_cannot_prove():
+    from lmu_setup_coach.core.setup_ranges import KnownRange
+    from lmu_setup_coach.core.suggest import estimate_setting_text
+
+    nonlinear = {("S", "K"): KnownRange(0, 9, 3, {0: "1.0 deg", 4: "4.5 deg", 6: "9.0 deg"})}
+    assert estimate_setting_text(nonlinear, "S", "K", 2) is None
+    assert estimate_setting_text({("S", "K"): KnownRange(0, 9, 1, {4: "4.5 deg"})}, "S", "K", 2) is None  # 1 ponto
+    two = {("S", "K"): KnownRange(0, 9, 2, {4: "4.5 deg", 6: "6.5 deg"})}
+    assert estimate_setting_text(two, "S", "K", 2) is None  # 2 pontos não provam a reta
+    two_numbers = {("S", "K"): KnownRange(0, 9, 3, {0: "49.1:50.9", 1: "48.8:51.2", 2: "48.5:51.5"})}
+    assert estimate_setting_text(two_numbers, "S", "K", 3) == "≈48.2:51.8"  # cada número na sua escala
+    uneven = {("S", "K"): KnownRange(0, 9, 3, {1: "48.8:51.2", 2: "48.5:51.5", 3: "48.0:52.0"})}
+    assert estimate_setting_text(uneven, "S", "K", 4) is None
+    mixed = {("S", "K"): KnownRange(0, 9, 2, {1: "P1", 2: "2 deg"})}
+    assert estimate_setting_text(mixed, "S", "K", 3) is None
+    assert estimate_setting_text({}, "S", "K", 3) is None
+
+
+def test_describe_change_never_shows_a_bare_hash(env):
+    session, app, settings, _ = env
+    from lmu_setup_coach.core.suggest import describe_change
+
+    r = suggest_for_session(session, app, replace(settings, kerb_vert_max=99.0, kerb_vel_max=99.0))
+    for p in [*r.proposals, *r.opportunities]:
+        old, new = describe_change(r, p.changes[0])
+        assert not new.startswith("#") and not old.startswith("#"), (p.label, old, new)
+        assert new != old
+
+
+def test_unknown_new_click_says_which_position_it_came_from():
+    from types import SimpleNamespace as NS
+
+    from lmu_setup_coach.core.suggest import describe_change
+
+    r = NS(ranges={}, base_doc=_doc_with("4.5 deg", 4))
+    old, new = describe_change(r, NS(section="S", key="K", old_index=4, new_index=2))
+    assert (old, new) == ("4.5 deg", "posição 2 (era 4)")

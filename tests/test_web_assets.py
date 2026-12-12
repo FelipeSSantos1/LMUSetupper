@@ -425,3 +425,10 @@ def test_scrollbars_follow_the_dark_theme():
     assert "color-scheme: dark" in css  # controles e rolagem nativos escuros
     assert "scrollbar-color:" in css and "scrollbar-width:" in css
     assert "::-webkit-scrollbar-thumb" in css  # WebView2/Chromium mais antigo
+
+
+def test_proposal_line_shows_signed_clicks_and_explains_the_signs():
+    js = (WEB / "app.js").read_text("utf-8")
+    strings = (WEB / "strings.js").read_text("utf-8")
+    assert "T.proposalClicks(p.delta)" in js and "T.clicksHint" in js
+    assert "proposalClicks:" in strings and "clicksHint:" in strings and "≈" in strings

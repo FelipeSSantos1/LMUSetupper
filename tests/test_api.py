@@ -842,3 +842,11 @@ def test_ia_mode_recomputes_opportunities_so_they_never_collide_with_ai_proposal
     assert out["origin"] == "ia", out["ai_note"]
     assert [p["label"] for p in out["proposals"]] == ["Mola traseira"]
     assert all(o["label"] != "Mola traseira" for o in out["opportunities"])
+
+
+def test_proposal_payload_has_signed_clicks_and_readable_values(api):
+    _mark(api)
+    out = api.suggest(SID)
+    for p in out["proposals"]:
+        assert p["delta"] in (-2, -1, 1, 2) and abs(p["delta"]) == p["clicks"]
+        assert not p["new"].startswith("#") and p["new"] != p["old"], p

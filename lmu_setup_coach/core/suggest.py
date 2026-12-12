@@ -241,12 +241,59 @@ def setting_text(ranges, doc: SvmDocument, section: str, key: str, index: int) -
     return f"#{index}"
 
 
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def estimate_setting_text(
+    ranges, section: str, key: str, index: int, extra: dict[int, str] | None = None
+) -> str | None:
+    """Texto estimado de um clique que o app nunca viu, a partir dos que ele conhece ("≈2.5 deg", "≈P6").
+
+    Só estima quando todos os textos conhecidos têm a mesma forma (mesmo texto em volta dos números) e cada
+    número cresce numa reta exata (dentro do arredondamento mostrado) por pelo menos 3 pontos conhecidos.
+    Senão devolve None: nunca inventa.
+    """
+    r = ranges.get((section, key))
+    points = {**(r.displays if r else {}), **(extra or {})}
+    if len(points) < 3 or index in points:  # com 2 pontos a reta não tem como ser conferida
+        return None
+    parsed = {i: (_NUMBER.sub("\0", t), _NUMBER.findall(t)) for i, t in points.items()}
+    template = next(iter(parsed.values()))[0]
+    count = len(next(iter(parsed.values()))[1])
+    if count == 0 or any(tpl != template or len(nums) != count for tpl, nums in parsed.values()):
+        return None
+    ordered = sorted(parsed)
+    lo, hi = ordered[0], ordered[-1]
+    values = []
+    for pos in range(count):
+        decimals = max(len(n.split(".")[1]) if "." in n else 0 for _, nums in parsed.values() for n in [nums[pos]])
+        slope = (float(parsed[hi][1][pos]) - float(parsed[lo][1][pos])) / (hi - lo)
+        base = float(parsed[lo][1][pos])
+        tol = 0.5 * 10 ** -decimals + 1e-9
+        if any(abs(base + slope * (i - lo) - float(parsed[i][1][pos])) > tol for i in ordered):
+            return None
+        values.append(f"{base + slope * (index - lo):.{decimals}f}")
+    out = template
+    for v in values:
+        out = out.replace("\0", v, 1)
+    return "≈" + out
+
+
+def _change_text(result: SuggestResult, change, index: int) -> str:
+    text = setting_text(result.ranges, result.base_doc, change.section, change.key, index)
+    if not text.startswith("#"):
+        return text
+    line = result.base_doc.get(change.section, change.key)
+    extra = {line.index: line.display} if line is not None and line.display else None
+    return estimate_setting_text(result.ranges, change.section, change.key, index, extra) or f"posição {index}"
+
+
 def describe_change(result: SuggestResult, change) -> tuple[str, str]:
-    """(antes, depois) em texto legível para uma mudança proposta."""
-    return (
-        setting_text(result.ranges, result.base_doc, change.section, change.key, change.old_index),
-        setting_text(result.ranges, result.base_doc, change.section, change.key, change.new_index),
-    )
+    """(antes, depois) em texto legível. O "depois" pode ser estimado ("≈2.5 deg") ou "posição N"."""
+    old, new = _change_text(result, change, change.old_index), _change_text(result, change, change.new_index)
+    if new.startswith("posição"):  # sem texto conhecido para o novo clique: diz de qual posição saiu
+        new = f"{new} (era {change.old_index})"
+    return old, new
 
 
 def quiet_categories(result: SuggestResult, settings: CoachSettings) -> list[str]:
