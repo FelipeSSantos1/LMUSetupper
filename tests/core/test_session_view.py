@@ -184,3 +184,20 @@ def test_virtual_detail_needs_two_laps_and_has_the_lap_detail_shape(tmp_path):
     assert [c["n"] for c in v["corners"]] == [c["n"] for c in single["corners"]]
     assert set(v["corners"][0]["phases"]["meio"]) >= set(single["corners"][0]["phases"]["meio"])
     json.dumps(v, allow_nan=False)  # JSON estrito, como o resto
+
+
+def test_minimap_is_not_mirrored_north_is_up_and_east_is_right():
+    import numpy as np
+    from lmu_setup_coach.core.lap_data import LapData
+    from lmu_setup_coach.core.track_map import Corner, TrackMap
+
+    # O carro anda 500 m para o norte (z cresce) e faz uma curva à DIREITA, seguindo 500 m para o leste (x cresce).
+    z = np.concatenate([np.arange(0.0, 501.0, 10.0), np.full(50, 500.0)])
+    x = np.concatenate([np.zeros(51), np.arange(10.0, 501.0, 10.0)])
+    lap = LapData({"pos_x": x, "pos_z": z}, np.arange(len(x)) * 10.0, 1000.0)
+    mm = build_minimap(lap, TrackMap("t", 1000.0, [Corner(1, 400.0, 500.0, 600.0)]))
+    pts = mm["points"]
+    assert pts[0][1] > pts[-1][1]   # começa embaixo da tela e termina no alto: o norte fica em cima
+    assert pts[-1][0] > pts[0][0]   # e termina à direita: o leste fica à direita (uma curva à direita continua à direita)
+    c = mm["corners"][0]
+    assert c["x"] == pytest.approx(0.0, abs=5) and c["y"] == pytest.approx(min(y for _, y in pts), abs=5)

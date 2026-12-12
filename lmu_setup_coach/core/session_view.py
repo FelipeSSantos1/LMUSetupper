@@ -69,12 +69,14 @@ def _zone(meta: dict, app_dir: Path) -> NeutralZone | None:
 
 def build_minimap(lap: LapData, track_map: TrackMap, max_points: int = 300) -> dict:
     x, y = lap["pos_x"], lap["pos_z"]
-    min_x, min_y = float(np.min(x)), float(np.min(y))
-    span = max(float(np.max(x)) - min_x, float(np.max(y)) - min_y) or 1.0
+    min_x, max_y = float(np.min(x)), float(np.max(y))
+    span = max(float(np.max(x)) - min_x, max_y - float(np.min(y))) or 1.0
     scale = 1000.0 / span
 
     def tf(px: float, py: float) -> list[float]:
-        return [round((px - min_x) * scale, 1), round((py - min_y) * scale, 1)]
+        # No jogo x cresce para a direita e z para a frente (norte); no SVG o y cresce para baixo.
+        # Sem inverter o z o mapa sai espelhado (uma curva à direita aparece à esquerda).
+        return [round((px - min_x) * scale, 1), round((max_y - py) * scale, 1)]
 
     idx = np.searchsorted(lap.dist, np.linspace(0.0, lap.length, max_points))
     idx = np.unique(np.clip(idx, 0, len(x) - 1))
