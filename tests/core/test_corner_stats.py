@@ -231,3 +231,11 @@ def test_axle_clearance_per_axle(tmp_path):
     assert meio.front_clearance_mm == pytest.approx(18.0, abs=0.5)
     assert meio.rear_clearance_mm == pytest.approx(25.0, abs=0.5)
     assert meio.floor_axle == "front"
+
+
+def test_phase_bounds_follow_the_mask_rule():
+    from lmu_setup_coach.core.corner_stats import phase_bounds
+    from lmu_setup_coach.core.track_map import Corner
+
+    c = Corner(5, 400.0, 500.0, 700.0)  # m = 0.10 * 300 = 30
+    assert phase_bounds(c) == {"entrada": (400.0, 470.0), "meio": (470.0, 530.0), "saida": (530.0, 700.0)}

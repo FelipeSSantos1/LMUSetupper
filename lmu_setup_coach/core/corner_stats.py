@@ -78,12 +78,22 @@ def packer_limits(laps: list[LapData]) -> tuple[float | None, ...]:
     return tuple(out)
 
 
-def _phase_masks(d: np.ndarray, c: Corner) -> dict[str, np.ndarray]:
+def phase_bounds(c: Corner) -> dict[str, tuple[float, float]]:
+    """Limites (m) de cada fase da curva: entrada [start, apex-m), meio [apex-m, apex+m], saida (apex+m, end]."""
     m = PHASE_MID_FRAC * (c.end - c.start)
     return {
-        "entrada": (d >= c.start) & (d < c.apex - m),
-        "meio": (d >= c.apex - m) & (d <= c.apex + m),
-        "saida": (d > c.apex + m) & (d <= c.end),
+        "entrada": (c.start, c.apex - m),
+        "meio": (c.apex - m, c.apex + m),
+        "saida": (c.apex + m, c.end),
+    }
+
+
+def _phase_masks(d: np.ndarray, c: Corner) -> dict[str, np.ndarray]:
+    b = phase_bounds(c)
+    return {
+        "entrada": (d >= b["entrada"][0]) & (d < b["entrada"][1]),
+        "meio": (d >= b["meio"][0]) & (d <= b["meio"][1]),
+        "saida": (d > b["saida"][0]) & (d <= b["saida"][1]),
     }
 
 

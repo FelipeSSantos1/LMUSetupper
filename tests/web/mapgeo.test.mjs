@@ -1,0 +1,41 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pathSlice, placeMarkers, startMark } from "../../lmu_setup_coach/web/js/mapgeo.js";
+
+const line = [[0, 0], [100, 0], [200, 0], [300, 0]];
+const dist = [0, 10, 20, 30];
+
+test("pathSlice interpola as pontas", () => {
+  assert.deepEqual(pathSlice(line, dist, 5, 25), [[50, 0], [100, 0], [200, 0], [250, 0]]);
+});
+
+test("pathSlice prende limites fora da volta e devolve vazio sem trecho", () => {
+  assert.deepEqual(pathSlice(line, dist, -10, 5), [[0, 0], [50, 0]]);
+  assert.deepEqual(pathSlice(line, dist, 25, 99), [[250, 0], [300, 0]]);
+  assert.deepEqual(pathSlice(line, dist, 20, 20), []);
+  assert.deepEqual(pathSlice(line, dist, 25, 5), []);
+});
+
+test("placeMarkers tira o marcador de cima do traçado", () => {
+  const sq = [];
+  for (let i = 0; i <= 40; i++) sq.push([i * 25, 0]);
+  for (let i = 1; i <= 40; i++) sq.push([1000, i * 25]);
+  for (let i = 1; i <= 40; i++) sq.push([1000 - i * 25, 1000]);
+  for (let i = 1; i < 40; i++) sq.push([0, 1000 - i * 25]);
+  const [m] = placeMarkers(sq, [{ n: 1, x: 500, y: 0 }]);
+  assert.equal(m.ax, 500); assert.equal(m.ay, 0);
+  const minD = Math.min(...sq.map(([x, y]) => Math.hypot(x - m.x, y - m.y)));
+  assert.ok(minD >= 42 + 20, `marcador a ${minD} do traçado`);
+});
+
+test("placeMarkers separa curvas vizinhas", () => {
+  const sq = [];
+  for (let i = 0; i <= 100; i++) sq.push([i * 10, 0]);
+  const ms = placeMarkers(sq, [{ n: 5, x: 500, y: 0 }, { n: 6, x: 540, y: 0 }]);
+  assert.ok(Math.hypot(ms[0].x - ms[1].x, ms[0].y - ms[1].y) >= 2 * 42 + 8);
+});
+
+test("startMark aponta no sentido da volta", () => {
+  assert.deepEqual(startMark(line), { x: 0, y: 0, angle: 0 });
+  assert.equal(startMark([[0, 0], [0, 50]]).angle, 90);
+});

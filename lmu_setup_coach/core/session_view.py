@@ -16,6 +16,7 @@ from .lap_data import LapData, load_lap
 from .neutral_zone import NeutralZone, zone_path
 from .session_analysis import LapAnalysis, analyze_session, short_laps
 from .session_meta import SessionBusy, read_meta  # noqa: F401  (SessionBusy é re-exportado)
+from .corner_stats import phase_bounds
 from .track_map import TrackMap
 from .virtual_lap import virtual_lap
 
@@ -90,16 +91,22 @@ def build_minimap(lap: LapData, track_map: TrackMap, max_points: int = 300) -> d
     idx = np.unique(np.clip(idx, 0, len(x) - 1))
     corners = [
         {"n": c.number, **dict(zip("xy", tf(float(np.interp(c.apex, lap.dist, x)),
-                                              float(np.interp(c.apex, lap.dist, y)))))}
+                                              float(np.interp(c.apex, lap.dist, y))))),
+         "phases": {k: [round(a, 1), round(b, 1)] for k, (a, b) in phase_bounds(c).items()}}
         for c in track_map.corners
     ]
-    return {"points": [tf(float(x[i]), float(y[i])) for i in idx], "corners": corners}
+    return {
+        "points": [tf(float(x[i]), float(y[i])) for i in idx],
+        "dist": [round(float(lap.dist[i]), 1) for i in idx],
+        "length": round(float(lap.length), 1),
+        "corners": corners,
+    }
 
 
 def _minimap(session_dir: Path, track_map: TrackMap, laps: list[LapAnalysis]) -> dict:
     timed = [l for l in laps if l.lap_time]
     if not timed:
-        return {"points": [], "corners": []}
+        return {"points": [], "dist": [], "length": 0.0, "corners": []}
     best = min(timed, key=lambda l: l.lap_time)
     return build_minimap(load_lap(session_dir / best.file, track_length=track_map.length), track_map)
 

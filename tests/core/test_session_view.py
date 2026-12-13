@@ -239,3 +239,17 @@ def test_list_sessions_counts_a_lap_whose_file_is_empty_or_header_only(tmp_path,
     (s / "lap_001.csv").write_text(content, "utf-8")
     (item,) = list_sessions(tmp_path)
     assert item["laps_valid"] == 1
+
+
+def test_minimap_sends_distance_and_phase_bounds(tmp_path):
+    s = make_session(tmp_path)
+    tm, laps, _ = analyze_session(s, tmp_path / "app")
+    lap = load_lap(s / laps[0].file, track_length=tm.length)
+    mm = build_minimap(lap, tm, max_points=200)
+    assert len(mm["dist"]) == len(mm["points"])
+    assert mm["dist"] == sorted(mm["dist"]) and mm["dist"][0] == pytest.approx(0, abs=1)
+    assert mm["length"] == pytest.approx(lap.length, abs=1)
+    for c, corner in zip(mm["corners"], tm.corners):
+        assert c["phases"]["entrada"][0] == pytest.approx(corner.start, abs=0.05)
+        assert c["phases"]["saida"][1] == pytest.approx(corner.end, abs=0.05)
+        assert c["phases"]["entrada"][1] == pytest.approx(c["phases"]["meio"][0])
