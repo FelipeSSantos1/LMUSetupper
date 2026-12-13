@@ -113,3 +113,18 @@ export function lapTitle(detail, best, t) {
   if (detail.virtual) return { text: t.summaryVirtual(detail.laps.length), best: false };
   return { text: t.summaryLap(detail.lap, t.fmtTime(detail.lap_time)), best: detail.lap === best };
 }
+
+// Itens do menu de sessões, na ordem recebida (mais recente primeiro); os textos entram na tela.
+export function sessionMenuItems(sessions, currentId) {
+  return sessions.map((s) => ({
+    id: s.id,
+    track: s.track ?? null,
+    car: s.car ?? null,
+    started: s.started ?? null,
+    setups: (s.setup_laps ?? []).map((x) => x.label ?? null),
+    valid: s.laps_valid,
+    total: s.laps_total,
+    current: s.id === currentId,
+    empty: s.laps_valid === 0,
+  }));
+}

@@ -12,11 +12,14 @@
 <body>
   <header id="topbar">
     <span class="brand" data-t="brand"></span>
+    <div id="session-wrap">
+      <button id="session-button" type="button" class="btn btn-secondary session-btn" aria-haspopup="listbox" aria-controls="session-menu" aria-expanded="false" disabled></button>
+      <div id="session-menu" class="popover" role="listbox" hidden></div>
+    </div>
     <div id="conn-wrap">
       <button id="conn" type="button" class="pill" aria-controls="conn-pop" aria-expanded="false"><span class="dot" data-tone="idle"></span><span id="conn-text"></span></button>
       <div id="conn-pop" class="popover" hidden><p data-t="connHelp"></p></div>
     </div>
-    <span id="state-context" class="muted"></span>
     <nav id="actions">
       <button id="btn-suggest-ai" type="button" class="btn btn-secondary" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-sparkles"></use></svg><span class="label" data-t="suggestAi"></span></button>
       <button id="btn-suggest" type="button" class="btn btn-primary" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-zap"></use></svg><span class="label" data-t="suggestGo"></span></button>
@@ -26,8 +29,6 @@
   <div id="toasts" class="toast-stack" aria-live="polite"></div>
   <main>
     <aside id="left">
-      <label for="session-select" data-t="session"></label>
-      <select id="session-select"></select>
       <h2 data-t="laps"></h2>
       <div id="laps"></div>
       <ul id="warnings"></ul>

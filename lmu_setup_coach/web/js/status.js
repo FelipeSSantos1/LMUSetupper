@@ -2,16 +2,7 @@ import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { guarded } from "./api.js";
 import { connectionView } from "./helpers.js";
-import { setupSummary, loadSessions } from "./sessions.js";
-
-// Fora da gravação a barra mostra carro, pista e setup da sessão aberta (o que foi gravado por último).
-export function renderContext() {
-  const el = $("#state-context");
-  const cur = state.sessions.find((x) => x.id === state.sessionId);
-  if (state.status?.state === "gravando" || !cur) { el.textContent = ""; el.title = ""; return; }
-  el.textContent = T.lastSession(cur.car, cur.track, setupSummary(cur) === T.none ? null : setupSummary(cur));
-  el.title = el.textContent;
-}
+import { loadSessions } from "./sessions.js";
 
 export function renderStatus(st) {
   state.status = st;
@@ -33,7 +24,6 @@ export function renderStatus(st) {
     conn.removeAttribute("aria-controls");
   }
   $("#conn .dot").dataset.tone = view.tone;
-  renderContext();
 }
 
 export function onStatus(st) {

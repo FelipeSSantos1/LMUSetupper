@@ -481,11 +481,25 @@ def test_best_lap_is_marked_and_invalid_laps_are_collapsed():
     assert "const valid = laps.filter((l) => l.valid)" in read("js/helpers.js")
 
 
-def test_status_bar_shows_car_track_and_setup_when_not_recording():
-    html = (WEB / "index.html").read_text("utf-8")
+def test_session_menu_structure():
+    html = read("index.html")
     js = all_js()
-    assert 'id="state-context"' in html and "function renderContext" in js
-    assert 'st.state === "gravando"' in js.split("function renderContext", 1)[1].split("\n}", 1)[0] or "gravando" in js.split("function renderContext", 1)[1].split("\n}", 1)[0]
+    assert re.search(r'<button id="session-button"[^>]*aria-haspopup="listbox"[^>]*aria-controls="session-menu"', html)
+    assert re.search(r'id="session-menu"[^>]*role="listbox"', html)
+    assert 'id="state-context"' not in html and "renderContext" not in js
+    assert 'id="session-select"' not in html and "session-select" not in js
+    assert "ctrlKey" in js and '"k"' in js  # atalho Ctrl+K
+    # trocar de sessão não mexe na aba escolhida
+    assert "state.tab" not in _js_function(js, "export async function selectSession")
+
+
+def test_laps_delete_button_does_not_cover_the_delta():
+    css = all_css()
+    row = _rule(css, ".lap-row")
+    assert "grid-template-columns: auto 1fr auto 24px" in row  # coluna própria para o ×
+    assert '"name time delta x"' in row and '"bar bar bar bar"' in row
+    x = _rule(css, ".lap-row .lap-x")
+    assert "grid-area: x" in x and "position: absolute" not in x
 
 
 def test_scrollbars_follow_the_dark_theme():
@@ -597,8 +611,10 @@ def test_chat_enter_sends_and_shift_enter_breaks_line():
 
 
 def test_chat_session_switch_resets_chat_state():
-    init = _js_function(all_js(), "function init")
-    assert "loadChat" in init or "resetChat" in init
+    sel = _js_function(all_js(), "export async function selectSession")
+    assert "resetChat()" in sel and "loadSession()" in sel
+    for reset in ("state.lap = null", "state.corner = null", "state.suggestion = null", "state.versions = null", "state.compare = null"):
+        assert reset in sel, reset
 
 
 def _rule(css: str, selector: str) -> str:
@@ -622,7 +638,7 @@ def test_topbar_has_one_primary_action():
     bar = re.search(r'<header id="topbar">(.*?)</header>', html, re.S).group(1)
     primaries = re.findall(r'<button id="([^"]+)"[^>]*class="[^"]*btn-primary', bar)
     assert primaries == ["btn-suggest"]
-    for ident in ("conn", "conn-pop", "btn-suggest-ai", "btn-settings", "state-context"):
+    for ident in ("session-button", "session-menu", "conn", "conn-pop", "btn-suggest-ai", "btn-settings"):
         assert f'id="{ident}"' in bar, ident
 
 
@@ -661,7 +677,7 @@ def test_suggestions_are_never_squeezed():
 
 def test_status_texts_keep_the_full_text_in_the_title():
     js = all_js()
-    assert "title" in _js_function(js, "function renderStatus") and "title" in _js_function(js, "function renderContext")
+    assert "title" in _js_function(js, "function renderStatus") and "title" in _js_function(js, "function renderSessionButton")
 
 
 def test_server_serves_fonts(tmp_path):

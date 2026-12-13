@@ -10,10 +10,32 @@
 .pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #conn-pop { top: calc(100% + var(--sp-2)); left: 0; width: 280px; font-size: var(--fs-sm); white-space: normal; }
 #conn-pop p { margin: 0; }
-#state-context { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); }
+#session-wrap { position: relative; flex: 0 1 auto; min-width: 0; max-width: 320px; }
+.session-btn { display: inline-flex; align-items: center; gap: var(--sp-2); height: 32px; max-width: 100%; min-width: 0; box-sizing: border-box; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.session-btn:disabled { cursor: default; opacity: .6; }
+.session-btn .icon { flex: none; }
+.session-track { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-strong); }
+.session-when { flex: none; white-space: nowrap; color: var(--text-muted); }
+#session-menu { top: calc(100% + var(--sp-2)); left: 0; width: 380px; max-width: calc(100vw - 2 * var(--sp-4)); max-height: 70vh; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-2); white-space: normal; }
+#session-menu[hidden] { display: none; }
+.session-card { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
+.session-card:hover { border-color: var(--line-strong); }
+.session-card[aria-selected="true"] { border-color: var(--accent); }
+.session-card.empty { opacity: .55; }
+.session-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.session-card-track { font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
+.session-card-sub, .session-card-valid { font-size: var(--fs-xs); color: var(--text-muted); }
+.session-card-setups { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.session-card-setups:empty { display: none; }
+.session-card-setups .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #actions { margin-left: auto; display: flex; flex: none; align-items: center; gap: var(--sp-2); }
 /* a barra encosta na borda direita: a dica dos botões dela abre para a esquerda */
 #actions [data-tip]:hover::after, #actions [data-tip]:focus-visible::after { left: auto; right: 0; transform: none; }
+/* com o rótulo visível (>= 1100 px) a dica que só repete o nome do botão habilitado não aparece; desabilitado continua dizendo o motivo */
+@media (min-width: 1100px) {
+  #btn-suggest:not(:disabled)[data-tip]:hover::after, #btn-suggest:not(:disabled)[data-tip]:focus-visible::after,
+  #btn-suggest-ai:not(:disabled)[data-tip]:hover::after, #btn-suggest-ai:not(:disabled)[data-tip]:focus-visible::after { content: none; }
+}
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--neutral-fill); flex: none; }
 .dot[data-tone="rec"] { background: var(--bad); animation: dot-pulse 1.2s ease-in-out infinite; }
 .dot[data-tone="wait"] { animation: dot-pulse 2.4s ease-in-out infinite; }
@@ -50,7 +72,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .lap-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: var(--text-strong); }
 .lap-group-count { flex: none; font-size: var(--fs-xs); color: var(--text-muted); }
 .lap-rows { list-style: none; padding: 0; margin: 0; }
-.lap-row { position: relative; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "name time delta" "bar bar bar"; align-items: baseline; column-gap: var(--sp-2); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid transparent; cursor: pointer; }
+.lap-row { position: relative; display: grid; grid-template-columns: auto 1fr auto 24px; grid-template-areas: "name time delta x" "bar bar bar bar"; align-items: baseline; column-gap: var(--sp-2); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid transparent; cursor: pointer; }
 .lap-row:hover { border-color: var(--line-strong); }
 .lap-row[aria-selected="true"] { background: var(--surface-3); border-color: var(--accent); }
 .lap-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -60,7 +82,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .lap-bar { grid-area: bar; display: block; height: 2px; margin-top: var(--sp-1); }
 .lap-bar-fill { display: block; height: 100%; background: var(--neutral-fill); border-radius: var(--r-pill); }
 .lap-row.best .lap-name, .lap-row.best .lap-time, .lap-row.best .lap-delta { color: var(--best); }
-.lap-row .lap-x { position: absolute; top: var(--sp-1); right: var(--sp-1); width: 24px; height: 24px; padding: 0; line-height: 1; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid transparent; color: var(--text-muted); cursor: pointer; opacity: 0; }
+.lap-row .lap-x { grid-area: x; align-self: center; width: 24px; height: 24px; padding: 0; line-height: 1; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid transparent; color: var(--text-muted); cursor: pointer; opacity: 0; }
 .lap-row:hover .lap-x, .lap-row:focus-within .lap-x { opacity: 1; }
 .lap-row .lap-x:hover, .lap-row .lap-x:focus-visible { border-color: var(--bad); color: var(--bad); }
 .laps-hidden { border-top: 1px solid var(--line); padding-top: var(--sp-2); }

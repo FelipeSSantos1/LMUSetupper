@@ -1,36 +1,132 @@
-import { pickDefaultSession, groupLaps } from "./helpers.js";
-import { $, h } from "./dom.js";
+import { pickDefaultSession, groupLaps, sessionMenuItems } from "./helpers.js";
+import { $, h, icon } from "./dom.js";
 import { fmtWhen } from "./format.js";
 import { state } from "./state.js";
-import { api, apiRetry } from "./api.js";
+import { api, apiRetry, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
-import { renderContext } from "./status.js";
 import { renderLaps } from "./laps.js";
 import { renderMinimap, renderZone } from "./map.js";
 import { renderPanel } from "./corner.js";
 import { resetChat, loadChat } from "./chat.js";
-import { loadVersions } from "./versions.js";
-import { syncSuggestButtons } from "./suggestions.js";
+import { loadVersions, renderVersions } from "./versions.js";
+import { syncSuggestButtons, renderSuggestions } from "./suggestions.js";
+import { bindPopover } from "./ui/popover.js";
 import { renderTabs } from "./ui/tabs.js";
 
-export function setupSummary(session) {
-  const s = session.setup_laps ?? [];
-  if (!s.length) return T.none;
-  return s.length === 1 ? (s[0].label ?? T.setupUnknown) : T.setupsMany(s.length);
+// Botão da barra: a pista em destaque e, ao lado, quando a sessão começou.
+export function renderSessionButton() {
+  const btn = $("#session-button");
+  const cur = state.sessions.find((x) => x.id === state.sessionId);
+  if (!cur) {
+    btn.disabled = true;
+    btn.title = "";
+    btn.replaceChildren(h("span", { class: "session-when" }, T.noSessionsShort));
+    return;
+  }
+  const track = cur.track ?? T.none;
+  const when = fmtWhen(cur.started);
+  btn.disabled = false;
+  btn.title = T.sessionButton(track, when);
+  btn.replaceChildren(h("span", { class: "session-track" }, track), h("span", { class: "session-when" }, when), icon("chevron-down"));
+}
+
+function sessionCard(it) {
+  const shown = it.setups.slice(0, 2);
+  const card = h("div", {
+    class: `session-card${it.empty ? " empty" : ""}`, role: "option", id: `session-opt-${it.id}`, "data-id": it.id,
+    "aria-selected": String(it.current), tabindex: it.current ? "0" : "-1",
+  },
+  h("span", { class: "session-card-track" }, it.track ?? T.none),
+  h("span", { class: "session-card-sub" }, `${it.car ?? T.none} · ${fmtWhen(it.started)}`),
+  h("span", { class: "session-card-setups" },
+    ...shown.map((label) => h("span", { class: "chip", title: label ?? T.setupUnknown }, label ?? T.setupUnknown)),
+    it.setups.length > 2 ? h("span", { class: "chip" }, T.moreSetups(it.setups.length - 2)) : null),
+  h("span", { class: "session-card-valid" }, T.validOf(it.valid, it.total)));
+  card.addEventListener("click", () => guarded(() => selectSession(it.id)));
+  return card;
+}
+
+export function renderSessionMenu() {
+  const menu = $("#session-menu");
+  menu.setAttribute("aria-label", T.sessionsLabel);
+  menu.replaceChildren(...sessionMenuItems(state.sessions, state.sessionId).map(sessionCard));
+}
+
+const menuEl = () => $("#session-menu");
+const cards = () => [...menuEl().querySelectorAll('[role="option"]')];
+
+function openSessionMenu() {
+  if ($("#session-button").disabled) return;
+  menuEl().hidden = false;
+  $("#session-button").setAttribute("aria-expanded", "true");
+  (cards().find((c) => c.getAttribute("aria-selected") === "true") ?? cards()[0])?.focus();
+}
+
+export function closeSessionMenu() {
+  menuEl().hidden = true;
+  $("#session-button").setAttribute("aria-expanded", "false");
+}
+
+function focusCard(card) {
+  for (const c of cards()) c.tabIndex = c === card ? 0 : -1;
+  card.focus();
+}
+
+export function setupSessionMenu() {
+  const btn = $("#session-button");
+  const menu = menuEl();
+  bindPopover(btn, menu);
+  btn.addEventListener("click", () => { if (!menu.hidden) openSessionMenu(); });  // depois do toggle: foco no cartão atual
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === "k")) return;
+    const t = e.target;
+    if (t.closest?.("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault();
+    if (menu.hidden) openSessionMenu(); else closeSessionMenu();
+  });
+  menu.addEventListener("keydown", (e) => {
+    const list = cards();
+    const i = list.indexOf(document.activeElement);
+    if (i < 0) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); focusCard(list[(i + 1) % list.length]); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); focusCard(list[(i - 1 + list.length) % list.length]); }
+    else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      guarded(async () => { await selectSession(list[i].dataset.id); btn.focus(); });
+    }
+  });
+}
+
+// Troca de sessão: zera o que era da anterior e recarrega. A aba escolhida (state.tab) fica como está.
+export async function selectSession(id) {
+  closeSessionMenu();
+  if (id === state.sessionId) return;
+  state.sessionId = id;
+  state.lap = null;
+  state.virtual = false;
+  state.corner = null;
+  state.suggestion = null;
+  state.baseChoice = null;
+  state.versions = null;
+  state.compare = null;
+  state.compareError = null;
+  resetChat();
+  renderSessionButton();
+  renderSessionMenu();
+  renderVersions();
+  renderSuggestions();
+  await loadSession();
 }
 
 export async function loadSessions() {
   state.sessions = await api("GET", "/api/sessions");
-  const select = $("#session-select");
-  select.replaceChildren(
-    ...state.sessions.map((x) => h("option", { value: x.id },
-      T.sessionOption(fmtWhen(x.started), setupSummary(x), x.track ?? T.none, x.car ?? T.none, x.laps_valid, x.laps_total))),
-  );
   if (!state.sessions.length) {
     state.sessionId = null;
     state.overview = null;
     resetChat();
-    renderContext();
+    closeSessionMenu();
+    renderSessionButton();
+    renderSessionMenu();
     renderAll();
     $("#laps").replaceChildren(h("p", { class: "muted laps-empty" }, T.noSessions));
     return;
@@ -40,8 +136,8 @@ export async function loadSessions() {
     state.virtual = false;
     resetChat();
   }
-  select.value = state.sessionId;
-  renderContext();
+  renderSessionButton();
+  renderSessionMenu();
   await loadSession();
 }
 
