@@ -1177,15 +1177,16 @@ def test_loading_is_visible_skeleton_bar_and_busy_spinner():
         assert "startLoading(" in body and "finally" in body and "endLoading(" in body.split("finally")[1]
     assert "state.loading?.seq === my" in _js_function(sess, "function endLoading")
     # sem nada a mostrar (troca de sessão) o conteúdo antigo sai e entra o esqueleto
-    assert "state.overview = null" in _js_function(sess, "export async function selectSession")
     i = css.index("@media (prefers-reduced-motion: reduce) {\n  .skeleton")
     reduced = css[i:css.index("\n}", i)]
     assert ".skeleton" in reduced and ".loading-bar" in reduced
     # a troca de sessão limpa resumo, zona, calibrar e botões de sugestão (nada acionável da sessão antiga)
+    assert "dropStaleSession()" in _js_function(sess, "export async function selectSession")
+    assert "dropStaleSession()" in _js_function(sess, "export async function loadSessions")
+    assert "state.overview = null" in _js_function(sess, "function dropStaleSession")
     stale = _js_function(sess, "function clearStaleView")
     for call in ("renderSummary()", "renderZone()", "syncSuggestButtons()", "renderPanel()", '$("#zone-pop").hidden = true'):
         assert call in stale, call
-    assert "clearStaleView()" in _js_function(sess, "export async function selectSession")
     # spinner em todo botão ocupado
     assert re.search(r"^\.btn\.is-busy::after \{[^}]*animation: btn-spin", css, re.M)
 
@@ -1197,7 +1198,7 @@ def test_short_transitions_on_tabs_menus_and_selection():
     for sel in (".lap-row", ".session-card", ".tab"):
         assert re.search(r"^" + re.escape(sel) + r" \{[^}]*transition:[^}]*var\(--dur\)", css, re.M), sel
     assert re.search(r"\.corner circle\.sel[^{]*\{[^}]*animation:[^}]*var\(--dur\)", css)
-    assert "-4px" not in _rule(css, ".popover:not([hidden])") and "translateY(-4px)" not in css
+    assert not re.search(r"@keyframes pop-in \{[^}]*\d+px", css)
     # nada de transição de layout
     assert not re.search(r"transition:[^;}]*\b(width|height|margin|padding|top|left)\b", css)
     # quem espera o fim de animação tem prazo próprio (com "reduzir movimento" o evento nunca vem)

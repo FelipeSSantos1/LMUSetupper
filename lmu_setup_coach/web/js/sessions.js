@@ -98,6 +98,12 @@ export function setupSessionMenu() {
 }
 
 // Enquanto a sessão nova carrega nada da anterior fica à vista nem acionável (resumo, zona, calibrar, sugerir).
+function dropStaleSession() {
+  state.overview = null;  // nada da sessão anterior fica à vista: entra o esqueleto até a nova chegar
+  state.detail = null;
+  clearStaleView();
+}
+
 function clearStaleView() {
   $("#zone-pop").hidden = true;
   $("#zone-chip").setAttribute("aria-expanded", "false");
@@ -120,10 +126,8 @@ export async function selectSession(id) {
   state.versions = null;
   state.compare = null;
   state.compareError = null;
-  state.overview = null;  // nada da sessão anterior fica à vista: entra o esqueleto até a nova chegar
-  state.detail = null;
   resetChat();
-  clearStaleView();
+  dropStaleSession();
   renderSessionButton();
   renderSessionMenu();
   renderVersions();
@@ -150,7 +154,9 @@ export async function loadSessions() {
   if (!state.sessions.some((x) => x.id === state.sessionId)) {
     state.sessionId = pickDefaultSession(state.sessions).id;
     state.virtual = false;
+    state.lap = null;
     resetChat();
+    dropStaleSession();
   }
   renderSessionButton();
   renderSessionMenu();
