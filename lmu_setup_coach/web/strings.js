@@ -127,6 +127,8 @@ const T = {
   suggestionsEmpty: "Gere sugestões com os botões da barra: as regras usam suas marcações e a telemetria; a IA também lê o que você conversou no Chat.",
   versionsEmpty: "Nenhuma versão deste setup ainda.",
   suggestionUpdated: "Sugestão atualizada",
+  view: "Ver",
+  lapsMenu: "Voltas",
   onlyValid: "Só voltas válidas",
   bestLap: "melhor volta",
   summaryLap: (n, time) => `Volta ${n} · ${time}`,

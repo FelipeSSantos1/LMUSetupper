@@ -1,4 +1,4 @@
-/* Disposição das telas (a mesma de antes do redesenho; a etapa 3 a muda). */
+/* Disposição das telas por largura (spec 5.4): >= 1700 voltas|mapa|abas|Chat; 1100-1699 voltas|mapa|abas; < 1100 mapa|abas. */
 :root { --map-ratio: 0.8; --map-h: calc(100vh - 193px); }
 
 #topbar { display: flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: var(--sp-4); height: 48px; box-sizing: border-box; padding: 0 var(--sp-4); background: var(--surface-1); border-bottom: 1px solid var(--line); }
@@ -20,9 +20,12 @@
 @keyframes dot-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
 
-main { display: grid; grid-template-columns: 290px minmax(420px, calc(var(--map-h) * var(--map-ratio))) minmax(440px, 1fr); gap: var(--sp-4); padding: var(--sp-4); min-height: 0; }
-aside, #center, #right { min-width: 0; overflow: auto; }
-#right { display: flex; flex-direction: column; overflow: hidden; }
+main { position: relative; display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(380px, 440px); gap: var(--sp-4); padding: var(--sp-4); min-height: 0; overflow: hidden; }
+#chat-col { display: none; }
+#lap-picker { display: none; margin: 0 0 var(--sp-2); }
+aside, #center, #right, #chat-col { min-width: 0; min-height: 0; overflow: auto; }
+#right, #chat-col { flex-direction: column; overflow: hidden; }
+#right { display: flex; }
 .tabpanel { flex: 1; min-height: 0; overflow: auto; padding-top: var(--sp-2); }
 
 select, button { background: var(--surface-2); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 6px 10px; font: inherit; }
@@ -61,7 +64,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 #lap-summary { margin: 0 0 var(--sp-2); }
 #lap-summary .summary-title { color: var(--text-strong); font-weight: 600; }
 #lap-summary .summary-counts { font-size: var(--fs-xs); color: var(--text-muted); }
-#minimap { display: block; width: 100%; height: auto; max-height: var(--map-h); margin: 0 auto; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); }
+#minimap { display: block; width: 100%; height: auto; max-height: var(--map-h); max-width: calc(var(--map-h) * var(--map-ratio)); margin: 0 auto; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); }
 .track { fill: none; stroke: var(--neutral-fill); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
 .map-empty { fill: var(--text-muted); }
 .corner { cursor: pointer; }
@@ -146,9 +149,17 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 #ai-section select, #ai-section input { background: var(--bg); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 6px var(--sp-2); font: inherit; }
 #ai-privacy { font-size: var(--fs-xs); }
 
-@media (max-width: 1100px) {
+@media (min-width: 1700px) {
+  main { grid-template-columns: 250px minmax(0, 1fr) minmax(380px, 440px) 380px; }
+  #chat-col { display: flex; }
+}
+@media (min-width: 2200px) {
+  main { grid-template-columns: 280px minmax(0, 1fr) 480px 440px; }
+}
+@media (max-width: 1099.98px) {
   #btn-suggest .label, #btn-suggest-ai .label { display: none; }
-  main { grid-template-columns: 240px minmax(0, 1fr); overflow: auto; }
-  #center { grid-column: 2; }
-  #right { grid-column: 1 / -1; }
+  main { grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); }
+  #lap-picker { display: inline-flex; }
+  #left { display: none; }
+  #left.open { display: block; position: absolute; z-index: 20; top: calc(var(--sp-4) + 40px); left: var(--sp-4); width: 300px; max-height: 70vh; overflow: auto; padding: var(--sp-2); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 70%, transparent); }
 }

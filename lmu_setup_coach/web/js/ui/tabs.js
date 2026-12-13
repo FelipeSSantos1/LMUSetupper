@@ -1,9 +1,8 @@
 import { $ } from "../dom.js";
 import { state } from "../state.js";
+import { isWide } from "../viewport.js";
 import { TAB_IDS, resolveTab, tabLabels, visibleTabs } from "../helpers.js";
 
-// Faixa larga (Chat na coluna fixa): a Task 2 troca isto pela faixa real.
-function isWide() { return false; }
 
 // Liga clique e teclado de uma lista de abas; não guarda estado (quem escolhe é setTab).
 export function bindTabs(tablist, onSelect) {
@@ -47,7 +46,8 @@ export function renderTabs() {
     btn.hidden = !shown.includes(id);
     btn.setAttribute("aria-selected", String(on));
     btn.tabIndex = on ? 0 : -1;
-    $(`#panel-${id}`).hidden = !on;
+    // na faixa larga o Chat é a coluna fixa: o painel fica sempre à vista
+    $(`#panel-${id}`).hidden = id === "chat" && wide ? false : !on;
   }
 }
 

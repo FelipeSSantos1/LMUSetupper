@@ -436,7 +436,8 @@ def test_map_column_follows_the_map_and_the_map_is_centered():
     assert "viewBox" in js and "--map-ratio" in js  # o enquadramento sai dos pontos da pista
     assert "var(--map-ratio)" in css and "margin: 0 auto" in css.split("#minimap", 1)[1].split("}", 1)[0]
     main = css.split("main {", 1)[1].split("}", 1)[0]
-    assert "var(--map-h)" in main and "minmax(440px, 1fr)" in main  # a direita nunca fica abaixo de 440 px
+    assert "minmax(380px, 440px)" in main  # as abas nunca ficam abaixo de 380 px
+    assert "max-height: var(--map-h)" in css  # o SVG continua limitado pela altura
 
 
 # --- interface: resumo da volta, sugestões no topo, filtro, melhor volta, contexto na barra --------------
@@ -448,10 +449,13 @@ def test_lap_setup_name_is_a_small_subtitle_on_its_own_line():
     assert "display: block" in rule and "font-size: var(--fs-xs)" in rule
 
 
-def test_center_column_has_a_fixed_minimum_width():
+def test_columns_by_width_band():
     css = all_css()
     main = css.split("main {", 1)[1].split("}", 1)[0]
-    assert "minmax(420px, calc(var(--map-h) * var(--map-ratio)))" in main
+    assert "grid-template-columns: 250px minmax(0, 1fr) minmax(380px, 440px)" in main
+    assert "250px minmax(0, 1fr) minmax(380px, 440px) 380px" in css
+    assert "280px minmax(0, 1fr) 480px 440px" in css
+    assert "minmax(0, 1fr) minmax(360px, 420px)" in css
 
 
 def test_lap_summary_sits_above_the_map_and_counts_the_corner_sides():
@@ -631,7 +635,7 @@ def test_topbar_actions_stay_visible_at_narrow_widths():
     assert "overflow: hidden" in text and "text-overflow: ellipsis" in text and "white-space: nowrap" in text
     assert "min-width: 0" in text
     # abaixo de 1100 px os dois botões de sugestão ficam só com o ícone
-    narrow = re.search(r"@media \(max-width: 1100px\) \{(.*?)\n\}", css, re.S).group(1)
+    narrow = re.search(r"@media \(max-width: 1099.98px\) \{(.*?)\n\}", css, re.S).group(1)
     m = re.search(r"#btn-suggest \.label, #btn-suggest-ai \.label \{([^}]*)\}", narrow)
     assert m and "display: none" in m.group(1)
     init = _js_function(all_js(), "function init")
@@ -836,3 +840,23 @@ def test_calibrate_box_says_which_setup_it_uses():
     assert 'id="calibrate-uses"' in read("index.html")
     body = _js_function(all_js(), "renderZone")
     assert "calibration" in body and "T.calibrateUses" in body and "calibrate-go" in body
+
+
+def test_layout_breakpoints():
+    css = all_css()
+    for query in ("@media (min-width: 1700px)", "@media (min-width: 2200px)", "@media (max-width: 1099.98px)"):
+        assert query in css, query
+    html = read("index.html")
+    assert re.search(r'<section id="chat-col"[^>]*></section>', html)
+    assert '<button id="lap-picker"' in html
+
+
+def test_page_never_scrolls():
+    body = _rule(all_css(), "body")
+    assert "overflow: hidden" in body and re.search(r"height: 100d?vh", body)
+
+
+def test_toast_action():
+    src = read("js/ui/toast.js")
+    body = src[src.index("export function toast"):]
+    assert "opts.action" in body and ".run(" in body

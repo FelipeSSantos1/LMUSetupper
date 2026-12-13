@@ -6,6 +6,8 @@ import { toast } from "./ui/toast.js";
 import { confirmDialog } from "./ui/confirm.js";
 import { loadLap } from "./sessions.js";
 import { renderSuggestions } from "./suggestions.js";
+import { setTab } from "./ui/tabs.js";
+import { isWide } from "./viewport.js";
 
 export function newChatState() {
   return { messages: [], archived: [], busy: false, startedAt: null, viewing: null, draft: "", timer: null };
@@ -194,7 +196,8 @@ export async function applyAction(messageId, actionId) {
       state.saveError = null;
       state.baseChoice = null;
       renderSuggestions();
-      toast(T.suggestionUpdated, { kind: "info" });
+      if (isWide()) setTab("sugestoes");
+      else toast(T.suggestionUpdated, { kind: "info", action: { label: T.view, run: () => setTab("sugestoes") } });
     }
     if (r.feelings) await loadLap(++state.seq);  // a sensação confirmada aparece no painel e no mapa
   } catch (e) {
