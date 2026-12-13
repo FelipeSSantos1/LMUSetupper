@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -47,4 +47,21 @@ test("rulerScale com zona e um valor so, zero sempre dentro", () => {
   assert.ok(s.min < 0 && s.max > 3);
   const p0 = rulerPct(0, s);
   assert.ok(p0 > 0 && p0 < 100);
+});
+
+test("rodapé de salvar", () => {
+  assert.equal(saveFooterState({ hasProposals: false, accepted: 0, saved: null, saving: false }).show, false);
+  const off = saveFooterState({ hasProposals: true, accepted: 0, saved: null, saving: false });
+  assert.equal(off.show, true); assert.equal(off.disabled, true);
+  const on = saveFooterState({ hasProposals: true, accepted: 3, saved: null, saving: false });
+  assert.equal(on.disabled, false); assert.equal(on.text, 3); assert.equal(on.savedName, null);
+  const busy = saveFooterState({ hasProposals: true, accepted: 3, saved: null, saving: true });
+  assert.equal(busy.disabled, true);
+  const done = saveFooterState({ hasProposals: true, accepted: 3, saved: { name: "GO_V4" }, saving: false });
+  assert.equal(done.savedName, "GO_V4");
+});
+
+test("rodapé: nova sugestão depois de salva volta ao botão (saved nulo)", () => {
+  const again = saveFooterState({ hasProposals: true, accepted: 2, saved: null, saving: false });
+  assert.equal(again.savedName, null); assert.equal(again.text, 2); assert.equal(again.disabled, false);
 });

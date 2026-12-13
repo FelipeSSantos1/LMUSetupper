@@ -174,3 +174,14 @@ export function mapViewBox(points, markers, { ring, pad }) {
   }
   return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
 }
+
+// Rodapé fixo da aba Sugestões. `text` é o número de mudanças marcadas (a página monta o rótulo);
+// `savedName` só existe quando a sugestão ATUAL foi salva (uma nova sugestão zera `saved`).
+export function saveFooterState({ hasProposals, accepted, saved, saving }) {
+  return {
+    show: !!hasProposals,
+    disabled: accepted === 0 || !!saving || saved != null,
+    text: accepted,
+    savedName: saved ? saved.name : null,
+  };
+}

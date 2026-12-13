@@ -1,4 +1,4 @@
-import { cornerRefLabel, suggestButtonsState, suggestingShown } from "./helpers.js";
+import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
@@ -52,8 +52,11 @@ export async function runSuggest(base = null, mode = "regras") {
     } finally {
       if (state.suggesting === mine) state.suggesting = null;  // um pedido mais novo mantém a sua marca
       renderSuggestions();
-      $("#btn-suggest .label").textContent = T.suggestGo;
-      $("#btn-suggest-ai .label").textContent = T.suggestAi;
+      // o rótulo do próprio botão sempre volta; o do outro só se nenhum pedido mais novo o está usando
+      const own = mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest";
+      for (const [id, key] of SUGGEST_BUTTONS) {
+        if (id === own || state.suggesting == null) $(`${id} .label`).textContent = T[key];
+      }
     }
   });
   syncSuggestButtons();  // depois do finally do withBusy: vale a sessão aberta agora
@@ -93,13 +96,23 @@ export function proposalItem(p) {
       renderSuggestions();
     },
   });
-  return h("li", { class: "proposal" },
-    h("label", {}, pick, h("strong", {}, T.proposalLine(p.label, p.old, p.new)),
-      h("span", { class: "clicks" }, T.proposalClicks(p.delta))),
-    h("ul", { class: "reasons" }, p.reasons.map((r) => h("li", {}, r))),
-    h("p", { class: "chips" }, p.corners.map((c) => h("button", {
+  const head = h("label", { class: "proposal-head" }, pick,
+    h("span", { class: "proposal-name" }, p.label),
+    h("span", { class: "proposal-change mono" }, h("span", { class: "from" }, String(p.old)),
+      h("span", { class: "arrow", "aria-hidden": "true" }, "→"), h("span", { class: "to" }, String(p.new))),
+    h("span", { class: "chip proposal-clicks mono" }, T.proposalClicks(p.delta)));
+  const parts = [head];
+  if (p.reasons.length) {
+    parts.push(h("details", { class: "reasons", open: p.reasons.length <= 3 },
+      h("summary", {}, T.reasonsSummary(p.reasons.length)),
+      h("ul", {}, p.reasons.map((r) => h("li", {}, r)))));
+  }
+  if (p.corners.length) {
+    parts.push(h("p", { class: "chips" }, p.corners.map((c) => h("button", {
       type: "button", class: "chip", onclick: () => selectCornerByRef(c),
     }, cornerRefLabel(c, T.phase)))));
+  }
+  return h("li", { class: "proposal card" }, ...parts);
 }
 
 // "Claude CLI (assinatura do seu Claude)" -> "Claude CLI": evita parênteses dentro de parênteses
@@ -109,10 +122,14 @@ export function shortProvider(label) {
 
 export function opportunitiesBlock(r) {
   const m = r.margins;
-  const mm = (v) => (v == null ? T.none : `${v.toFixed(0)} mm`);
+  const mm = (v) => (v == null ? T.none : `${v.toFixed(0)}`);
+  const big = (label, v) => h("div", { class: "margin" },
+    h("span", { class: "margin-num mono" }, mm(v), v == null ? null : h("small", {}, " mm")),
+    h("span", { class: "margin-label" }, label));
   const parts = [
     h("h3", {}, T.opportunitiesTitle),
-    h("p", { class: "muted" }, T.marginLine(mm(m.front_mm), mm(m.rear_mm), mm(m.needed_mm))),
+    h("div", { class: "margins" }, big(T.marginFront, m.front_mm), big(T.marginRear, m.rear_mm)),
+    h("p", { class: "muted margin-needed" }, T.marginNeeded(m.needed_mm == null ? T.none : `${m.needed_mm.toFixed(0)} mm`)),
   ];
   if (r.opportunities.length) {
     parts.push(h("p", { class: "muted" }, T.opportunitiesHint));
@@ -123,6 +140,42 @@ export function opportunitiesBlock(r) {
   return h("section", { id: "opportunities" }, ...parts);
 }
 
+function foldedList(summary, note, items) {
+  return h("details", { class: "folded" }, h("summary", {}, summary),
+    note ? h("p", { class: "muted" }, note) : null, h("ul", {}, items.map((t) => h("li", {}, t))));
+}
+
+function emptyState(box) {
+  box.replaceChildren(h("div", { class: "suggest-empty" },
+    h("p", { class: "muted" }, T.suggestionsEmpty),
+    h("div", { class: "suggest-empty-actions" },
+      h("button", { type: "button", class: "btn btn-secondary", onclick: () => runSuggest(null, "ia") }, T.suggestAi),
+      h("button", { type: "button", class: "btn btn-primary", onclick: () => runSuggest() }, T.suggestGo))));
+}
+
+let shownFor = null;  // a sugestão já desenhada: só uma nova leva a lista ao topo
+let saving = false;  // salvando a sugestão atual: o botão do rodapé fica desligado
+
+function renderFooter(r) {
+  const foot = $("#suggest-footer");
+  const f = saveFooterState({
+    hasProposals: !!r && !state.baseChoice && ((r.proposals.length && !r.nothing_to_change) || r.opportunities.length > 0),
+    accepted: r ? state.accept.size : 0, saved: state.saved, saving,
+  });
+  foot.hidden = !f.show;
+  if (!f.show) { foot.replaceChildren(); return; }
+  const parts = [];
+  if (f.savedName != null) {
+    parts.push(h("p", { class: "ok", role: "status" }, T.saved(f.savedName), " ", T.loadInGame));
+  } else {
+    parts.push(h("button", {
+      id: "btn-save", type: "button", class: "btn btn-primary", disabled: f.disabled, onclick: saveSuggestion,
+    }, h("span", { class: "label" }, saving ? T.saving : T.saveVersionN(f.text))));
+  }
+  if (state.saveError) parts.push(h("p", { class: "error", role: "alert" }, state.saveError));
+  foot.replaceChildren(...parts);
+}
+
 export function renderSuggestions() {
   const box = $("#suggestions");
   const progress = $("#suggest-progress");
@@ -130,13 +183,17 @@ export function renderSuggestions() {
   progress.hidden = !shown;
   progress.textContent = shown ? (state.suggestMode === "ia" ? T.suggestingAi : T.suggesting) : "";
   renderTabs();
-  if (state.baseChoice) { renderBaseChoice(box); return; }
   const r = state.suggestion;
-  if (!r) { box.replaceChildren(h("p", { class: "muted" }, T.suggestionsEmpty)); return; }
-  $("#panel-sugestoes").scrollTop = 0;
-  const parts = [h("h2", {}, T.suggestionsTitle(r.setup_label ?? r.base_file, r.laps_used, r.zone.text))];
-  parts.push(h("p", { class: "origin" },
-    r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : r.origin === "chat" ? T.originChat : T.originRules));
+  renderFooter(r);
+  if (state.baseChoice) { renderBaseChoice(box); return; }
+  if (!r) { emptyState(box); return; }
+  const keep = shownFor === r ? box.scrollTop : 0;  // marcar/desmarcar não joga a lista de volta ao topo
+  shownFor = r;
+  const origin = r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : r.origin === "chat" ? T.originChat : T.originRules;
+  const parts = [h("header", { class: "suggest-head" },
+    h("h2", {}, r.setup_label ?? r.base_file),
+    h("span", { class: "badge" }, origin),
+    h("p", { class: "muted" }, T.lapsUsed(r.laps_used), " · ", T.zoneNeutral(r.zone.text)))];
   if (r.proposals.length || r.opportunities.length) parts.push(h("p", { class: "origin" }, T.clicksHint));
   if (r.ai_note) parts.push(h("p", { class: r.origin === "ia" ? "muted" : "warn-note", role: "status" }, r.ai_note));
   if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", {}, w))));
@@ -145,42 +202,34 @@ export function renderSuggestions() {
   } else {
     if (r.proposals.length) parts.push(h("ul", { class: "proposals" }, r.proposals.map(proposalItem)));
     else if (r.origin !== "ia") parts.push(h("p", {}, T.noViable));  // com IA vazia, a nota já explica
-    if (r.quiet.length) parts.push(h("p", { class: "muted" }, T.quietLine(r.quiet.join(" · "))));
+    if (r.quiet.length) parts.push(foldedList(T.quietSummary(r.quiet.length), null, r.quiet));
     if (r.unaddressed.length) {
       const items = r.unaddressed.map((u) => `C${u.corner} ${(T.phase[u.phase] ?? u.phase).toLowerCase()} (${u.text})`);
-      parts.push(h("p", { class: "muted" }, T.unaddressedLine(items.join(", "))));
+      parts.push(foldedList(T.unaddressedSummary(r.unaddressed.length), T.unaddressedNote, items));
     }
   }
   parts.push(opportunitiesBlock(r));
-  if ((r.proposals.length && !r.nothing_to_change) || r.opportunities.length) {
-    if (state.saved) {
-      parts.push(h("p", { class: "ok" }, T.saved(state.saved.name), " ", T.loadInGame));
-    } else {
-      parts.push(h("button", {
-        id: "btn-save", type: "button", class: "btn btn-primary", disabled: state.accept.size === 0, onclick: saveSuggestion,
-      }, h("span", { class: "label" }, T.saveVersion)));
-      if (state.accept.size === 0) parts.push(h("p", { class: "muted" }, T.pickOne));
-    }
-    if (state.saveError) parts.push(h("p", { class: "error", role: "alert" }, state.saveError));
-  }
   box.replaceChildren(...parts);
+  box.scrollTop = keep;
 }
 
 export async function saveSuggestion() {
+  if (saving) return;
   const r = state.suggestion;
   const accept = [...state.accept].sort((a, b) => a - b);
-  const btn = $("#btn-save");
-  const run = async () => {
-    try {
-      state.saved = await api("POST", `/api/suggestions/${encodeURIComponent(r.id)}/save`, { accept });
-      state.saveError = null;
-    } catch (e) {
-      const stale = e.status === 404 || e.status === 409;
-      state.saveError = stale ? `${T.saveFailed(e.message)} ${T.regenerate}` : T.saveFailed(e.message);
-    }
+  saving = true;
+  renderSuggestions();
+  try {
+    const saved = await api("POST", `/api/suggestions/${encodeURIComponent(r.id)}/save`, { accept });
+    if (state.suggestion !== r) return;  // outra sugestão tomou o lugar no meio
+    state.saved = saved;
+    state.saveError = null;
+  } catch (e) {
+    if (state.suggestion !== r) return;
+    const stale = e.status === 404 || e.status === 409;
+    state.saveError = stale ? `${T.saveFailed(e.message)} ${T.regenerate}` : T.saveFailed(e.message);
+  } finally {
+    saving = false;
     renderSuggestions();
-  };
-  if (!btn) { await run(); return; }
-  btn.querySelector(".label").textContent = T.saving;
-  await withBusy(btn, run);
+  }
 }

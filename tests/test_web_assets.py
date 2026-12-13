@@ -399,9 +399,9 @@ def test_page_shows_the_setup_of_the_session_and_the_excluded_laps():
 def test_page_shows_opportunities_margins_and_kerb():
     js = all_js()
     strings = (WEB / "strings.js").read_text("utf-8")
-    assert 'id: "opportunities"' in js and "r.opportunities" in js and "T.marginLine(" in js
+    assert 'id: "opportunities"' in js and "r.opportunities" in js and "T.marginFront" in js and "T.marginNeeded(" in js
     assert "T.opportunitiesEmpty" in js and "T.kerbLine(" in js and "kerb_limits" in js
-    for key in ("opportunitiesTitle", "marginLine", "opportunitiesEmpty", "kerbLine"):
+    for key in ("opportunitiesTitle", "marginFront", "marginNeeded", "opportunitiesEmpty", "kerbLine"):
         assert f"{key}:" in strings
     # a opção de salvar vale também só com oportunidades
     assert "r.opportunities.length" in js
@@ -697,8 +697,41 @@ def test_pill_without_help_is_not_announced_as_a_popup():
 
 
 def test_suggestions_are_never_squeezed():
-    rule = _rule(all_css(), "#suggestions")
-    assert "flex: none" in rule and "max-height" not in rule and "overflow" not in rule
+    css = all_css()
+    rule = _rule(css, "#suggestions")
+    assert "flex: 1" in rule and "min-height: 0" in rule and "max-height" not in rule
+    assert "overflow: auto" in rule
+
+
+def test_suggest_footer_is_outside_the_scrolling_list():
+    html, css = read("index.html"), all_css()
+    start = html.index('id="panel-sugestoes"')
+    end = html.index('id="panel-chat"')
+    panel = html[start:end]
+    assert panel.index('id="suggestions"') < panel.index('id="suggest-footer"')
+    assert re.search(r'<section id="suggestions"[^>]*></section>\s*<footer id="suggest-footer"', panel)
+    assert "overflow: auto" in _rule(css, "#suggestions")
+    assert "overflow: hidden" in _rule(css, "#panel-sugestoes")
+    assert re.search(r"#panel-sugestoes:not\(\[hidden\]\) \{[^}]*display: flex; flex-direction: column", css)
+    assert "overflow" not in _rule(css, "#suggest-footer")
+
+
+def test_suggestions_empty_state_has_both_buttons():
+    js = all_js()
+    assert 'runSuggest(null, "ia")' in js and "runSuggest()" in js
+    empty = _js_function(js, "function emptyState")
+    assert "T.suggestAi" in empty and "T.suggestGo" in empty
+
+
+def test_reasons_collapse_after_three():
+    item = _js_function(all_js(), "function proposalItem")
+    assert '"details"' in item and "<= 3" in item
+
+
+def test_suggest_labels_are_restored_only_by_the_latest_request():
+    body = _js_function(all_js(), "async function runSuggest")
+    fin = body[body.index("finally"):]
+    assert "state.suggesting == null" in fin and "state.suggesting === mine" in fin
 
 
 def test_status_texts_keep_the_full_text_in_the_title():
