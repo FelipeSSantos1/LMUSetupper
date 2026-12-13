@@ -999,6 +999,12 @@ def test_toast_action():
     assert "opts.action" in body and ".run(" in body
     assert "try {" in body and "finally" in body
     assert body.index("finally") > body.index(".run(")
+    # um clique = uma ação: o botão desliga antes do await
+    assert body.index("disabled = true") < body.index("await opts.action.run(")
+    # saída com fade, desligada com prefers-reduced-motion
+    assert "prefers-reduced-motion" in src and "leaving" in src
+    rule = _rule(all_css(), ".toast.leaving")
+    assert "var(--dur)" in rule and "toast-out" in rule
 
 
 def test_undo_restores_in_the_original_session():

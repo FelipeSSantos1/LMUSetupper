@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -94,4 +94,12 @@ test("lastValidSession pega a mais recente com validas, pula a atual e devolve n
   assert.equal(lastValidSession([{ id: "a", laps_valid: 0 }, { id: "b", laps_valid: 0 }], "a"), null);
   assert.equal(lastValidSession([{ id: "a", laps_valid: 4 }], "a"), null);
   assert.equal(lastValidSession([], "a"), null);
+});
+
+test("mapEmptyKind escolhe o estado vazio", () => {
+  const laps = (...v) => ({ laps: v.map((valid) => ({ valid })) });
+  assert.equal(mapEmptyKind({ sessionsEmpty: true, overview: null }), "noSessions");
+  assert.equal(mapEmptyKind({ sessionsEmpty: false, overview: laps(false, false) }), "noValid");
+  assert.equal(mapEmptyKind({ sessionsEmpty: false, overview: laps(false, true) }), null);
+  assert.equal(mapEmptyKind({ sessionsEmpty: false, overview: null }), null);
 });

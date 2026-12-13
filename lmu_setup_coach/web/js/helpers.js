@@ -11,6 +11,13 @@ export function lastValidSession(sessions, currentId) {
   return sessions.find((s) => s.id !== currentId && s.laps_valid > 0)?.id ?? null;
 }
 
+// Qual estado vazio a área do mapa mostra: sem sessões, sessão sem volta válida, ou nenhum.
+export function mapEmptyKind({ sessionsEmpty, overview }) {
+  if (sessionsEmpty && !overview) return "noSessions";
+  if (overview && !overview.laps.some((l) => l.valid)) return "noValid";
+  return null;
+}
+
 function two(deg) {
   const r = Math.round(deg * 100) / 100;
   return Object.is(r, -0) || r === 0 ? "0.00" : r.toFixed(2);

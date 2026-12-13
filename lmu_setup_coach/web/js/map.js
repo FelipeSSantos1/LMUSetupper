@@ -7,7 +7,7 @@ import { withBusy } from "./ui/busy.js";
 import { loadSession, selectSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
-import { lastValidSession, lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
+import { lastValidSession, mapEmptyKind, lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
 import { phaseSlices, placeMarkers, startMark } from "./mapgeo.js";
 import { bindPopover } from "./ui/popover.js";
 import { bestLap } from "./sessions.js";
@@ -60,12 +60,13 @@ function renderMapEmpty() {
   const box = $("#map-empty");
   const svg = $("#minimap");
   let kids = null;
-  if (state.sessionsEmpty && !state.overview) {
+  const kind = mapEmptyKind(state);
+  if (kind === "noSessions") {
     kids = [h("h3", {}, T.emptyTitle), h("ol", {}, h("li", {}, T.emptyStep1), h("li", {}, T.emptyStep2), h("li", {}, T.emptyStep3))];
-  } else if (state.overview && !state.overview.laps.some((l) => l.valid)) {
+  } else if (kind === "noValid") {
     const other = lastValidSession(state.sessions, state.sessionId);
     kids = [h("p", {}, T.noValidLaps),
-      ...(other ? [h("button", { type: "button", class: "btn btn-primary", onclick: () => guarded(() => selectSession(other)) }, T.openLastValid)] : [])];
+      ...(other ? [h("button", { type: "button", class: "btn btn-primary", onclick: () => guarded(async () => { await selectSession(other); $("#session-button").focus(); }) }, T.openLastValid)] : [])];
   }
   box.hidden = !kids;
   svg.hidden = !!kids;
