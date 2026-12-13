@@ -235,7 +235,7 @@ export async function openArchived(id) {
 export async function deleteArchived(id) {
   const sid = state.sessionId;
   const chat = state.chat;
-  if (!(await confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever))) return;
+  if (!(await confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever, { danger: true }))) return;
   if (state.chat !== chat) return;
   try {
     const r = await api("DELETE", `/api/sessions/${encodeURIComponent(sid)}/chat/archive/${encodeURIComponent(id)}`, {});

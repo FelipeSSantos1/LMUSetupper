@@ -556,7 +556,10 @@ def test_chat_cards_use_apply_endpoint_and_refresh_suggestions():
 def test_chat_archive_actions_confirm_before_destroying():
     js = all_js()
     assert "confirmDialog(T.chatNewConfirm, T.chatNew)" in _js_function(js, "async function newChat")
-    assert "confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever)" in _js_function(js, "async function deleteArchived")
+    assert "confirmDialog(T.chatDeleteConfirm, T.chatDeleteForever, { danger: true })" in _js_function(js, "async function deleteArchived")
+    # confirmação destrutiva usa o botão de perigo; as demais, o primário
+    dlg = read("js/ui/confirm.js")
+    assert "danger" in dlg and '"btn-danger"' in dlg and '"btn-primary"' in dlg
     assert not re.search(r"(?<![\w.$])confirm\(", js)
     assert '"DELETE"' in _js_function(js, "async function deleteArchived")
 
@@ -596,6 +599,34 @@ def test_topbar_has_one_primary_action():
     assert primaries == ["btn-suggest"]
     for ident in ("conn", "conn-pop", "btn-suggest-ai", "btn-settings", "state-context"):
         assert f'id="{ident}"' in bar, ident
+
+
+def test_topbar_actions_stay_visible_at_narrow_widths():
+    css = all_css()
+    wrap = _rule(css, "#conn-wrap")
+    assert "flex: 0 1 auto" in wrap and "min-width: 0" in wrap
+    pill = _rule(css, ".pill")
+    assert "max-width: 100%" in pill and "min-width: 0" in pill
+    text = _rule(css, "#conn-text")
+    assert "overflow: hidden" in text and "text-overflow: ellipsis" in text and "white-space: nowrap" in text
+    assert "min-width: 0" in text
+    # abaixo de 1100 px os dois botões de sugestão ficam só com o ícone
+    narrow = re.search(r"@media \(max-width: 1100px\) \{(.*?)\n\}", css, re.S).group(1)
+    m = re.search(r"#btn-suggest \.label, #btn-suggest-ai \.label \{([^}]*)\}", narrow)
+    assert m and "display: none" in m.group(1)
+    init = _js_function(all_js(), "function init")
+    assert 'setAttribute("aria-label", T.suggestGo)' in init and 'setAttribute("aria-label", T.suggestAi)' in init
+
+
+def test_topbar_action_tips_are_right_aligned():
+    tip = _rule(all_css(), "#actions [data-tip]:hover::after, #actions [data-tip]:focus-visible::after")
+    assert "left: auto" in tip and "right: 0" in tip and "transform: none" in tip
+
+
+def test_pill_without_help_is_not_announced_as_a_popup():
+    body = _js_function(all_js(), "function renderStatus")
+    assert 'removeAttribute("aria-expanded")' in body and 'removeAttribute("aria-controls")' in body
+    assert 'setAttribute("aria-controls", "conn-pop")' in body
 
 
 def test_suggestions_are_never_squeezed():

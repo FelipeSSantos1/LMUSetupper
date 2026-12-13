@@ -13,11 +13,6 @@ export function renderContext() {
   el.title = el.textContent;
 }
 
-function setConnPopover(open) {
-  $("#conn-pop").hidden = !open;
-  $("#conn").setAttribute("aria-expanded", String(open));
-}
-
 export function renderStatus(st) {
   state.status = st;
   const view = connectionView(st, {
@@ -28,7 +23,15 @@ export function renderStatus(st) {
   const conn = $("#conn");
   conn.title = view.text;
   conn.dataset.help = view.help ? "1" : "0";
-  if (!view.help) setConnPopover(false);
+  if (view.help) {
+    conn.setAttribute("aria-controls", "conn-pop");
+    if (!conn.hasAttribute("aria-expanded")) conn.setAttribute("aria-expanded", String(!$("#conn-pop").hidden));
+  } else {
+    // sem ajuda a pílula não abre nada: fecha o painel e não se anuncia como botão de painel
+    $("#conn-pop").hidden = true;
+    conn.removeAttribute("aria-expanded");
+    conn.removeAttribute("aria-controls");
+  }
   $("#conn .dot").dataset.tone = view.tone;
   renderContext();
 }
