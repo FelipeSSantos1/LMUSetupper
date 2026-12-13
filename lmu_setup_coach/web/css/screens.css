@@ -272,8 +272,8 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .input-unit { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-sm); transition: border-color var(--dur); }
 .input-unit:focus-within { border-color: var(--accent); }
-.input-unit input { flex: 1; min-width: 0; border: 0; background: transparent; }
-.input-unit input:focus-visible { outline: none; }
+.field .input-unit input { flex: 1; min-width: 0; border: 0; background: transparent; }
+.field .input-unit input:focus-visible { outline: none; }
 .input-unit .unit { padding: 0 var(--sp-2); color: var(--text-muted); font-size: var(--fs-sm); }
 .field input { background: var(--bg); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 6px var(--sp-2); font: inherit; }
 .dialog-buttons { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-3); }

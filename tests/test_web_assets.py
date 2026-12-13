@@ -203,7 +203,14 @@ def test_settings_sections_cover_every_form_field():
     assert sorted(in_sections) == sorted(keys + ["ai_provider", "ai_model", "ai_timeout_s"])
     help_block = read("strings.js")
     help_block = help_block[help_block.index("settingHelp:"): help_block.index("},", help_block.index("settingHelp:"))]
-    assert sorted(re.findall(r"(\w+):", help_block.split("{", 1)[1])) == sorted(in_sections)
+    assert sorted(re.findall(r"(?m)^\s{4}(\w+):", help_block.split("{", 1)[1])) == sorted(in_sections)
+
+
+def test_unit_field_inner_input_beats_generic_field_input():
+    css = read("css/screens.css")
+    assert re.search(r"\.field \.input-unit input\s*\{[^}]*border:\s*0", css)
+    assert re.search(r"\.field \.input-unit input:focus-visible\s*\{[^}]*outline:\s*none", css)
+    assert not re.search(r"(?m)^\.input-unit input", css)
 
 
 def test_settings_errors_open_the_section_and_footer_stays_outside_the_scroll():
