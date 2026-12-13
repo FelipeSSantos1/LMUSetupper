@@ -146,9 +146,11 @@ const T = {
   versionUnnamed: "Versão sem nome (setup sem arquivo)",
   versionAmbiguous: (label) => `${label} — mais de um arquivo idêntico`,
   versionAmbiguousHelp: "Não dá para salvar: mais de um arquivo da pasta é idêntico a esse setup.",
-  versionLine: (laps, best, excluded = 0) =>
+  versionLine: (laps, best, excluded = 0) => [
     `${laps} volta${laps === 1 ? "" : "s"} válida${laps === 1 ? "" : "s"}`
-    + (excluded ? ` · ${excluded} excluída${excluded === 1 ? "" : "s"} por você` : "") + ` · melhor ${best}`,
+      + (excluded ? ` · ${excluded} excluída${excluded === 1 ? "" : "s"} por você` : "") + " · melhor ",
+    best,
+  ],
   compareWithPrev: (label) => `Comparar com ${label}`,
   comparing: "Comparando…",
   saveUnnamed: "Salvar como _Vn",

@@ -393,7 +393,7 @@ def test_page_shows_the_setup_of_the_session_and_the_excluded_laps():
     js = all_js()
     assert 'id="session-setups"' not in html  # o setup de cada volta agora é o cabeçalho do grupo na lista
     assert "setup_laps" in js and "groupLaps(" in js and "lap-group-head" in js
-    assert "excluded_laps" in js and "T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)" in js
+    assert "excluded_laps" in js and "T.versionLine(v.valid_laps, time, v.excluded_laps)" in js and "fmtTime(v.best_lap)" in js
 
 
 def test_page_shows_opportunities_margins_and_kerb():
@@ -1006,8 +1006,9 @@ def test_compare_table_groups_balance_by_phase():
 
 def test_best_version_uses_best_color_only_there():
     css = all_css()
-    bodies = dict(_bodies(css))
-    assert "var(--best)" in bodies[".version-best"]
-    for selector, body in _bodies(css):
-        if "var(--best)" in body:
-            assert "best" in selector, selector
+    used = {s for s, body in _bodies(css) if "var(--best)" in body}
+    allowed = {
+        ".lap-row.best .lap-name, .lap-row.best .lap-time, .lap-row.best .lap-delta",
+        ".badge-best", ".version-best", "#version-list .tl-dot.version-best",
+    }
+    assert used == allowed

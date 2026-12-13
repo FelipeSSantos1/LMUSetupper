@@ -24,8 +24,8 @@ export async function loadVersions() {
 export function versionItem(v, bestId = null) {
   const label = v.named ? v.label : (v.ambiguous ? T.versionAmbiguous(v.label) : T.versionUnnamed);
   const isBest = bestId != null && v.setup_id === bestId;
-  const line = h("span", { class: "sub mono" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps));
-  if (isBest) line.classList.add("version-best");
+  const time = h("span", { class: isBest ? "version-best" : null }, fmtTime(v.best_lap));
+  const line = h("span", { class: "sub mono" }, ...T.versionLine(v.valid_laps, time, v.excluded_laps));
   const body = [h("span", { class: "vlabel" }, label), line];
   if (v.ambiguous) {
     body.push(h("span", { class: "sub" }, T.versionAmbiguousHelp));
@@ -40,7 +40,7 @@ export function versionItem(v, bestId = null) {
       type: "button", onclick: () => runCompare(v.previous_id, v.setup_id),
     }, T.compareWithPrev(v.previous_label))));
   }
-  parts.push(h("div", { class: "tl-card" }, h("span", { class: isBest ? "tl-dot version-best-dot" : "tl-dot", "aria-hidden": "true" }), h("div", { class: "tl-body" }, ...body)));
+  parts.push(h("div", { class: "tl-card" }, h("span", { class: isBest ? "tl-dot version-best" : "tl-dot", "aria-hidden": "true" }), h("div", { class: "tl-body" }, ...body)));
   return h("li", { class: isBest ? "tl-item best" : "tl-item" }, ...parts);
 }
 
