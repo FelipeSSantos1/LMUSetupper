@@ -1,4 +1,4 @@
-import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState } from "./helpers.js";
+import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState, suggestLabelPlan } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
@@ -21,8 +21,21 @@ export function syncSuggestButtons() {
   }
 }
 
+const inFlight = { regras: false, ia: false };  // pedidos de sugestão em andamento, por modo
+
+function suggestNoLap() { return !state.overview || state.lap == null; }
+
 export async function runSuggest(base = null, mode = "regras") {
-  if (!state.sessionId) return;
+  if (!state.sessionId || suggestNoLap() || inFlight.regras || inFlight.ia) return;  // mesmas travas da barra
+  inFlight[mode] = true;
+  try {
+    await runSuggestNow(base, mode);
+  } finally {
+    inFlight[mode] = false;
+  }
+}
+
+async function runSuggestNow(base, mode) {
   setTab("sugestoes");
   const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
   let mine = null;
@@ -52,11 +65,12 @@ export async function runSuggest(base = null, mode = "regras") {
     } finally {
       if (state.suggesting === mine) state.suggesting = null;  // um pedido mais novo mantém a sua marca
       renderSuggestions();
-      // o rótulo do próprio botão sempre volta; o do outro só se nenhum pedido mais novo o está usando
-      const own = mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest";
-      for (const [id, key] of SUGGEST_BUTTONS) {
-        if (id === own || state.suggesting == null) $(`${id} .label`).textContent = T[key];
-      }
+      // o rótulo do próprio botão sempre volta; o do outro só se ele não tem pedido em andamento
+      const plan = suggestLabelPlan({ mode, inFlight });
+      const own = mode === "ia" ? 1 : 0;
+      SUGGEST_BUTTONS.forEach(([id, key], i) => {
+        if (i === own ? plan.own : plan.other) $(`${id} .label`).textContent = T[key];
+      });
     }
   });
   syncSuggestButtons();  // depois do finally do withBusy: vale a sessão aberta agora
@@ -146,11 +160,16 @@ function foldedList(summary, note, items) {
 }
 
 function emptyState(box) {
+  const busy = inFlight.regras || inFlight.ia;
+  const st = suggestButtonsState({ noLap: suggestNoLap(), busy }, { name: "", needLap: T.needValidLap });
+  const btn = (cls, label, run) => h("button", {
+    type: "button", class: `btn ${cls}`, disabled: st.disabled, "data-tip": st.tip || null, onclick: run,
+  }, label);
   box.replaceChildren(h("div", { class: "suggest-empty" },
     h("p", { class: "muted" }, T.suggestionsEmpty),
     h("div", { class: "suggest-empty-actions" },
-      h("button", { type: "button", class: "btn btn-secondary", onclick: () => runSuggest(null, "ia") }, T.suggestAi),
-      h("button", { type: "button", class: "btn btn-primary", onclick: () => runSuggest() }, T.suggestGo))));
+      btn("btn-secondary", T.suggestAi, () => runSuggest(null, "ia")),
+      btn("btn-primary", T.suggestGo, () => runSuggest()))));
 }
 
 let shownFor = null;  // a sugestão já desenhada: só uma nova leva a lista ao topo

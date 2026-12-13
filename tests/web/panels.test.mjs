@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -64,4 +64,13 @@ test("rodapé de salvar", () => {
 test("rodapé: nova sugestão depois de salva volta ao botão (saved nulo)", () => {
   const again = saveFooterState({ hasProposals: true, accepted: 2, saved: null, saving: false });
   assert.equal(again.savedName, null); assert.equal(again.text, 2); assert.equal(again.disabled, false);
+});
+
+test("suggestLabelPlan: o rótulo do pedido que termina sempre volta; o do outro só se ele não trabalha", () => {
+  // A (regras) ainda roda, B (ia) termina primeiro: o rótulo de regras não pode voltar
+  assert.deepEqual(suggestLabelPlan({ mode: "ia", inFlight: { regras: true, ia: true } }), { own: true, other: false });
+  // A (regras) termina primeiro, B (ia) segue
+  assert.deepEqual(suggestLabelPlan({ mode: "regras", inFlight: { regras: true, ia: true } }), { own: true, other: false });
+  // só um pedido: os dois rótulos voltam
+  assert.deepEqual(suggestLabelPlan({ mode: "regras", inFlight: { regras: true, ia: false } }), { own: true, other: true });
 });

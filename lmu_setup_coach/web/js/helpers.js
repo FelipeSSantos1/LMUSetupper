@@ -185,3 +185,10 @@ export function saveFooterState({ hasProposals, accepted, saved, saving }) {
     savedName: saved ? saved.name : null,
   };
 }
+
+// Quais rótulos dos botões de sugestão voltam quando um pedido termina: o do próprio botão sempre;
+// o do outro só se ele não tem pedido em andamento (`inFlight` = { regras, ia } com os pedidos ainda rodando).
+export function suggestLabelPlan({ mode, inFlight }) {
+  const other = mode === "ia" ? "regras" : "ia";
+  return { own: true, other: !inFlight[other] };
+}

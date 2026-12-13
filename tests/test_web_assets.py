@@ -252,7 +252,7 @@ def test_suggest_buttons_go_through_one_rule():
         assert re.search(r'<button id="%s"[^>]*\bdisabled\b' % bid, html), bid
     sync = _js_function(js, "function syncSuggestButtons")
     assert "suggestButtonsState(" in sync and "aria-busy" in sync
-    run = _js_function(js, "async function runSuggest")
+    run = _js_function(js, "async function runSuggestNow")
     assert ".disabled = false" not in run and "disabled = true" not in run
     # a última chamada vem depois do withBusy, cujo finally liga o botão de novo
     assert run.rindex("syncSuggestButtons()") > run.rindex("});")
@@ -268,7 +268,7 @@ def test_ai_button_exists_and_uses_mode_ia():
     assert re.search(r'<button id="btn-suggest-ai"[^>]*>.*?<span[^>]*data-t="suggestAi"', html, re.S)
     assert 'addEventListener("click", () => runSuggest(null, "ia"))' in js
     assert 'addEventListener("click", runSuggest' not in js
-    body = _js_function(js, "async function runSuggest")
+    body = _js_function(js, "async function runSuggestNow")
     assert 'mode: "ia"' in body and "state.suggestMode = mode" in body
     # a escolha do setup base repete o modo que o piloto usou
     assert "runSuggest(select.value, state.suggestMode)" in _js_function(js, "function renderBaseChoice")
@@ -728,10 +728,26 @@ def test_reasons_collapse_after_three():
     assert '"details"' in item and "<= 3" in item
 
 
-def test_suggest_labels_are_restored_only_by_the_latest_request():
-    body = _js_function(all_js(), "async function runSuggest")
+def test_suggest_labels_go_through_the_pure_plan_helper():
+    js = all_js()
+    body = _js_function(js, "async function runSuggestNow")
     fin = body[body.index("finally"):]
-    assert "state.suggesting == null" in fin and "state.suggesting === mine" in fin
+    assert "suggestLabelPlan(" in fin and "plan.other" in fin and "plan.own" in fin
+    assert "export function suggestLabelPlan" in js
+
+
+def test_run_suggest_has_the_toolbar_guards_and_one_request_at_a_time():
+    guard = _js_function(all_js(), "async function runSuggest")
+    assert "suggestNoLap()" in guard and "inFlight.regras || inFlight.ia" in guard and "return;" in guard
+    empty = _js_function(all_js(), "function emptyState")
+    assert "suggestButtonsState(" in empty and "disabled: st.disabled" in empty
+
+
+def test_new_suggestion_resets_saved_state_before_rendering():
+    body = _js_function(all_js(), "async function runSuggestNow")
+    ok = body[body.index("state.suggestion = r"):]
+    assert ok.index("state.saved = null") < ok.index("renderSuggestions()")
+    assert ok.index("state.saveError = null") < ok.index("renderSuggestions()")
 
 
 def test_status_texts_keep_the_full_text_in_the_title():
