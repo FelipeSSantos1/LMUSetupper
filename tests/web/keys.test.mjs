@@ -36,3 +36,21 @@ test("dois dígitos rápidos formam um número; devagar recomeça", () => {
   b = digitBuffer(digitBuffer(null, "1", 0), "3", 100);
   assert.equal(digitBuffer(b, "4", 200).digits, "4");
 });
+
+test("digitPlan: espera, seleciona ou nada", async () => {
+  const { digitPlan } = await import("../../lmu_setup_coach/web/js/keys.js");
+  const wg = Array.from({ length: 13 }, (_, i) => i + 1);
+  let p = digitPlan(null, "1", 0, wg);
+  assert.deepEqual([p.select, p.wait], [null, true]);
+  p = digitPlan(p.buffer, "3", 400, wg);
+  assert.deepEqual([p.select, p.wait, p.buffer], [13, false, null]);
+  p = digitPlan({ digits: "1", at: 0 }, "3", 1000, wg);  // devagar: recomeça em 3
+  assert.deepEqual([p.select, p.wait], [3, false]);
+  p = digitPlan(digitPlan(null, "1", 0, wg).buffer, "0", 100, wg);
+  assert.equal(p.select, 10);
+  assert.equal(digitPlan(null, "0", 0, wg).select, null);
+  assert.deepEqual([digitPlan(null, "9", 0, wg).select, digitPlan(null, "9", 0, wg).wait], [9, false]);
+  assert.equal(digitPlan(null, "1", 0, [1, 2, 3, 4, 5, 6, 7, 8, 9]).select, 1);
+  assert.equal(digitPlan(null, "7", 0, [1, 2, 3]).select, null);
+  assert.equal(digitPlan({ digits: "1", at: 0 }, "5", 100, wg).select, null);
+});

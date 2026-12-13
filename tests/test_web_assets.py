@@ -1211,7 +1211,7 @@ def test_keyboard_shortcuts_are_wired_once_through_keys_js():
     assert 'from "./keys.js"' in main
     assert len(re.findall(r'addEventListener\("keydown"', main)) == 1
     assert "dialog[open]" in main and "dialog[open]" in read("js/sessions.js")
-    assert "shouldHandleKey" in main and "digitBuffer" in main and "stepLap" in main
+    assert "shouldHandleKey" in main and "digitPlan" in main and "stepLap" in main
     assert "selectCorner" in main and "export function selectCorner" in read("js/map.js")
 
 
@@ -1227,3 +1227,10 @@ def test_session_menu_closes_on_tab_and_keeps_focus_on_rebuild():
     assert '"focusout"' in js and 'e.key === "Tab"' in js
     assert "focusedId" in js
     assert "btn.focus()" in _js_function(js, "export function setupSessionMenu")
+
+
+def test_digit_timer_rechecks_context_and_groups_are_labelled():
+    main = read("js/main.js")
+    assert "digitPlan" in main and "sid !== state.sessionId" in main and "e.repeat" in main
+    laps = read("js/laps.js")
+    assert 'role: "group"' in laps and '"aria-labelledby": nameId' in laps

@@ -38,7 +38,14 @@ export function lapOrder() {
 }
 
 // ↑/↓: seleciona a volta vizinha e leva o foco para a linha escolhida (a lista é refeita ao carregar).
+let stepping = false;
 export async function stepLap(dir) {
+  if (stepping) return;  // tecla segurada: uma troca por vez, sem o foco piscar
+  stepping = true;
+  try { await stepLapNow(dir); } finally { stepping = false; }
+}
+
+async function stepLapNow(dir) {
   const cur = state.virtual ? "virtual" : state.lap;
   const next = adjacentLap(lapOrder(), cur, dir);
   if (next == null || next === cur) return;
@@ -67,10 +74,13 @@ function virtualCard(validCount) {
   return card;
 }
 
+let groupSeq = 0;
+
 function groupSection(g) {
-  return h("section", { class: "lap-group", role: "presentation" },
-    h("div", { class: "lap-group-head", role: "presentation" },
-      h("span", { class: "lap-group-name", title: g.label ?? T.setupUnknown }, g.label ?? T.setupUnknown),
+  const nameId = `lap-group-${++groupSeq}`;
+  return h("section", { class: "lap-group", role: "group", "aria-labelledby": nameId },
+    h("div", { class: "lap-group-head" },
+      h("span", { id: nameId, class: "lap-group-name", title: g.label ?? T.setupUnknown }, g.label ?? T.setupUnknown),
       h("span", { class: "lap-group-count" }, T.lapsCount(g.laps.length))),
     h("ul", { class: "lap-rows", role: "presentation" }, ...g.laps.map(lapRow)));
 }

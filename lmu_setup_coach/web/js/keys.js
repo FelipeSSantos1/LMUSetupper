@@ -26,3 +26,14 @@ export function digitBuffer(prev, digit, now, windowMs = 600) {
   if (prev && now - prev.at <= windowMs && prev.digits.length < 2) return { digits: prev.digits + digit, at: now };
   return { digits: digit, at: now };
 }
+
+// Decide o que um dígito faz: seleciona uma curva já, espera um segundo dígito (1 pode virar 10–13) ou nada.
+// `corners`: números das curvas da pista. Número que não existe nunca é selecionado.
+export function digitPlan(prev, digit, now, corners, windowMs = 600) {
+  const buf = digitBuffer(prev, digit, now, windowMs);
+  const n = Number(buf.digits);
+  const exists = corners.includes(n);
+  const more = buf.digits.length < 2 && corners.some((c) => c > 9 && String(c).startsWith(buf.digits));
+  if (more) return { buffer: buf, select: null, wait: true };
+  return { buffer: null, select: exists ? n : null, wait: false };
+}

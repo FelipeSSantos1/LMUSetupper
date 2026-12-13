@@ -4,7 +4,8 @@ import { renderStatus, connectEvents } from "./status.js";
 import { loadSessions, setupSessionMenu } from "./sessions.js";
 import { setupCalibration, selectCorner, cornerNumbers } from "./map.js";
 import { stepLap } from "./laps.js";
-import { shouldHandleKey, digitBuffer } from "./keys.js";
+import { shouldHandleKey, digitPlan } from "./keys.js";
+import { state } from "./state.js";
 import { runSuggest, renderSuggestions, syncSuggestButtons } from "./suggestions.js";
 import { bindPopover } from "./ui/popover.js";
 import { setupSettings } from "./settings.js";
@@ -15,14 +16,13 @@ import { setupLayout, setupLapPicker } from "./layout.js";
 function setupKeys() {
   let buf = null;
   let timer = null;
-  // com um número de 1 dígito que ainda pode virar de 2 (1 → 13), espera a janela; senão seleciona na hora
-  const pickDigits = (digits) => selectCorner(Number(digits));
+  const modalOpen = () => !!document.querySelector("dialog[open]");
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
     const arrow = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
     const digit = /^[0-9]$/.test(e.key) ? e.key : null;
     if (!arrow && digit == null) return;
-    if (!shouldHandleKey(e.target, !!document.querySelector("dialog[open]"))) return;
+    if (!shouldHandleKey(e.target, modalOpen())) return;
     // tablist, menu de sessão e controles deslizantes têm as setas por conta própria
     if (e.target.closest?.('[role="tablist"], #session-menu, [role="slider"]')) return;
     if (arrow) {
@@ -30,13 +30,20 @@ function setupKeys() {
       guarded(() => stepLap(arrow));
       return;
     }
+    if (e.repeat) return;
     clearTimeout(timer);
-    buf = digitBuffer(buf, digit, performance.now());
+    const plan = digitPlan(buf, digit, performance.now(), cornerNumbers());
+    buf = plan.buffer;
+    if (plan.select != null) selectCorner(plan.select);
+    if (!plan.wait) return;
+    const sid = state.sessionId;
     const digits = buf.digits;
-    if (digits.length === 2) { buf = null; pickDigits(digits); return; }
-    const more = cornerNumbers().some((c) => c > 9 && String(c).startsWith(digits));
-    if (!more) { buf = null; pickDigits(digits); return; }
-    timer = setTimeout(() => { buf = null; pickDigits(digits); }, 600);
+    timer = setTimeout(() => {
+      buf = null;
+      // o contexto pode ter mudado na espera: outra sessão, foco num campo de texto ou diálogo aberto
+      if (sid !== state.sessionId || !shouldHandleKey(document.activeElement, modalOpen())) return;
+      selectCorner(Number(digits));
+    }, 600);
   });
 }
 

@@ -53,7 +53,7 @@ export function renderSessionMenu() {
   // aberto e com foco num cartão: refaz a lista e devolve o foco ao mesmo cartão (status novo não o tira dali)
   const focusedId = !menu.hidden && menu.contains(document.activeElement) ? document.activeElement.dataset?.id : null;
   menu.replaceChildren(...sessionMenuItems(state.sessions, state.sessionId).map(sessionCard));
-  const again = focusedId == null ? null : cards().find((c) => c.dataset.id === focusedId);
+  const again = focusedId == null ? null : (cards().find((c) => c.dataset.id === focusedId) ?? cards()[0]);
   if (again) focusCard(again);
 }
 
