@@ -25,7 +25,7 @@ from .core.llm import PROVIDERS, KeyStore, ProviderError, make_provider
 from .core.llm.check import check_connection
 from .core.recording_service import RecorderStatus, RecordingService
 from .core.rules import validate
-from .core.session_meta import read_meta, set_excluded
+from .core.session_meta import delete_session, read_meta, set_excluded
 from .core.session_view import SessionBusy, lap_detail, list_sessions, session_overview, virtual_detail
 from .core.settings import MODEL_NAME_RE, CoachSettings, load_settings
 from .core.suggest import KIND_TEXT, SuggestResult, apply, calibrate, describe_change, quiet_categories
@@ -113,6 +113,22 @@ class CoachApi:
     def session(self, sid: str) -> dict:
         with _mapped():
             return session_overview(self._session_dir(sid), self._app_dir)
+
+    def delete_session(self, sid: str) -> dict:
+        d = self._session_dir(sid)
+        st = self.status()
+        if st.get("session_id") == sid and st.get("state") == "gravando":
+            raise ApiError(409, "Esta sessão está sendo gravada agora: não dá para excluir.")
+        with self._write_lock:
+            if sid in self._chat_busy:
+                raise ApiError(409, "A IA ainda está respondendo nesta sessão: espere terminar para excluir.")
+            try:
+                delete_session(d)
+            except OSError:
+                raise ApiError(409, "Não foi possível excluir a sessão agora (algum arquivo dela está aberto). "
+                                    "Tente de novo.") from None
+            self._chat_suggestions.pop(sid, None)
+        return {"sessions": list_sessions(self._recordings)}
 
     def _kerb_limits(self) -> dict:
         s = self._settings()

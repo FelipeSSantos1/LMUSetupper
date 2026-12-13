@@ -55,6 +55,7 @@ def _routes(api: CoachApi):
         ("GET", r"/api/status", lambda g, b: api.status()),
         ("GET", r"/api/sessions", lambda g, b: api.sessions()),
         ("GET", r"/api/sessions/([^/]+)", lambda g, b: api.session(g[0])),
+        ("DELETE", r"/api/sessions/([^/]+)", lambda g, b: api.delete_session(g[0])),
         ("GET", r"/api/sessions/([^/]+)/laps/(\d+)", lambda g, b: api.lap(g[0], int(g[1]))),
         ("PUT", r"/api/sessions/([^/]+)/laps/(\d+)/excluded",
          lambda g, b: api.set_lap_excluded(g[0], int(g[1]), _need(b, "excluded")[0])),

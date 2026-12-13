@@ -283,3 +283,15 @@ def test_open_webview_gives_the_screens_to_the_tracker(tmp_path, monkeypatch):
     app._open_webview("http://127.0.0.1:1/", tmp_path)
     saved = json.loads((tmp_path / "window.json").read_text("utf-8"))
     assert saved == {"maximized": False, "x": 100, "y": 100, "width": 1400, "height": 900}
+
+
+def test_run_clears_sessions_left_without_a_complete_lap(config):
+    import json
+
+    for name, laps in (("vazia", []), ("boa", [{"lap": 1, "complete": True}])):
+        d = config.recordings_dir / name
+        d.mkdir(parents=True)
+        (d / "session.json").write_text(json.dumps({"track_name": "T", "laps": laps}), "utf-8")
+    run(replace(config, browser=True), open_browser=lambda u: None, wait=lambda: None,
+        open_telemetry=lambda: None, fetch_garage=no_garage)
+    assert sorted(p.name for p in config.recordings_dir.iterdir()) == ["boa"]

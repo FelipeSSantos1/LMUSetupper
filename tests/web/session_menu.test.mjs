@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sessionMenuItems } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sessionMenuItems, recordingSessionId } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const list = [
   { id: "s2", started: "2026-12-12T10:00:00", track: "Monza", car: "Ferrari", laps_valid: 7, laps_total: 13,
@@ -39,4 +39,18 @@ test("cartão da volta virtual concorda no singular e no plural", async () => {
   assert.equal(T.virtualCard(1), "maioria de 1 volta válida");
   assert.equal(T.virtualCard(0), "maioria de 0 voltas válidas");
   assert.equal(T.virtualCard(12), "maioria de 12 voltas válidas");
+});
+
+test("a sessão em gravação não pode ser excluída; as outras sim", () => {
+  const items = sessionMenuItems(list, "s1", "s2");
+  assert.equal(items[0].deletable, false);
+  assert.equal(items[1].deletable, true);
+  assert.ok(sessionMenuItems(list, "s1").every((i) => i.deletable));
+});
+
+test("sessão em gravação vem do status só enquanto grava", () => {
+  assert.equal(recordingSessionId({ state: "gravando", session_id: "s2" }), "s2");
+  assert.equal(recordingSessionId({ state: "sem_jogo", session_id: "s2" }), null);
+  assert.equal(recordingSessionId({ state: "gravando" }), null);
+  assert.equal(recordingSessionId(null), null);
 });

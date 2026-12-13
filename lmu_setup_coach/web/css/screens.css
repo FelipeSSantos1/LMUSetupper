@@ -17,12 +17,16 @@
 .session-when { flex: none; white-space: nowrap; color: var(--text-muted); }
 #session-menu { top: calc(100% + var(--sp-2)); left: 0; width: 380px; max-width: calc(100vw - 2 * var(--sp-4)); max-height: 70vh; overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-2); white-space: normal; }
 #session-menu[hidden] { display: none; }
-.session-card { transition: border-color var(--dur); display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
+.session-card { position: relative; transition: border-color var(--dur); display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
 .session-card:hover { border-color: var(--line-strong); }
 .session-card[aria-selected="true"] { border-color: var(--accent); }
 .session-card.empty { opacity: .55; }
 .session-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.session-card-track { font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
+.session-card-track { padding-right: 28px; font-size: var(--fs-md); font-weight: 600; color: var(--text-strong); }
+.session-card-delete { position: absolute; top: var(--sp-1); right: var(--sp-1); width: 24px; min-height: 24px; height: 24px; opacity: 0; transition: opacity var(--dur); }
+.session-card:hover .session-card-delete, .session-card:focus-within .session-card-delete, .session-card-delete:focus-visible { opacity: 1; }
+.session-card-delete:hover { color: var(--bad); }
+@media (hover: none) { .session-card-delete { opacity: 1; } }
 .session-card-sub, .session-card-valid { font-size: var(--fs-xs); color: var(--text-muted); }
 .session-card-setups { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .session-card-setups:empty { display: none; }

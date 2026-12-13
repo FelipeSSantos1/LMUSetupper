@@ -1,4 +1,4 @@
-import { pickDefaultSession, groupLaps, sessionMenuItems, loadingView } from "./helpers.js";
+import { pickDefaultSession, groupLaps, sessionMenuItems, recordingSessionId, loadingView } from "./helpers.js";
 import { $, h, icon } from "./dom.js";
 import { fmtWhen } from "./format.js";
 import { state } from "./state.js";
@@ -13,6 +13,7 @@ import { syncSuggestButtons, renderSuggestions } from "./suggestions.js";
 import { bindPopover } from "./ui/popover.js";
 import { renderTabs } from "./ui/tabs.js";
 import { shouldHandleKey } from "./keys.js";
+import { confirmDialog } from "./ui/confirm.js";
 
 // Botão da barra: a pista em destaque e, ao lado, quando a sessão começou.
 export function renderSessionButton() {
@@ -42,9 +43,37 @@ function sessionCard(it) {
   h("span", { class: "session-card-setups" },
     ...shown.map((label) => h("span", { class: "chip", title: label ?? T.setupUnknown }, label ?? T.setupUnknown)),
     it.setups.length > 2 ? h("span", { class: "chip" }, T.moreSetups(it.setups.length - 2)) : null),
-  h("span", { class: "session-card-valid" }, T.validOf(it.valid, it.total)));
+  h("span", { class: "session-card-valid" }, T.validOf(it.valid, it.total)),
+  // fora do Tab (Tab fecha o menu): pelo teclado, Delete no cartão faz o mesmo
+  it.deletable ? h("button", {
+    type: "button", class: "btn btn-ghost session-card-delete", tabindex: "-1",
+    "aria-label": T.deleteSession(it.track ?? T.none, fmtWhen(it.started)), title: T.deleteSessionOk,
+    onclick: (e) => { e.stopPropagation(); guarded(() => deleteSession(it.id)); },
+  }, icon("x")) : null);
   card.addEventListener("click", () => guarded(() => selectSession(it.id)));
   return card;
+}
+
+// Exclui a sessão (com confirmação: não tem volta) e reabre o menu no cartão seguinte.
+export async function deleteSession(id) {
+  const it = sessionMenuItems(state.sessions, state.sessionId, recordingSessionId(state.status)).find((x) => x.id === id);
+  if (!it || !it.deletable) return;
+  const track = it.track ?? T.none;
+  const when = fmtWhen(it.started);
+  const order = state.sessions.map((x) => x.id);
+  if (!(await confirmDialog(T.deleteSessionConfirm(track, when), T.deleteSessionOk, { danger: true }))) {
+    openSessionMenu(id);
+    return;
+  }
+  await api("DELETE", `/api/sessions/${encodeURIComponent(id)}`, {});
+  toast(T.sessionDeleted, { kind: "info" });
+  await loadSessions();
+  if (!state.sessions.length) return;
+  // foco no cartão que ficou no lugar do excluído (ou no último, se era o último)
+  const at = order.indexOf(id);
+  const next = order.slice(at + 1).find((x) => state.sessions.some((s) => s.id === x))
+    ?? [...order.slice(0, at)].reverse().find((x) => state.sessions.some((s) => s.id === x));
+  openSessionMenu(next);
 }
 
 export function renderSessionMenu() {
@@ -52,7 +81,7 @@ export function renderSessionMenu() {
   menu.setAttribute("aria-label", T.sessionsLabel);
   // aberto e com foco num cartão: refaz a lista e devolve o foco ao mesmo cartão (status novo não o tira dali)
   const focusedId = !menu.hidden && menu.contains(document.activeElement) ? document.activeElement.dataset?.id : null;
-  menu.replaceChildren(...sessionMenuItems(state.sessions, state.sessionId).map(sessionCard));
+  menu.replaceChildren(...sessionMenuItems(state.sessions, state.sessionId, recordingSessionId(state.status)).map(sessionCard));
   const again = focusedId == null ? null : (cards().find((c) => c.dataset.id === focusedId) ?? cards()[0]);
   if (again) focusCard(again);
 }
@@ -60,11 +89,13 @@ export function renderSessionMenu() {
 const menuEl = () => $("#session-menu");
 const cards = () => [...menuEl().querySelectorAll('[role="option"]')];
 
-function openSessionMenu() {
+function openSessionMenu(focusId = null) {
   if ($("#session-button").disabled) return;
   menuEl().hidden = false;
   $("#session-button").setAttribute("aria-expanded", "true");
-  (cards().find((c) => c.getAttribute("aria-selected") === "true") ?? cards()[0])?.focus();
+  const target = (focusId != null && cards().find((c) => c.dataset.id === focusId))
+    ?? cards().find((c) => c.getAttribute("aria-selected") === "true") ?? cards()[0];
+  if (target) focusCard(target);
 }
 
 export function closeSessionMenu() {
@@ -101,6 +132,10 @@ export function setupSessionMenu() {
     if (i < 0) return;
     if (e.key === "ArrowDown") { e.preventDefault(); focusCard(list[(i + 1) % list.length]); }
     else if (e.key === "ArrowUp") { e.preventDefault(); focusCard(list[(i - 1 + list.length) % list.length]); }
+    else if (e.key === "Delete") {
+      e.preventDefault();
+      guarded(() => deleteSession(list[i].dataset.id));
+    }
     else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       // só devolve o foco ao botão quando a troca deu certo
@@ -126,10 +161,8 @@ function clearStaleView() {
   syncSuggestButtons();
 }
 
-// Troca de sessão: zera o que era da anterior e recarrega. A aba escolhida (state.tab) fica como está.
-export async function selectSession(id) {
-  closeSessionMenu();
-  if (id === state.sessionId) return;
+// Zera tudo o que era da sessão anterior (voltas, curva, sugestão, versões, conversa) e aponta para `id`.
+function switchTo(id) {
   state.sessionId = id;
   state.lap = null;
   state.virtual = false;
@@ -141,10 +174,17 @@ export async function selectSession(id) {
   state.compareError = null;
   resetChat();
   dropStaleSession();
-  renderSessionButton();
-  renderSessionMenu();
   renderVersions();
   renderSuggestions();
+}
+
+// Troca de sessão: zera o que era da anterior e recarrega. A aba escolhida (state.tab) fica como está.
+export async function selectSession(id) {
+  closeSessionMenu();
+  if (id === state.sessionId) return;
+  switchTo(id);
+  renderSessionButton();
+  renderSessionMenu();
   await loadSession();
 }
 
@@ -166,11 +206,8 @@ export async function loadSessions() {
   }
   state.sessionsEmpty = false;
   if (!state.sessions.some((x) => x.id === state.sessionId)) {
-    state.sessionId = pickDefaultSession(state.sessions).id;
-    state.virtual = false;
-    state.lap = null;
-    resetChat();
-    dropStaleSession();
+    // primeira carga, ou a sessão aberta sumiu (excluída): nada dela pode ficar na tela
+    switchTo(pickDefaultSession(state.sessions).id);
   }
   renderSessionButton();
   renderSessionMenu();

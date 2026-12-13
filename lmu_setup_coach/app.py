@@ -18,6 +18,7 @@ from typing import Callable
 from .api import CoachApi
 from .core.garage_client import fetch_garage_data
 from .core.recording_service import RecordingService
+from .core.session_meta import prune_empty_sessions
 from .core.session_analysis import use_length_cache
 from .core.settings import load_settings
 from .server import CoachServer
@@ -208,6 +209,10 @@ def run(
         _fail(f"Não foi possível abrir a porta {config.port or 'automática'}: {e}. "
               "Use --port com outra porta.")
         return 2
+    try:
+        prune_empty_sessions(config.recordings_dir)  # sessões que ficaram sem volta completa da última vez
+    except OSError:
+        pass
     service.start()
     code = 0
     try:

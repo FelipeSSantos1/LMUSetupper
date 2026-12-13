@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -52,3 +53,62 @@ def read_meta(session_dir: Path) -> dict:
                 l["excluded"], l["invalid"], l["invalid_reason"] = True, True, EXCLUDED_REASON
         return meta
     raise SessionBusy(f"{Path(session_dir).name}: sessão em gravação, tente de novo")
+
+
+# --- exclusão de sessões ------------------------------------------------------
+
+TRASH_DIR = ".trash"  # sem session.json na raiz: quem lista as sessões passa reto por ela
+
+
+def has_complete_lap(session_dir: Path) -> bool | None:
+    """Se a sessão tem ao menos uma volta completa (válida ou não); None se o session.json não dá para ler."""
+    try:
+        meta = json.loads((Path(session_dir) / "session.json").read_text("utf-8"))
+        return any(l.get("complete") for l in meta.get("laps", []))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def delete_session(session_dir: Path) -> None:
+    """Apaga a pasta da sessão. Primeiro a tira da lista de uma vez (renomeia para a lixeira) e só depois
+    apaga os arquivos: se o Windows recusar a troca (arquivo aberto), nada foi apagado e o erro sobe."""
+    d = Path(session_dir)
+    trash = d.parent / TRASH_DIR
+    trash.mkdir(exist_ok=True)
+    if d.name == TRASH_DIR:
+        raise ValueError("não é uma sessão")
+    target = trash / d.name
+    n = 2
+    while target.exists():
+        target = trash / f"{d.name}_{n}"
+        n += 1
+    os.replace(d, target)
+    shutil.rmtree(target, ignore_errors=True)
+    try:
+        trash.rmdir()  # vazia: some também (o que o Windows não deixou apagar fica para a próxima abertura)
+    except OSError:
+        pass
+
+
+def remove_if_empty(session_dir: Path) -> bool:
+    """Apaga a sessão que terminou sem nenhuma volta completa. Devolve se apagou."""
+    if has_complete_lap(session_dir) is not False:
+        return False
+    try:
+        delete_session(session_dir)
+    except OSError:
+        return False
+    return True
+
+
+def prune_empty_sessions(recordings_dir: Path, keep: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Apaga as sessões sem nenhuma volta completa (menos as de `keep`) e o que sobrou na lixeira."""
+    root = Path(recordings_dir)
+    if not root.is_dir():
+        return []
+    shutil.rmtree(root / TRASH_DIR, ignore_errors=True)
+    removed = []
+    for d in sorted(p for p in root.iterdir() if p.is_dir() and p.name != TRASH_DIR):
+        if d.name not in keep and remove_if_empty(d):
+            removed.append(d.name)
+    return removed

@@ -1185,3 +1185,45 @@ def test_final_feeling_confirmed_after_a_change_blocks_the_contrary_save(ai):
 def test_lap_detail_carries_floor_min(api):
     assert api.lap(SID, 1)["floor_min_mm"] == pytest.approx(15.0)
     assert api.virtual(SID)["floor_min_mm"] == pytest.approx(15.0)
+
+
+def _recording(sid, state="gravando"):
+    class Svc:
+        def status(self):
+            from lmu_setup_coach.core.recording_service import RecorderStatus
+            return RecorderStatus(state=state, session_id=sid)
+    return Svc()
+
+
+def test_delete_session_removes_it_from_the_list(api):
+    out = api.delete_session(SID)
+    assert out == {"sessions": []}
+    assert api.sessions() == []
+    with pytest.raises(ApiError) as e:
+        api.session(SID)
+    assert _status(e) == 404
+
+
+def test_delete_unknown_or_bad_session_is_404(api):
+    for sid in ("nao-existe", "..", "a/b", ".trash"):
+        with pytest.raises(ApiError) as e:
+            api.delete_session(sid)
+        assert _status(e) == 404
+
+
+def test_session_being_recorded_cannot_be_deleted(api):
+    api._service = _recording(SID)
+    with pytest.raises(ApiError) as e:
+        api.delete_session(SID)
+    assert _status(e) == 409
+    assert [i["id"] for i in api.sessions()] == [SID]
+    api._service = _recording(SID, state="sem_jogo")  # o jogo fechou: a sessão já terminou
+    api.delete_session(SID)
+    assert api.sessions() == []
+
+
+def test_session_with_ai_answering_cannot_be_deleted(api):
+    api._chat_busy.add(SID)
+    with pytest.raises(ApiError) as e:
+        api.delete_session(SID)
+    assert _status(e) == 409

@@ -106,6 +106,10 @@ class FakeApi:
         self.calls.append(("chat_archive", sid, archive_id))
         return {"id": archive_id, "messages": []}
 
+    def delete_session(self, sid):
+        self.calls.append(("delete_session", sid))
+        return {"sessions": []}
+
     def chat_archive_delete(self, sid, archive_id):
         self.calls.append(("chat_archive_delete", sid, archive_id))
         return {"archived": []}
@@ -473,3 +477,11 @@ def test_delete_route_removes_the_archive(srv):
     st, body = jreq(srv, "DELETE", "/api/sessions/s1/chat/archive/chat_20261212_101500", {}, JSON_H)
     assert st == 200 and body == {"archived": []}
     assert ("chat_archive_delete", "s1", "chat_20261212_101500") in srv.fake.calls
+
+
+def test_delete_session_route_needs_token_and_calls_the_api(srv):
+    assert jreq(srv, "DELETE", "/api/sessions/s1", {}, {"Content-Type": "application/json"})[0] == 403
+    assert not any(c[0] == "delete_session" for c in srv.fake.calls)
+    st, body = jreq(srv, "DELETE", "/api/sessions/s1", {}, JSON_H)
+    assert st == 200 and body == {"sessions": []}
+    assert ("delete_session", "s1") in srv.fake.calls

@@ -148,8 +148,13 @@ export function lapTitle(detail, best, t) {
   return { text: t.summaryLap(detail.lap, t.fmtTime(detail.lap_time)), best: detail.lap === best };
 }
 
+// Sessão que o gravador está escrevendo agora (essa não pode ser excluída).
+export function recordingSessionId(status) {
+  return status?.state === "gravando" ? (status.session_id ?? null) : null;
+}
+
 // Itens do menu de sessões, na ordem recebida (mais recente primeiro); os textos entram na tela.
-export function sessionMenuItems(sessions, currentId) {
+export function sessionMenuItems(sessions, currentId, recordingId = null) {
   return sessions.map((s) => ({
     id: s.id,
     track: s.track ?? null,
@@ -160,6 +165,7 @@ export function sessionMenuItems(sessions, currentId) {
     total: s.laps_total,
     current: s.id === currentId,
     empty: s.laps_valid === 0,
+    deletable: s.id !== recordingId,
   }));
 }
 

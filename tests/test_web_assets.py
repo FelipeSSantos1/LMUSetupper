@@ -673,10 +673,15 @@ def test_chat_enter_sends_and_shift_enter_breaks_line():
 
 
 def test_chat_session_switch_resets_chat_state():
-    sel = _js_function(all_js(), "export async function selectSession")
-    assert "resetChat()" in sel and "loadSession()" in sel
-    for reset in ("state.lap = null", "state.corner = null", "state.suggestion = null", "state.versions = null", "state.compare = null"):
-        assert reset in sel, reset
+    js = all_js()
+    sel = _js_function(js, "export async function selectSession")
+    assert "switchTo(id)" in sel and "loadSession()" in sel
+    # a sessão aberta que some da lista (excluída) zera tudo do mesmo jeito que uma troca
+    assert "switchTo(" in _js_function(js, "export async function loadSessions")
+    reset = _js_function(js, "function switchTo")
+    assert "resetChat()" in reset and "dropStaleSession()" in reset
+    for line in ("state.lap = null", "state.corner = null", "state.suggestion = null", "state.versions = null", "state.compare = null"):
+        assert line in reset, line
 
 
 def _rule(css: str, selector: str) -> str:
@@ -1181,8 +1186,8 @@ def test_loading_is_visible_skeleton_bar_and_busy_spinner():
     reduced = css[i:css.index("\n}", i)]
     assert ".skeleton" in reduced and ".loading-bar" in reduced
     # a troca de sessão limpa resumo, zona, calibrar e botões de sugestão (nada acionável da sessão antiga)
-    assert "dropStaleSession()" in _js_function(sess, "export async function selectSession")
-    assert "dropStaleSession()" in _js_function(sess, "export async function loadSessions")
+    assert "dropStaleSession()" in _js_function(sess, "function switchTo")
+    assert "switchTo(" in _js_function(sess, "export async function loadSessions")
     assert "state.overview = null" in _js_function(sess, "function dropStaleSession")
     stale = _js_function(sess, "function clearStaleView")
     for call in ("renderSummary()", "renderZone()", "syncSuggestButtons()", "renderPanel()", '$("#zone-pop").hidden = true'):

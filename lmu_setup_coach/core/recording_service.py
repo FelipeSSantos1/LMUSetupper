@@ -11,6 +11,7 @@ from typing import Callable, Literal
 from .active_setup import BackgroundSetupPoller, SetupWatcher
 from .garage_client import GarageUnavailable
 from .lap_recorder import LapRecorder
+from .session_meta import remove_if_empty
 
 SETUP_POLL_S = 2.0
 # Campos que mudam a cada amostra: atualizados sempre, mas não contam como mudança de estado.
@@ -185,6 +186,7 @@ class RecordingService:
                         last_change = now
                         if tel is None:
                             self._close(None, rec)
+                            self._drop_if_empty(rec.session_id)
                             rec = None
                         else:
                             self._stop.wait(self._period)
@@ -200,7 +202,10 @@ class RecordingService:
                         if label is not None and self._on_setup is not None:
                             self._on_setup(label)
                     if s.t != last_t:
+                        before = rec.session_id
                         rec.feed(info, s)
+                        if before is not None and rec.session_id != before:
+                            self._drop_if_empty(before)  # trocou de sessão no jogo: a anterior acabou
                         last_t = s.t
                         samples += 1
                     laps = rec.laps
@@ -214,12 +219,23 @@ class RecordingService:
                     self._stop.wait(self._period)
                 except Exception as e:  # noqa: BLE001 - jogo fechou ou falha inesperada: fecha e reconecta
                     self._close(tel, rec)
+                    self._drop_if_empty(rec.session_id if rec is not None else None)
                     tel = rec = None
                     self._set(state="sem_jogo", error=None if isinstance(e, OSError) else f"{type(e).__name__}: {e}")
                     self._stop.wait(self._reconnect_s)
         finally:
             self._close(tel, rec)
+            self._drop_if_empty(rec.session_id if rec is not None else None)
             poller.stop()
+
+    def _drop_if_empty(self, session_id: str | None) -> None:
+        """Sessão que terminou sem nenhuma volta completa (entrou no carro e não andou) não fica na lista."""
+        if session_id is None:
+            return
+        try:
+            remove_if_empty(self._recordings_dir / session_id)
+        except Exception:  # noqa: BLE001 - limpeza nunca derruba a gravação
+            pass
 
     @staticmethod
     def _close(tel, rec) -> None:

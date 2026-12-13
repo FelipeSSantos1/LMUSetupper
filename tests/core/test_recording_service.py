@@ -121,13 +121,13 @@ def test_service_survives_game_closing(tmp_path):
         assert wait_for(lambda: first.closed and svc.status().laps_recorded == 2)
     finally:
         svc.stop()
+    # a primeira sessão acabou sem volta completa (o jogo fechou no meio da volta 1): não fica
     dirs = sorted(p for p in (tmp_path / "rec").iterdir() if p.is_dir())
-    assert len(dirs) == 2
-    for d in dirs:
-        json.loads((d / "session.json").read_text("utf-8"))
+    assert len(dirs) == 1
+    laps = json.loads((dirs[0] / "session.json").read_text("utf-8"))["laps"]
+    assert sum(bool(l["complete"]) for l in laps) == 2
     states = [s.state for s in seen]
     assert states.index("gravando") < states.index("sem_jogo")
-    assert [json.loads((d / "session.json").read_text("utf-8"))["laps"] != [] for d in dirs] == [True, True]
 
 
 def test_stop_joins_thread_and_closes_session(tmp_path):
