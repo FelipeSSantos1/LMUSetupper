@@ -72,13 +72,13 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .lap-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: var(--text-strong); }
 .lap-group-count { flex: none; font-size: var(--fs-xs); color: var(--text-muted); }
 .lap-rows { list-style: none; padding: 0; margin: 0; }
-.lap-row { position: relative; display: grid; grid-template-columns: auto 1fr auto 24px; grid-template-areas: "name time delta x" "bar bar bar bar"; align-items: baseline; column-gap: var(--sp-2); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid transparent; cursor: pointer; }
+.lap-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto 24px; grid-template-areas: "name time delta x" "bar bar bar bar"; align-items: baseline; column-gap: var(--sp-2); padding: 6px var(--sp-2); border-radius: var(--r-sm); border: 1px solid transparent; cursor: pointer; }
 .lap-row:hover { border-color: var(--line-strong); }
 .lap-row[aria-selected="true"] { background: var(--surface-3); border-color: var(--accent); }
 .lap-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.lap-name { grid-area: name; color: var(--text); }
-.lap-time { grid-area: time; font-weight: 600; color: var(--text-strong); text-align: right; }
-.lap-delta { grid-area: delta; min-width: 56px; text-align: right; font-size: var(--fs-sm); color: var(--text-muted); }
+.lap-name { grid-area: name; color: var(--text); white-space: nowrap; }
+.lap-time { grid-area: time; white-space: nowrap; font-weight: 600; color: var(--text-strong); text-align: right; }
+.lap-delta { grid-area: delta; white-space: nowrap; min-width: 56px; text-align: right; font-size: var(--fs-sm); color: var(--text-muted); }
 .lap-bar { grid-area: bar; display: block; height: 2px; margin-top: var(--sp-1); }
 .lap-bar-fill { display: block; height: 100%; background: var(--neutral-fill); border-radius: var(--r-pill); }
 .lap-row.best .lap-name, .lap-row.best .lap-time, .lap-row.best .lap-delta { color: var(--best); }

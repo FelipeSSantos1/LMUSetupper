@@ -496,10 +496,14 @@ def test_session_menu_structure():
 def test_laps_delete_button_does_not_cover_the_delta():
     css = all_css()
     row = _rule(css, ".lap-row")
-    assert "grid-template-columns: auto 1fr auto 24px" in row  # coluna própria para o ×
+    assert "grid-template-columns: auto minmax(0, 1fr) auto 24px" in row  # coluna própria para o ×
     assert '"name time delta x"' in row and '"bar bar bar bar"' in row
     x = _rule(css, ".lap-row .lap-x")
     assert "grid-area: x" in x and "position: absolute" not in x
+    # a linha nunca quebra: rótulo, tempo e delta ficam numa linha só ("Volta 12" não vira duas)
+    assert "minmax(0, 1fr)" in row
+    for sel in (".lap-name", ".lap-time", ".lap-delta"):
+        assert "white-space: nowrap" in _rule(css, sel), sel
 
 
 def test_scrollbars_follow_the_dark_theme():
