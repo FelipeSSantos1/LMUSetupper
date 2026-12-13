@@ -127,7 +127,7 @@ const T = {
   suggestionUpdated: "Sugestão atualizada",
   view: "Ver",
   lapsMenu: "Voltas",
-  virtualCard: (n) => `maioria de ${n} voltas válidas`,
+  virtualCard: (n) => `maioria de ${n === 1 ? "1 volta válida" : `${n} voltas válidas`}`,
   normalizeNeed2: "Precisa de pelo menos 2 voltas válidas",
   bestShort: "melhor",
   bestOfSession: "melhor da sessão",

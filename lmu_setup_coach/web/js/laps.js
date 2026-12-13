@@ -72,8 +72,13 @@ function lapRow(r) {
   return li;
 }
 
+// A linha recolhida lembra se estava aberta enquanto a sessão for a mesma.
+let hiddenOpen = false;
+let hiddenSid = null;
+
 function hiddenSection(hidden) {
-  return h("details", { class: "laps-hidden" },
+  if (hiddenSid !== state.sessionId) { hiddenSid = state.sessionId; hiddenOpen = false; }
+  const details = h("details", { class: "laps-hidden", open: hiddenOpen },
     h("summary", {}, T.lapsHidden(hidden.length)),
     h("ul", { class: "lap-rows" }, ...hidden.map((l) => {
       const reason = l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid);
@@ -84,6 +89,8 @@ function hiddenSection(hidden) {
           onclick: () => setLapExcluded(l.lap, false),
         }, T.restoreLap(l.lap)) : null);
     })));
+  details.addEventListener("toggle", () => { hiddenOpen = details.open; });
+  return details;
 }
 
 export async function normalize() {

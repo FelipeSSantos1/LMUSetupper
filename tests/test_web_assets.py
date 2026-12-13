@@ -894,3 +894,15 @@ def test_laps_list_structure():
     rule = _rule(css, ".lap-row .lap-x")
     assert "opacity: 0" in rule or "visibility: hidden" in rule
     assert ":hover" in css and ".lap-row:hover .lap-x" in css and ".lap-row:focus-within .lap-x" in css
+
+
+def test_lap_menu_moves_and_returns_keyboard_focus():
+    body = _js_function(read("js/layout.js"), "export function setupLapPicker")
+    set_open = _js_function(body, "const setOpen")
+    assert ".focus()" in set_open and "lap-row" in set_open and "virtual-card" in set_open  # abre: foco na lista
+    assert "btn.focus()" in set_open and "narrow.matches" in set_open  # fecha: foco volta ao botão
+
+
+def test_hidden_laps_row_remembers_open_state_per_session():
+    body = _js_function(read("js/laps.js"), "function hiddenSection")
+    assert "hiddenOpen" in body and "state.sessionId" in body and '"toggle"' in body

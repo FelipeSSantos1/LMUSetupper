@@ -31,3 +31,12 @@ test("sessão sem setup_laps", () => {
   assert.deepEqual(items[0].setups, []);
   assert.equal(items[0].current, true);
 });
+
+test("cartão da volta virtual concorda no singular e no plural", async () => {
+  const { readFileSync } = await import("node:fs");
+  const vm = await import("node:vm");
+  vm.runInThisContext(readFileSync(new URL("../../lmu_setup_coach/web/strings.js", import.meta.url), "utf8"));
+  assert.equal(T.virtualCard(1), "maioria de 1 volta válida");
+  assert.equal(T.virtualCard(0), "maioria de 0 voltas válidas");
+  assert.equal(T.virtualCard(12), "maioria de 12 voltas válidas");
+});
