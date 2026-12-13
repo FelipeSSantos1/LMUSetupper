@@ -1069,3 +1069,61 @@ def test_kerb_badge_shows_the_metric_that_crossed_the_limit():
 def test_proposal_checkbox_updates_only_the_footer():
     body = _js_function(read("js/suggestions.js"), "export function proposalItem")
     assert "renderFooter(state.suggestion)" in body and "renderSuggestions()" not in body
+
+
+# ---------- chat: balões, Markdown seguro, perguntas sugeridas (etapa 5) ----------
+
+
+def test_chat_renders_assistant_markdown_safely_and_user_as_plain_text():
+    js = read("js/chat.js")
+    assert "innerHTML" not in js and "parseMarkdown(" in js
+    assert "from \"./markdown.js\"" in js
+    msg = _js_function(js, "export function chatMessage")
+    assert msg.count("parseMarkdown(") == 1
+    # só a IA passa pelo Markdown; a mensagem do usuário e o erro ficam como texto
+    assert re.search(r'role === "assistant"[^\n]*parseMarkdown\(|parseMarkdown\([^\n]*\n?[^\n]*role === "assistant"', msg)
+    md = read("js/markdown.js")
+    assert "document" not in md and not re.search(r"\bT\.", md) and "innerHTML" not in md
+
+
+def test_chat_suggested_questions_only_in_empty_conversation():
+    js, strings = read("js/chat.js"), read("strings.js")
+    assert re.search(r"chatSuggestions\s*:\s*\[", strings)
+    body = _js_function(js, "export function renderChat")
+    assert "T.chatSuggestions" in body
+    m = re.search(r"if \(([^\n]*)\) \{?[^\n]*\n?[^\n]*T\.chatSuggestions", body)
+    assert m and "messages.length" in m.group(1) and "busy" in m.group(1)
+    # clicar preenche a caixa e foca; não envia
+    fn = _js_function(js, "function fillSuggestion")
+    assert "focus()" in fn and "sendChat" not in fn
+
+
+def test_chat_textarea_grows_up_to_five_lines():
+    js, css = read("js/chat.js"), all_css()
+    assert "scrollHeight" in _js_function(js, "function growInput")
+    rule = _rule(css, ".chat-form textarea")
+    assert "max-height" in rule and "5" in rule and "overflow-y: auto" in rule
+
+
+def test_chat_header_menu_has_new_and_previous_and_uses_ellipsis_icon():
+    js, strings = read("js/chat.js"), read("strings.js")
+    assert "bindPopover(" in js and 'icon("ellipsis"' in js
+    assert 'id="i-ellipsis"' in read("icons/icons.svg")
+    assert "T.chatNew" in js and "T.chatArchived" in js and "showArchived" in js
+    assert re.search(r"\bchatMenu\s*:", strings)
+
+
+def test_chat_bubbles_and_action_state_icons():
+    js, css = read("js/chat.js"), all_css()
+    for cls in (".chat-msg.user", ".chat-msg.assistant", ".chat-banner", ".chat-suggestions"):
+        assert cls in css, cls
+    card = _js_function(js, "export function chatActionCard")
+    assert "btn btn-primary" in card and 'icon("check")' in card and 'icon("x")' in card
+    assert "state.chat !== chat" in _js_function(js, "export async function openArchived")
+
+
+def test_chat_move_between_tab_and_column_keeps_scroll_and_focus():
+    js = read("js/layout.js")
+    fn = _js_function(js, "export function setupLayout")
+    assert "scrollTop" in js and "chat-input" in js and "tab-chat" in js
+    assert "captureChatView" in fn and "restoreChatView" in fn

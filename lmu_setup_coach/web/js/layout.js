@@ -29,13 +29,40 @@ export function renderLapPicker(text) {
 let closeMenu = () => {};
 export function closeLapMenu() { closeMenu(); }
 
+// Mover o painel do Chat entre a aba e a coluna solta o foco e zera a rolagem: guarda os dois e devolve depois.
+export function captureChatView() {
+  const active = document.activeElement;
+  const log = $("#chat-log");
+  return {
+    scroll: log ? log.scrollTop : null,
+    atBottom: log ? log.scrollHeight - log.scrollTop - log.clientHeight < 2 : true,
+    input: active?.id === "chat-input" ? { start: active.selectionStart, end: active.selectionEnd } : null,
+    tab: active?.id === "tab-chat",
+  };
+}
+
+export function restoreChatView(view) {
+  const log = $("#chat-log");
+  if (log && view.scroll != null) log.scrollTop = view.atBottom ? log.scrollHeight : view.scroll;
+  const input = $("#chat-input");
+  if (view.input && input && !$("#panel-chat").hidden && !input.disabled) {
+    input.focus();
+    if (view.input.start != null) input.setSelectionRange(view.input.start, view.input.end);
+  } else if (view.tab && $("#tab-chat").hidden) {
+    $(`#tab-${state.tab}`).focus();  // a aba Chat sumiu (coluna fixa): o foco vai para a aba que ficou
+  }
+}
+
 export function setupLayout() {
   let wide = null;
   const apply = () => {
     if (wide === isWide()) return;
     wide = isWide();
+    const view = captureChatView();
     placeChat();
-    setTab(state.tab);
+    // quem estava digitando no Chat e vê a coluna virar aba continua no Chat
+    setTab(view.input && !wide ? "chat" : state.tab);
+    restoreChatView(view);
   };
   apply();
   matchMedia("(min-width: 1700px)").addEventListener("change", apply);
