@@ -1,4 +1,4 @@
-import { cornerRefLabel, suggestButtonsState } from "./helpers.js";
+import { cornerRefLabel, suggestButtonsState, suggestingShown } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
@@ -25,10 +25,12 @@ export async function runSuggest(base = null, mode = "regras") {
   if (!state.sessionId) return;
   setTab("sugestoes");
   const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
+  let mine = null;
   await withBusy(btn, async () => {
     const sid = state.sessionId;
     state.suggestMode = mode;
-    state.suggesting = true;
+    mine = { sid };
+    state.suggesting = mine;
     renderSuggestions();
     syncSuggestButtons();  // o outro botão também fica desligado enquanto este trabalha
     // o texto vai só no rótulo: o ícone do botão fica
@@ -48,8 +50,8 @@ export async function runSuggest(base = null, mode = "regras") {
       if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
       else toast(e.message);
     } finally {
-      state.suggesting = false;
-      if (sid === state.sessionId) renderSuggestions();
+      if (state.suggesting === mine) state.suggesting = null;  // um pedido mais novo mantém a sua marca
+      renderSuggestions();
       $("#btn-suggest .label").textContent = T.suggestGo;
       $("#btn-suggest-ai .label").textContent = T.suggestAi;
     }
@@ -124,8 +126,9 @@ export function opportunitiesBlock(r) {
 export function renderSuggestions() {
   const box = $("#suggestions");
   const progress = $("#suggest-progress");
-  progress.hidden = !state.suggesting;
-  progress.textContent = state.suggesting ? (state.suggestMode === "ia" ? T.suggestingAi : T.suggesting) : "";
+  const shown = suggestingShown(state.suggesting, state.sessionId);
+  progress.hidden = !shown;
+  progress.textContent = shown ? (state.suggestMode === "ia" ? T.suggestingAi : T.suggesting) : "";
   renderTabs();
   if (state.baseChoice) { renderBaseChoice(box); return; }
   const r = state.suggestion;

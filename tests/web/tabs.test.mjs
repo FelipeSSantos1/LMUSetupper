@@ -29,3 +29,11 @@ test("rótulos das abas", () => {
     { curva: "Curva", sugestoes: "Sugestões", chat: "Chat", versoes: "Versões" });
   assert.equal(tabLabels({ corner: null, proposals: 0, versions: null }, t).sugestoes, "Sugestões (0)");
 });
+
+import { suggestingShown } from "../../lmu_setup_coach/web/js/helpers.js";
+
+test("linha de progresso só na sessão que pediu", () => {
+  assert.equal(suggestingShown({ sid: "a" }, "a"), true);
+  assert.equal(suggestingShown({ sid: "a" }, "b"), false);
+  assert.equal(suggestingShown(null, "a"), false);
+});

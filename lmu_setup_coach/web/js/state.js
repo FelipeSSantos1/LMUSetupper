@@ -28,5 +28,5 @@ export const state = {
   onlyValid: false,
   chat: null,
   tab: "curva",         // aba da coluna direita: curva, sugestoes, chat ou versoes
-  suggesting: false,   // uma sugestão está sendo gerada
+  suggesting: null,    // sugestão em andamento: { sid } da sessão que pediu, ou null
 };

@@ -58,6 +58,12 @@ export function resolveTab(tab, wide) {
   return visibleTabs(wide).includes(tab) ? tab : "curva";
 }
 
+// A linha "Analisando…" é da sessão que pediu a sugestão: em outra sessão ela não aparece.
+// `suggesting` é a marca da corrida em andamento ({ sid }) ou null.
+export function suggestingShown(suggesting, sessionId) {
+  return suggesting != null && suggesting.sid === sessionId;
+}
+
 // Rótulos das abas: a de Curva leva o número da curva escolhida; Sugestões e Versões levam a contagem quando existe.
 export function tabLabels({ corner, proposals, versions }, t) {
   return {
