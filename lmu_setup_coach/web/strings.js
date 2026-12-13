@@ -138,7 +138,7 @@ const T = {
   tabVersions: "Versões",
   tabVersionsN: (n) => `Versões (${n})`,
   tabsLabel: "Painéis",
-  suggestionsEmpty: "Sem sugestões ainda. As regras usam suas marcações e a telemetria; a IA também lê o que você conversou no Chat.",
+  suggestionsEmpty: "Sem sugestões ainda. Use Gerar sugestões ou Ajustes recomendados (IA) no topo. As regras usam suas marcações e a telemetria; a IA também lê o que você conversou no Chat.",
   versionsEmpty: "Nenhuma versão deste setup ainda.",
   suggestionUpdated: "Sugestão atualizada",
   view: "Ver",

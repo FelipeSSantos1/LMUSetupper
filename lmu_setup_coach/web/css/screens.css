@@ -195,7 +195,6 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .suggest-head h2 { margin: 0; font-size: var(--fs-lg); color: var(--text-strong); }
 .suggest-head p { flex-basis: 100%; margin: 0; font-size: var(--fs-xs); }
 .suggest-empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-3); text-align: center; }
-.suggest-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
 #suggestions .warn { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-6); color: var(--warn); font-size: var(--fs-xs); background: color-mix(in srgb, var(--warn) 10%, transparent); border-radius: var(--r-sm); }
 .proposals { list-style: none; padding: 0; margin: var(--sp-2) 0; display: grid; gap: var(--sp-2); }
 .proposal { padding: var(--sp-3); display: grid; gap: var(--sp-2); }

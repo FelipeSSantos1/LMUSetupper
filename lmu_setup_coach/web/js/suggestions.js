@@ -1,4 +1,4 @@
-import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState, savingShown, suggestButtonsView } from "./helpers.js";
+import { cornerRefLabel, suggestingShown, saveFooterState, savingShown, suggestButtonsView } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
@@ -154,17 +154,10 @@ function foldedList(summary, note, items) {
     note ? h("p", { class: "muted" }, note) : null, h("ul", {}, items.map((t) => h("li", {}, t))));
 }
 
+// sem botões aqui: os do topo (Gerar sugestões / Ajustes recomendados) são os únicos
 function emptyState(box) {
-  const busy = inFlight.has(state.sessionId);
-  const st = suggestButtonsState({ noLap: suggestNoLap(), busy }, { name: "", needLap: T.needValidLap });
-  const btn = (cls, label, run) => h("button", {
-    type: "button", class: `btn ${cls}`, disabled: st.disabled, "data-tip": st.tip || null, onclick: run,
-  }, label);
   box.replaceChildren(h("div", { class: "suggest-empty" },
-    h("p", { class: "muted" }, T.suggestionsEmpty),
-    h("div", { class: "suggest-empty-actions" },
-      btn("btn-secondary", T.suggestAi, () => runSuggest(null, "ia")),
-      btn("btn-primary", T.suggestGo, () => runSuggest()))));
+    h("p", { class: "muted" }, T.suggestionsEmpty)));
 }
 
 let shownFor = null;  // a sugestão já desenhada: só uma nova leva a lista ao topo

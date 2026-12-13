@@ -752,11 +752,10 @@ def test_suggest_footer_is_outside_the_scrolling_list():
     assert "overflow" not in _rule(css, "#suggest-footer")
 
 
-def test_suggestions_empty_state_has_both_buttons():
-    js = all_js()
-    assert 'runSuggest(null, "ia")' in js and "runSuggest()" in js
-    empty = _js_function(js, "function emptyState")
-    assert "T.suggestAi" in empty and "T.suggestGo" in empty
+def test_suggestions_empty_state_points_to_the_toolbar_buttons():
+    empty = _js_function(all_js(), "function emptyState")
+    assert "T.suggestionsEmpty" in empty
+    assert "T.suggestAi" not in empty and "T.suggestGo" not in empty
 
 
 def test_reasons_collapse_after_three():
@@ -778,8 +777,9 @@ def test_suggest_labels_and_busy_come_from_the_open_session():
 def test_run_suggest_has_the_toolbar_guards_and_one_request_at_a_time():
     guard = _js_function(all_js(), "async function runSuggest")
     assert "suggestNoLap()" in guard and "inFlight.has(sid)" in guard and "return;" in guard
+    # o estado vazio não repete os botões do topo
     empty = _js_function(all_js(), "function emptyState")
-    assert "suggestButtonsState(" in empty and "disabled: st.disabled" in empty
+    assert "runSuggest" not in empty and "<button" not in empty and '"button"' not in empty
 
 
 def test_empty_state_is_redrawn_after_the_in_flight_flag_is_cleared():
