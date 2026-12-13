@@ -122,6 +122,7 @@ function clearStaleView() {
   renderSummary();
   renderZone();
   renderPanel();
+  renderTabs();  // o rótulo da aba Curva e as demais abas seguem a sessão nova
   syncSuggestButtons();
 }
 
@@ -241,7 +242,7 @@ async function loadLapBody(my) {
     } catch (e) {  // ex.: voltas excluídas demais: a virtual deixa de existir
       if (my !== state.seq) return;
       state.virtual = false;
-        toast(e.message);
+      toast(e.message);
     }
   }
   if (state.lap == null) state.detail = null;

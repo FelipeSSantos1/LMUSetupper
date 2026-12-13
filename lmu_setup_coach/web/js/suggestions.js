@@ -1,4 +1,4 @@
-import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState, suggestLabelPlan } from "./helpers.js";
+import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState, savingShown, suggestLabelPlan } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
@@ -174,9 +174,10 @@ function emptyState(box) {
 }
 
 let shownFor = null;  // a sugestão já desenhada: só uma nova leva a lista ao topo
-let saving = false;  // salvando a sugestão atual: o botão do rodapé fica desligado
+let savingFor = null;  // a sugestão que está sendo salva: só o rodapé dela fica em "Salvando"
 
 function renderFooter(r) {
+  const saving = savingShown(savingFor, r);
   const foot = $("#suggest-footer");
   const f = saveFooterState({
     hasProposals: !!r && !state.baseChoice && ((r.proposals.length && !r.nothing_to_change) || r.opportunities.length > 0),
@@ -207,7 +208,8 @@ export function renderSuggestions() {
   renderFooter(r);
   if (state.baseChoice) { renderBaseChoice(box); return; }
   if (!r) { emptyState(box); return; }
-  const keep = shownFor === r ? box.scrollTop : 0;  // marcar/desmarcar não joga a lista de volta ao topo
+  const same = shownFor === r;
+  const keep = same ? box.scrollTop : 0;  // marcar/desmarcar não joga a lista de volta ao topo
   shownFor = r;
   const origin = r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : r.origin === "chat" ? T.originChat : T.originRules;
   const parts = [h("header", { class: "suggest-head" },
@@ -230,14 +232,14 @@ export function renderSuggestions() {
   }
   parts.push(opportunitiesBlock(r));
   box.replaceChildren(...parts);
-  box.scrollTop = keep;
+  if (same) box.scrollTop = keep;  // só refaz a posição onde ela já valia; painel escondido não é tocado
 }
 
 export async function saveSuggestion() {
-  if (saving) return;
   const r = state.suggestion;
+  if (!r || savingFor === r) return;  // a mesma sugestão não é salva duas vezes ao mesmo tempo
   const accept = [...state.accept].sort((a, b) => a - b);
-  saving = true;
+  savingFor = r;
   renderSuggestions();
   try {
     const saved = await api("POST", `/api/suggestions/${encodeURIComponent(r.id)}/save`, { accept });
@@ -249,7 +251,7 @@ export async function saveSuggestion() {
     const stale = e.status === 404 || e.status === 409;
     state.saveError = stale ? `${T.saveFailed(e.message)} ${T.regenerate}` : T.saveFailed(e.message);
   } finally {
-    saving = false;
+    if (savingFor === r) savingFor = null;  // um salvamento mais novo mantém a sua marca
     renderSuggestions();
   }
 }

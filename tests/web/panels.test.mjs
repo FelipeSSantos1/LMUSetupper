@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, markerPlan } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, markerPlan, savingShown, cardHasFeelingButtons } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -133,4 +133,19 @@ test("markerPlan mantém os focáveis na ordem das curvas e dá ao selecionado u
   assert.equal(markerPlan(ms, null).overlay, null);
   assert.equal(markerPlan(ms, 9).overlay, null);
   assert.deepEqual(ms.map((m) => m.n), [1, 2, 3]);
+});
+
+test("savingShown: 'Salvando' só na sugestão que está sendo salva", () => {
+  const a = { id: "a" }, b = { id: "b" };
+  assert.equal(savingShown(a, a), true);
+  assert.equal(savingShown(a, b), false);  // sugestão nova na tela: rodapé normal
+  assert.equal(savingShown(null, a), false);
+  assert.equal(savingShown(null, null), false);
+});
+
+test("cardHasFeelingButtons: volta virtual é só leitura", () => {
+  assert.equal(cardHasFeelingButtons({ virtual: false, lap: 3 }), true);
+  assert.equal(cardHasFeelingButtons({ lap: 3 }), true);
+  assert.equal(cardHasFeelingButtons({ virtual: true }), false);
+  assert.equal(cardHasFeelingButtons(null), false);
 });

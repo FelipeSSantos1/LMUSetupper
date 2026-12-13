@@ -950,7 +950,7 @@ def test_every_page_button_has_a_variant():
     buttons = re.findall(r"<button\b[^>]*>", read("index.html"))
     assert buttons
     for tag in buttons:
-        if 'class="pill"' in tag or 'id="zone-chip"' in tag or 'role="tab"' in tag:  # pílula de conexão, chip da zona e abas não são .btn
+        if 'class="pill"' in tag or 'id="zone-chip"' in tag or 'class="tab"' in tag:  # pílula de conexão, chip da zona e abas (variante .tab) não são .btn
             continue
         assert re.search(r'class="btn btn-(primary|secondary|ghost|danger)\b', tag), tag
 
@@ -1056,11 +1056,11 @@ def test_corner_panel_uses_phase_cards():
 
 
 def test_virtual_corner_cards_are_read_only():
+    # a decisão mora numa função pura testada em panels.test.mjs; aqui só confere que os cartões a usam
     js = (WEB / "js" / "corner.js").read_text("utf-8")
-    body = js[js.index("function phaseCard"):js.index("function metric")]
-    virtual_branch = body[body.index("detail.virtual"):]
-    virtual_part = virtual_branch[:virtual_branch.index(": feelButtons(")]
-    assert "feelButtons(" not in virtual_part and "T.votes(" in virtual_part and "T.feelingShown(" in virtual_part
+    assert "export function cardHasFeelingButtons" in (WEB / "js" / "helpers.js").read_text("utf-8")
+    assert js.count("cardHasFeelingButtons(detail)") == 2  # cartão da fase e sensação da zebra
+    assert "T.votes(" in js and "T.feelingShown(" in js
 
 
 def test_compare_table_groups_balance_by_phase():
@@ -1298,3 +1298,18 @@ def test_map_legend_wraps_in_narrow_columns():
     assert "flex-wrap: wrap" in _css_rule(css, ".legend")
     assert "nowrap" not in _css_rule(css, "#map-footer .legend")
     assert "nowrap" in _css_rule(css, "#map-footer .legend .chip")
+
+
+def test_saving_state_is_tied_to_the_suggestion_being_saved():
+    js = (WEB / "js" / "suggestions.js").read_text("utf-8")
+    assert "let saving = false" not in js and "let savingFor = null" in js
+    foot = _js_function(js, "function renderFooter")
+    assert "savingShown(savingFor, r)" in foot
+    save = _js_function(js, "export async function saveSuggestion")
+    assert "savingFor = r" in save and "if (savingFor === r) savingFor = null" in save
+
+
+def test_corner_panel_does_not_redraw_tabs_twice():
+    js = (WEB / "js" / "corner.js").read_text("utf-8")
+    assert "renderTabs" not in _js_function(js, "export function renderPanel")
+    assert "renderTabs()" in _js_function((WEB / "js" / "sessions.js").read_text("utf-8"), "function clearStaleView")

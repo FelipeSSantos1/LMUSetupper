@@ -10,13 +10,13 @@ from pathlib import Path
 
 import numpy as np
 
+from .corner_stats import phase_bounds
 from .diagnosis import calibration_laps
 from .feelings import load_feelings
 from .lap_data import LapData, load_lap
 from .neutral_zone import NeutralZone, zone_path
 from .session_analysis import LapAnalysis, analyze_session, short_laps
 from .session_meta import SessionBusy, read_meta  # noqa: F401  (SessionBusy é re-exportado)
-from .corner_stats import phase_bounds
 from .track_map import TrackMap
 from .virtual_lap import virtual_lap
 

@@ -1,4 +1,4 @@
-import { balanceText, zoneGap, rulerScale, rulerPct, rulerAriaLabel } from "./helpers.js";
+import { balanceText, zoneGap, rulerScale, rulerPct, rulerAriaLabel, cardHasFeelingButtons } from "./helpers.js";
 import { $, h, s } from "./dom.js";
 import { fmtNum } from "./format.js";
 import { PHASES, state } from "./state.js";
@@ -8,7 +8,6 @@ import { renderMinimap } from "./map.js";
 import { renderTabs } from "./ui/tabs.js";
 
 export function renderPanel() {
-  renderTabs();
   const panel = $("#corner-panel");
   const detail = state.detail;
   if (!detail) { panel.replaceChildren(h("p", { class: "muted" }, T.noLap)); return; }
@@ -39,9 +38,9 @@ export function renderPanel() {
   panel.replaceChildren(head, h("div", { class: "phase-cards" }, cards), ...kerbInfo,
     h("div", { class: "zebra-feel" },
       h("span", { class: "muted" }, T.zebraFeelTitle),
-      detail.virtual
-        ? h("span", {}, corner.zebra_feeling ? T.feelingShown(T.zebraFeelName[corner.zebra_feeling]) : T.none)
-        : zebraButtons(corner.n, corner.zebra_feeling)));
+      cardHasFeelingButtons(detail)
+        ? zebraButtons(corner.n, corner.zebra_feeling)
+        : h("span", {}, corner.zebra_feeling ? T.feelingShown(T.zebraFeelName[corner.zebra_feeling]) : T.none)));
 }
 
 function emptyHint() {
@@ -76,11 +75,11 @@ function phaseCard(corner, name, detail, zone, scale) {
         metric(fmtNum(p.min_speed_kmh, 0, " km/h"), T.metricMinSpeed),
         metric(fmtNum(p.floor_clearance_mm, 0, " mm"), T.metricFloor, lowFloor),
         metric(p.wheelspin_max == null ? T.none : `${(p.wheelspin_max * 100).toFixed(0)}%`, T.metricWheelspin)),
-      detail.virtual
-        ? h("div", { class: "phase-votes" },
+      cardHasFeelingButtons(detail)
+        ? feelButtons(corner.n, name, p.feeling)
+        : h("div", { class: "phase-votes" },
           p.votes ? h("span", { class: "sub" }, T.votes(p.votes.understeer, p.votes.oversteer, p.votes.neutro)) : null,
-          h("span", { class: "muted" }, p.feeling ? T.feelingShown(p.feeling) : T.none))
-        : feelButtons(corner.n, name, p.feeling)));
+          h("span", { class: "muted" }, p.feeling ? T.feelingShown(p.feeling) : T.none))));
 }
 
 function metric(value, label, warn = false) {
