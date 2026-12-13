@@ -14,6 +14,8 @@ import { setupSettings } from "./settings.js";
 export function init() {
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
   document.title = T.appTitle;
+  $("#btn-settings").setAttribute("aria-label", T.settings);
+  $("#btn-settings").dataset.tip = T.settings;
   $("#session-select").addEventListener("change", (e) => guarded(async () => {
     state.sessionId = e.target.value;
     renderSessionSetups();
