@@ -458,9 +458,8 @@ def test_map_has_no_fixed_height_hack():
 
 def test_map_draws_phase_segments():
     js = read("js/map.js")
-    assert re.search(r'import \{[^}]*pathSlice[^}]*placeMarkers[^}]*\} from "\./mapgeo\.js"', js)
-    assert "startMark(" in js and "pathSlice(" in js
-    assert "a > b" in js  # fase que atravessa a linha de chegada vira dois trechos
+    assert re.search(r'import \{[^}]*phaseSlices[^}]*placeMarkers[^}]*\} from "\./mapgeo\.js"', js)
+    assert "startMark(" in js and "phaseSlices(" in js
 
 
 # --- interface: resumo da volta, sugestões no topo, filtro, melhor volta, contexto na barra --------------
@@ -858,7 +857,7 @@ def test_every_page_button_has_a_variant():
     buttons = re.findall(r"<button\b[^>]*>", read("index.html"))
     assert buttons
     for tag in buttons:
-        if 'class="pill"' in tag or 'class="chip"' in tag or 'role="tab"' in tag:  # pílula de conexão, chip da zona e abas não são .btn
+        if 'class="pill"' in tag or 'id="zone-chip"' in tag or 'role="tab"' in tag:  # pílula de conexão, chip da zona e abas não são .btn
             continue
         assert re.search(r'class="btn btn-(primary|secondary|ghost|danger)\b', tag), tag
 

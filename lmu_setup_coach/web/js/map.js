@@ -8,7 +8,7 @@ import { loadSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
 import { lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
-import { pathSlice, placeMarkers, startMark } from "./mapgeo.js";
+import { phaseSlices, placeMarkers, startMark } from "./mapgeo.js";
 import { bindPopover } from "./ui/popover.js";
 import { bestLap } from "./sessions.js";
 import { renderLapPicker } from "./layout.js";
@@ -53,13 +53,6 @@ export function renderSummary() {
 const SIDE_CLASS = { understeer: "us", oversteer: "os", neutro: "neutral" };
 const MARKER_R = 42, SELECT_RING = 58, HALO_R = 76, FEEL_RING = 52;
 
-// Trecho pintado de uma fase; limites que atravessam a linha de chegada (a > b) viram dois trechos.
-function phaseSlices(mm, [a, b]) {
-  const last = mm.dist[mm.dist.length - 1];
-  const parts = a > b ? [[a, last], [mm.dist[0], b]] : [[a, b]];
-  return parts.map(([x, y]) => pathSlice(mm.points, mm.dist, x, y)).filter((p) => p.length >= 2);
-}
-
 const pts = (list) => list.map((p) => p.join(",")).join(" ");
 
 export function renderMinimap() {
@@ -88,7 +81,7 @@ export function renderMinimap() {
     for (const name of PHASES) {
       const cls = SIDE_CLASS[data.phases[name]?.side];
       if (!cls || !c.phases[name]) continue;
-      for (const part of phaseSlices(mm, c.phases[name])) paint.append(s("polyline", { class: `phase ${cls}`, points: pts(part) }));
+      for (const part of phaseSlices(mm.points, mm.dist, c.phases[name])) paint.append(s("polyline", { class: `phase ${cls}`, points: pts(part) }));
     }
   }
   svg.append(paint);

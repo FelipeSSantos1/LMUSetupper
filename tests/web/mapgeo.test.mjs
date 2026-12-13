@@ -44,3 +44,33 @@ test("placeMarkers sem pontos devolve vazio mesmo com curvas", () => {
   assert.deepEqual(placeMarkers([], [{ n: 1, x: 5, y: 5 }]), []);
   assert.deepEqual(placeMarkers(undefined, [{ n: 1, x: 5, y: 5 }]), []);
 });
+
+import { phaseSlices } from "../../lmu_setup_coach/web/js/mapgeo.js";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+test("phaseSlices: faixa normal vira um trecho", () => {
+  assert.deepEqual(phaseSlices(line, dist, [5, 25]), [[[50, 0], [100, 0], [200, 0], [250, 0]]]);
+});
+
+test("phaseSlices: a > b (atravessa a chegada) vira dois trechos, um no fim e outro no começo", () => {
+  const [tail, head] = phaseSlices(line, dist, [25, 5]);
+  assert.deepEqual(tail, [[250, 0], [300, 0]]);
+  assert.deepEqual(head, [[0, 0], [50, 0]]);
+});
+
+test("phaseSlices: limites fora da faixa ficam dentro do traçado", () => {
+  for (const r of [[-50, 5], [25, 99], [99, -5], [-20, 99]]) {
+    for (const sl of phaseSlices(line, dist, r)) {
+      for (const [x] of sl) assert.ok(x >= 0 && x <= 300, `x=${x} fora do traçado`);
+    }
+  }
+  assert.deepEqual(phaseSlices(line, dist, [40, 50]), []);
+});
+
+test("summaryCounts mostra understeer, neutro, oversteer (votes mantém a ordem antiga)", () => {
+  const ctx = {};
+  vm.runInNewContext(readFileSync("lmu_setup_coach/web/strings.js", "utf8") + "\nthis.T = T;", ctx);
+  assert.equal(ctx.T.summaryCounts(8, 1, 4), "8 understeer · 4 neutro · 1 oversteer");
+  assert.equal(ctx.T.votes(8, 1, 4), "8 understeer · 1 oversteer · 4 neutro");
+});

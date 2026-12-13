@@ -92,3 +92,11 @@ export function startMark(points) {
   const angle = Math.round(((Math.atan2(next[1] - y0, next[0] - x0) * 180) / Math.PI) * 10) / 10;
   return { x: x0, y: y0, angle: angle || 0 };
 }
+
+/** Trechos de uma fase [a, b]; limites que atravessam a linha de chegada (a > b) viram dois trechos. */
+export function phaseSlices(points, dist, [a, b]) {
+  if (!dist || !dist.length) return [];
+  const last = dist[dist.length - 1];
+  const parts = a > b ? [[a, last], [dist[0], b]] : [[a, b]];
+  return parts.map(([x, y]) => pathSlice(points, dist, x, y)).filter((p) => p.length >= 2);
+}
