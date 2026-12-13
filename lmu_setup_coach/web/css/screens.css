@@ -148,7 +148,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .phase-gap { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); }
 .ruler { position: relative; height: 16px; }
 .ruler-axis { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--line-strong); border-radius: 2px; }
-.ruler-zone { position: absolute; top: 3px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--neutral) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--neutral) 27%, transparent); }
+.ruler-zone { position: absolute; top: 1px; height: 14px; border-radius: 4px; background: color-mix(in srgb, var(--neutral) 34%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--neutral) 75%, transparent); }
 .ruler-zero { position: absolute; top: 1px; width: 1px; height: 14px; background: var(--text-muted); }
 .ruler-dot { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--neutral); box-shadow: 0 0 0 3px var(--surface-2); }
 .ruler-dot.dot-understeer { background: var(--us); } .ruler-dot.dot-oversteer { background: var(--os); }
