@@ -13,6 +13,7 @@ export const state = {
   detail: null,
   corner: null,
   seq: 0,
+  loading: null,        // carga em andamento: { seq, scope: "session" | "lap" }, ou null
   statusVersion: null,
   suggestion: null,
   baseChoice: null,

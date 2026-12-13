@@ -1164,3 +1164,35 @@ def test_chat_menu_archived_item_disabled_while_viewing_and_focus_returns():
     assert "trigger.focus()" in head
     assert "ResizeObserver" in js and "growInput(" in _js_function(js, "function watchChatSize")
     assert "$(\"#chat-input\")?.focus()" in _js_function(js, "export async function newChat")
+
+
+def test_loading_is_visible_skeleton_bar_and_busy_spinner():
+    css = all_css()
+    sess, mp, laps = read("js/sessions.js"), read("js/map.js"), read("js/laps.js")
+    assert ".skeleton" in css and "skeleton" in laps and "skeleton" in mp
+    assert 'class="loading-bar"' in read("index.html") and ".loading-bar" in css
+    # a barra liga em loadSession/loadLap e desliga no finally, só pela carga mais nova
+    for name in ("export async function loadSession()", "export async function loadLap("):
+        body = _js_function(sess, name)
+        assert "startLoading(" in body and "finally" in body and "endLoading(" in body.split("finally")[1]
+    assert "state.loading?.seq === my" in _js_function(sess, "function endLoading")
+    # sem nada a mostrar (troca de sessão) o conteúdo antigo sai e entra o esqueleto
+    assert "state.overview = null" in _js_function(sess, "export async function selectSession")
+    reduced = "".join(re.findall(r"@media \(prefers-reduced-motion: reduce\) \{(.*?)\}\s*\}?", css, re.S))
+    assert ".skeleton" in reduced and ".loading-bar" in reduced
+    # spinner em todo botão ocupado
+    assert re.search(r"^\.btn\.is-busy::after \{[^}]*animation: btn-spin", css, re.M)
+
+
+def test_short_transitions_on_tabs_menus_and_selection():
+    css = all_css()
+    for sel in (".tabpanel:not([hidden])", ".popover:not([hidden])"):
+        assert re.search(re.escape(sel) + r" \{[^}]*animation:[^}]*var\(--dur\)", css), sel
+    for sel in (".lap-row", ".session-card", ".tab"):
+        assert re.search(r"^" + re.escape(sel) + r" \{[^}]*transition:[^}]*var\(--dur\)", css, re.M), sel
+    assert re.search(r"\.corner circle\.sel[^{]*\{[^}]*animation:[^}]*var\(--dur\)", css)
+    # nada de transição de layout
+    assert not re.search(r"transition:[^;}]*\b(width|height|margin|padding|top|left)\b", css)
+    # quem espera o fim de animação tem prazo próprio (com "reduzir movimento" o evento nunca vem)
+    assert "transitionend" not in all_js()
+    assert "animationend" not in all_js() or "setTimeout" in read("js/ui/toast.js")

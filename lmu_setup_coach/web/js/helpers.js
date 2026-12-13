@@ -18,6 +18,13 @@ export function mapEmptyKind({ sessionsEmpty, overview }) {
   return null;
 }
 
+// O que a carga em andamento mostra: a barra fina e, sem nada a mostrar ainda, os esqueletos (nunca por cima de conteúdo).
+export function loadingView({ loading, overview }) {
+  if (!loading) return { bar: null, skeletonLaps: false, skeletonMap: false };
+  const empty = !overview;
+  return { bar: loading.scope, skeletonLaps: empty, skeletonMap: empty };
+}
+
 function two(deg) {
   const r = Math.round(deg * 100) / 100;
   return Object.is(r, -0) || r === 0 ? "0.00" : r.toFixed(2);

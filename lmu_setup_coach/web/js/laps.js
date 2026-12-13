@@ -22,6 +22,12 @@ export function renderLaps() {
   warnings.replaceChildren(...ov.warnings.map((w) => h("li", {}, w)));
 }
 
+// Sem nada a mostrar ainda: linhas cinza no lugar da lista.
+export function renderLapsSkeleton() {
+  $("#laps").replaceChildren(...[0, 1, 2, 3].map(() => h("div", { class: "skeleton skeleton-row", "aria-hidden": "true" })));
+  $("#warnings").replaceChildren();
+}
+
 function pickLap(lap) {
   closeLapMenu();
   return guarded(async () => { state.lap = lap; state.virtual = false; await loadLap(++state.seq); });

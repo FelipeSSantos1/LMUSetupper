@@ -103,3 +103,12 @@ test("mapEmptyKind escolhe o estado vazio", () => {
   assert.equal(mapEmptyKind({ sessionsEmpty: false, overview: laps(false, true) }), null);
   assert.equal(mapEmptyKind({ sessionsEmpty: false, overview: null }), null);
 });
+
+test("loadingView: esqueleto só sem nada a mostrar; barra enquanto carrega", async () => {
+  const { loadingView } = await import("../../lmu_setup_coach/web/js/helpers.js");
+  const ov = { laps: [] };
+  assert.deepEqual(loadingView({ loading: null, overview: null }), { bar: null, skeletonLaps: false, skeletonMap: false });
+  assert.deepEqual(loadingView({ loading: { seq: 1, scope: "session" }, overview: null }), { bar: "session", skeletonLaps: true, skeletonMap: true });
+  assert.deepEqual(loadingView({ loading: { seq: 2, scope: "session" }, overview: ov }), { bar: "session", skeletonLaps: false, skeletonMap: false });
+  assert.deepEqual(loadingView({ loading: { seq: 3, scope: "lap" }, overview: ov }), { bar: "lap", skeletonLaps: false, skeletonMap: false });
+});

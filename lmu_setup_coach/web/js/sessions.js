@@ -1,11 +1,11 @@
-import { pickDefaultSession, groupLaps, sessionMenuItems } from "./helpers.js";
+import { pickDefaultSession, groupLaps, sessionMenuItems, loadingView } from "./helpers.js";
 import { $, h, icon } from "./dom.js";
 import { fmtWhen } from "./format.js";
 import { state } from "./state.js";
 import { api, apiRetry, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
-import { renderLaps } from "./laps.js";
-import { renderMinimap, renderZone } from "./map.js";
+import { renderLaps, renderLapsSkeleton } from "./laps.js";
+import { renderMinimap, renderZone, showMapSkeleton } from "./map.js";
 import { renderPanel } from "./corner.js";
 import { resetChat, loadChat } from "./chat.js";
 import { loadVersions, renderVersions } from "./versions.js";
@@ -110,7 +110,10 @@ export async function selectSession(id) {
   state.versions = null;
   state.compare = null;
   state.compareError = null;
+  state.overview = null;  // nada da sessão anterior fica à vista: entra o esqueleto até a nova chegar
+  state.detail = null;
   resetChat();
+  renderPanel();
   renderSessionButton();
   renderSessionMenu();
   renderVersions();
@@ -148,19 +151,57 @@ export function bestLap(overview) {
   return groupLaps(overview.laps).best;
 }
 
+// Carga visível: barra fina na coluna que carrega e, sem nada a mostrar, esqueletos. Só a carga mais nova a desliga.
+function startLoading(my, scope) {
+  if (state.loading?.seq === my) return false;  // loadSession já abriu; loadLap(my) só continua
+  state.loading = { seq: my, scope };
+  paintLoading();
+  return true;
+}
+
+function endLoading(my) {
+  if (state.loading?.seq === my) {
+    state.loading = null;
+    paintLoading();
+  }
+}
+
+function paintLoading() {
+  const v = loadingView(state);
+  const main = document.querySelector("main");
+  if (v.bar) main.dataset.loading = v.bar; else delete main.dataset.loading;
+  if (v.skeletonLaps) renderLapsSkeleton();
+  if (v.skeletonMap) showMapSkeleton();
+  else if (!state.loading && !$("#map-skeleton").hidden) { renderLaps(); renderMinimap(); }  // erro sem dados: sai o esqueleto
+}
+
 export async function loadSession() {
   const my = ++state.seq;
-  const ov = await apiRetry("GET", `/api/sessions/${encodeURIComponent(state.sessionId)}`);
-  if (my !== state.seq) return;
-  state.overview = ov;
-  loadVersions();
-  loadChat();
-  const stillValid = ov.laps.some((l) => l.lap === state.lap && l.valid);
-  if (!stillValid) state.lap = bestLap(ov);
-  await loadLap(my);
+  startLoading(my, "session");
+  try {
+    const ov = await apiRetry("GET", `/api/sessions/${encodeURIComponent(state.sessionId)}`);
+    if (my !== state.seq) return;
+    state.overview = ov;
+    loadVersions();
+    loadChat();
+    const stillValid = ov.laps.some((l) => l.lap === state.lap && l.valid);
+    if (!stillValid) state.lap = bestLap(ov);
+    await loadLap(my);
+  } finally {
+    endLoading(my);
+  }
 }
 
 export async function loadLap(my = state.seq) {
+  const owns = startLoading(my, "lap");
+  try {
+    await loadLapBody(my);
+  } finally {
+    if (owns) endLoading(my);
+  }
+}
+
+async function loadLapBody(my) {
   // O painel só troca quando a resposta nova chega: assim ele nunca fica vazio no meio de uma marcação.
   if (state.virtual) {
     try {

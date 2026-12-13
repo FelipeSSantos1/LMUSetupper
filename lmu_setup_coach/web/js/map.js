@@ -74,7 +74,15 @@ function renderMapEmpty() {
   return !!kids;
 }
 
+// Sem nada a mostrar ainda: o retângulo com brilho suave ocupa o lugar do mapa.
+export function showMapSkeleton() {
+  $("#map-empty").hidden = true;
+  $("#minimap").hidden = true;
+  $("#map-skeleton").hidden = false;
+}
+
 export function renderMinimap() {
+  $("#map-skeleton").hidden = true;
   renderSummary();
   const svg = $("#minimap");
   const title = svg.querySelector("title");

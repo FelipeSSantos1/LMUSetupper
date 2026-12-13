@@ -39,7 +39,7 @@ button.chip:hover { border-color: var(--accent); }
 
 /* abas: lista com sublinhado na ativa */
 [role="tablist"] { display: flex; gap: var(--sp-1); flex: none; border-bottom: 1px solid var(--line); }
-.tab { padding: var(--sp-2) var(--sp-3); font-family: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; white-space: nowrap; }
+.tab { transition: color var(--dur), border-color var(--dur); padding: var(--sp-2) var(--sp-3); font-family: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; white-space: nowrap; }
 .tab:hover { color: var(--text-strong); border-color: transparent; border-bottom-color: var(--line-strong); }
 .tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent); }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -81,3 +81,20 @@ dialog.settings-modal[open] { display: flex; flex-direction: column; }
 .settings-footer .error { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); }
 .settings-footer .dialog-buttons { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .settings-tab, .input-unit { transition: none; } }
+
+/* carregamento: esqueleto (brilho suave) e barra fina no topo da coluna que carrega */
+.skeleton { background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%); background-size: 200% 100%; border-radius: var(--r-md); animation: skeleton-shimmer 1.4s ease-in-out infinite; }
+@keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.loading-bar { display: none; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 6; pointer-events: none; background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: loading-slide 1.1s ease-in-out infinite; }
+@keyframes loading-slide { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+
+/* movimento curto (--dur): troca de aba, abertura de menu/popover */
+.tabpanel:not([hidden]) { animation: fade-in var(--dur) ease-out; }
+.popover:not([hidden]) { animation: pop-in var(--dur) ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .loading-bar, .tabpanel, .popover { animation: none; }
+  .loading-bar { background: var(--accent); }
+}

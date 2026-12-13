@@ -29,11 +29,13 @@
   <div id="toasts" class="toast-stack" aria-live="polite"></div>
   <main>
     <aside id="left">
+      <div class="loading-bar" aria-hidden="true"></div>
       <h2 data-t="laps"></h2>
       <div id="laps"></div>
       <ul id="warnings"></ul>
     </aside>
     <section id="center">
+      <div class="loading-bar" aria-hidden="true"></div>
       <button id="lap-picker" type="button" class="btn btn-secondary"><span id="lap-picker-text" data-t="lapsMenu"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-chevron-down"></use></svg></button>
       <h2 class="sr-only" data-t="minimap"></h2>
       <div id="lap-summary" aria-live="polite"></div>
@@ -41,6 +43,7 @@
         <title id="minimap-title" data-t="minimap"></title>
       </svg>
       <div id="map-empty" hidden></div>
+      <div id="map-skeleton" class="skeleton" aria-hidden="true" hidden></div>
       <footer id="map-footer">
         <ul id="map-legend" class="legend">
           <li class="chip"><span class="legend-dot us"></span><span data-t="legendUnder"></span></li>
