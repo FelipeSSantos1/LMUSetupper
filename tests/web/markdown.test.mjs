@@ -42,3 +42,14 @@ test("quebra simples de linha dentro do parágrafo vira espaço de linha", () =>
 test("underscore dentro de palavra não vira itálico", () => {
   assert.deepEqual(parseMarkdown("snake_case_name"), [{ type: "p", inline: [{ type: "text", text: "snake_case_name" }] }]);
 });
+test("marcador seguido de espaço fica literal", () => {
+  assert.deepEqual(parseMarkdown("** x**"), [{ type: "p", inline: [{ type: "text", text: "** x**" }] }]);
+});
+test("aninhado não aninha: o interior fica como texto", () => {
+  assert.deepEqual(parseMarkdown("**a _b_ c**"), [{ type: "p", inline: [{ type: "b", text: "a _b_ c" }] }]);
+  assert.deepEqual(parseMarkdown("_a **b** c_"), [{ type: "p", inline: [{ type: "i", text: "a **b** c" }] }]);
+});
+test("marcação sem par e o resto da frase ficam literais, na ordem", () => {
+  assert.deepEqual(parseMarkdown("**sem fim e `ok` depois"), [{ type: "p", inline: [
+    { type: "text", text: "**sem fim e " }, { type: "code", text: "ok" }, { type: "text", text: " depois" }] }]);
+});

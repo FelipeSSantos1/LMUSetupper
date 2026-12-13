@@ -125,33 +125,44 @@ function chatHead() {
     id: "btn-chat-menu", type: "button", class: "btn btn-ghost", "aria-haspopup": "true", "aria-label": T.chatMenu, title: T.chatMenu,
   }, icon("ellipsis"));
   const close = () => { menu.hidden = true; trigger.setAttribute("aria-expanded", "false"); };
-  const itemNew = h("button", { id: "btn-chat-new", type: "button", class: "menu-item", onclick: () => { close(); newChat(); } }, T.chatNew);
+  const itemNew = h("button", { id: "btn-chat-new", type: "button", class: "menu-item", onclick: () => { close(); trigger.focus(); newChat(); } }, T.chatNew);
   const itemOld = h("button", {
     id: "btn-chat-archived", type: "button", class: "menu-item",
-    onclick: () => { close(); const c = state.chat; if (c) { c.showArchived = !c.showArchived; renderChat(); } },
+    onclick: () => { close(); const c = state.chat; if (c && !c.viewing) { c.showArchived = !c.showArchived; renderChat(); } trigger.focus(); },
   }, T.chatArchived);
   const menu = h("div", { class: "popover chat-menu", id: "chat-menu" }, itemNew, itemOld);
   bindPopover(trigger, menu);
   trigger.setAttribute("aria-controls", "chat-menu");
-  head = { node: h("div", { class: "chat-head" }, h("h2", {}, T.chatTitle), h("div", { class: "chat-menu-wrap" }, trigger, menu)), itemNew, itemOld };
+  head = { close, node: h("div", { class: "chat-head" }, h("h2", {}, T.chatTitle), h("div", { class: "chat-menu-wrap" }, trigger, menu)), itemNew, itemOld };
   return head;
+}
+
+export function closeChatMenu() { head?.close(); }
+
+// Quando o painel ganha tamanho (troca de aba, mudança de coluna) a caixa recalcula a altura do rascunho.
+let watched = false;
+function watchChatSize(box) {
+  if (watched || typeof ResizeObserver !== "function") return;
+  watched = true;
+  new ResizeObserver(() => { const f = $("#chat-input"); if (f) growInput(f); }).observe(box);
 }
 
 export function renderChat() {
   const box = $("#chat");
   const chat = state.chat;
-  if (!chat || !state.sessionId) { box.hidden = true; box.replaceChildren(); return; }
+  if (!chat || !state.sessionId) { closeChatMenu(); box.hidden = true; box.replaceChildren(); return; }
+  watchChatSize(box);
   const hadFocus = document.activeElement?.id === "chat-input";
   box.hidden = false;
   const viewing = chat.viewing;
   const messages = viewing ? viewing.messages : chat.messages;
   const top = chatHead();
   top.itemNew.disabled = chat.busy || viewing != null || chat.messages.length === 0;
-  top.itemOld.disabled = chat.busy;
+  top.itemOld.disabled = chat.busy || viewing != null;
   const parts = [top.node];
   if (viewing) {
     parts.push(h("div", { class: "chat-banner" }, h("span", {}, T.chatReadOnly),
-      h("button", { type: "button", class: "btn btn-secondary", onclick: () => { chat.viewing = null; renderChat(); } }, T.chatBack)));
+      h("button", { type: "button", class: "btn btn-secondary", onclick: () => { chat.viewing = null; chat.showArchived = false; renderChat(); } }, T.chatBack)));
   }
   if (chat.showArchived && !viewing) {
     const rows = chat.archived.map((a) => h("div", { class: "chat-archive-row" },
@@ -283,7 +294,7 @@ export async function newChat() {
   } catch (e) {
     toast(e.message);
   }
-  if (state.chat === chat) renderChat();
+  if (state.chat === chat) { renderChat(); $("#chat-input")?.focus(); }
 }
 
 export async function openArchived(id) {

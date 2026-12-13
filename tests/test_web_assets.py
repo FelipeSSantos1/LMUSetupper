@@ -1127,3 +1127,14 @@ def test_chat_move_between_tab_and_column_keeps_scroll_and_focus():
     fn = _js_function(js, "export function setupLayout")
     assert "scrollTop" in js and "chat-input" in js and "tab-chat" in js
     assert "captureChatView" in fn and "restoreChatView" in fn
+
+
+def test_chat_menu_archived_item_disabled_while_viewing_and_focus_returns():
+    js = read("js/chat.js")
+    body = _js_function(js, "export function renderChat")
+    assert re.search(r"itemOld\.disabled = chat\.busy \|\| viewing != null", body)
+    assert "closeChatMenu()" in body.split("const hadFocus")[0]  # ramo oculto fecha o menu
+    head = _js_function(js, "function chatHead")
+    assert "trigger.focus()" in head
+    assert "ResizeObserver" in js and "growInput(" in _js_function(js, "function watchChatSize")
+    assert "$(\"#chat-input\")?.focus()" in _js_function(js, "export async function newChat")
