@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -85,4 +85,13 @@ test("deltaClass: menor é melhor", () => {
 test("bestVersionId", () => {
   assert.equal(bestVersionId([{ setup_id: "a", best_lap: 106.9 }, { setup_id: "b", best_lap: 106.2 }, { setup_id: "c", best_lap: null }]), "b");
   assert.equal(bestVersionId([{ setup_id: "c", best_lap: null }]), null);
+});
+
+test("lastValidSession pega a mais recente com validas, pula a atual e devolve null sem nenhuma", () => {
+  const list = [{ id: "a", laps_valid: 0 }, { id: "b", laps_valid: 3 }, { id: "c", laps_valid: 2 }];
+  assert.equal(lastValidSession(list, "a"), "b");
+  assert.equal(lastValidSession(list, "b"), "c");
+  assert.equal(lastValidSession([{ id: "a", laps_valid: 0 }, { id: "b", laps_valid: 0 }], "a"), null);
+  assert.equal(lastValidSession([{ id: "a", laps_valid: 4 }], "a"), null);
+  assert.equal(lastValidSession([], "a"), null);
 });

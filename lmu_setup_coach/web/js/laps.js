@@ -100,11 +100,13 @@ export async function normalize() {
   if (!state.virtual) renderLaps();  // não deu (menos de 2 voltas): volta a seleção para a volta real
 }
 
-export async function setLapExcluded(lap, excluded) {
-  const sid = state.sessionId;
+// `sid` é a sessão da exclusão: o Desfazer restaura nela, mesmo que a tela já esteja em outra.
+export async function setLapExcluded(lap, excluded, sid = state.sessionId) {
   try {
     await api("PUT", `/api/sessions/${encodeURIComponent(sid)}/laps/${lap}/excluded`, { excluded });
-    toast(excluded ? T.lapExcluded(lap) : T.lapRestored(lap), { kind: "info" });
+    toast(excluded ? T.lapExcluded(lap) : T.lapRestored(lap), excluded
+      ? { kind: "info", action: { label: T.undo, run: () => setLapExcluded(lap, false, sid) } }
+      : { kind: "info" });
     if (sid === state.sessionId) await guarded(() => loadSession());
   } catch (e) {
     toast(e.message);

@@ -129,8 +129,11 @@ export async function loadSessions() {
     renderSessionMenu();
     renderAll();
     $("#laps").replaceChildren(h("p", { class: "muted laps-empty" }, T.noSessions));
+    state.sessionsEmpty = true;
+    renderMinimap();
     return;
   }
+  state.sessionsEmpty = false;
   if (!state.sessions.some((x) => x.id === state.sessionId)) {
     state.sessionId = pickDefaultSession(state.sessions).id;
     state.virtual = false;

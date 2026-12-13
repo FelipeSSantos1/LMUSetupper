@@ -4,10 +4,10 @@ import { PHASES, state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
 import { withBusy } from "./ui/busy.js";
-import { loadSession } from "./sessions.js";
+import { loadSession, selectSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
-import { lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
+import { lastValidSession, lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
 import { phaseSlices, placeMarkers, startMark } from "./mapgeo.js";
 import { bindPopover } from "./ui/popover.js";
 import { bestLap } from "./sessions.js";
@@ -55,12 +55,32 @@ const MARKER_R = 42, SELECT_RING = 58, HALO_R = 76, FEEL_RING = 52;
 
 const pts = (list) => list.map((p) => p.join(",")).join(" ");
 
+// Estados vazios da área do mapa: sem sessões (3 passos) ou sessão sem volta válida (atalho para a última com voltas).
+function renderMapEmpty() {
+  const box = $("#map-empty");
+  const svg = $("#minimap");
+  let kids = null;
+  if (state.sessionsEmpty && !state.overview) {
+    kids = [h("h3", {}, T.emptyTitle), h("ol", {}, h("li", {}, T.emptyStep1), h("li", {}, T.emptyStep2), h("li", {}, T.emptyStep3))];
+  } else if (state.overview && !state.overview.laps.some((l) => l.valid)) {
+    const other = lastValidSession(state.sessions, state.sessionId);
+    kids = [h("p", {}, T.noValidLaps),
+      ...(other ? [h("button", { type: "button", class: "btn btn-primary", onclick: () => guarded(() => selectSession(other)) }, T.openLastValid)] : [])];
+  }
+  box.hidden = !kids;
+  svg.hidden = !!kids;
+  box.replaceChildren(...(kids ?? []));
+  return !!kids;
+}
+
 export function renderMinimap() {
   renderSummary();
   const svg = $("#minimap");
   const title = svg.querySelector("title");
   const mm = state.overview?.minimap;
   svg.replaceChildren(title);
+  if (renderMapEmpty()) return;
+  svg.hidden = false;
   if (!mm || !mm.points.length) {
     svg.setAttribute("viewBox", "0 0 1000 1000");
     svg.append(s("text", { x: 500, y: 500, class: "map-empty", "text-anchor": "middle", "font-size": 32 }, T.noMap));

@@ -997,6 +997,26 @@ def test_toast_action():
     src = read("js/ui/toast.js")
     body = src[src.index("export function toast"):]
     assert "opts.action" in body and ".run(" in body
+    assert "try {" in body and "finally" in body
+    assert body.index("finally") > body.index(".run(")
+
+
+def test_undo_restores_in_the_original_session():
+    laps = read("js/laps.js")
+    assert "export async function setLapExcluded(lap, excluded, sid = state.sessionId)" in laps
+    assert "if (sid === state.sessionId)" in laps
+    assert "setLapExcluded(lap, false, sid)" in laps
+    assert "T.undo" in laps
+
+
+def test_empty_states():
+    html, js, css = read("index.html"), all_js(), all_css()
+    assert 'id="map-empty"' in html
+    assert "lastValidSession" in read("js/map.js") and "selectSession" in read("js/map.js")
+    for k in ("emptyStep1", "emptyStep2", "emptyStep3", "noValidLaps", "openLastValid"):
+        assert f"T.{k}" in js, k
+    assert "<ol" in js or '"ol"' in js
+    assert _rule(css, "#map-empty")
 
 
 def test_laps_list_structure():

@@ -118,6 +118,10 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 #zone-pop { right: 0; bottom: 100%; width: 320px; max-width: 80vw; }
 #zone-pop .dialog-buttons { display: flex; gap: var(--sp-2); justify-content: flex-end; }
 .map-empty { fill: var(--text-muted); }
+#map-empty { grid-row: 3; align-self: center; justify-self: center; max-width: 420px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4); color: var(--text); animation: toast-in var(--dur) ease-out; }
+#map-empty h3 { margin: 0; font-size: var(--fs-lg); color: var(--text-strong); }
+#map-empty p { margin: 0; color: var(--text-muted); }
+#map-empty ol { margin: 0; padding-left: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-2); }
 .track-bed { fill: none; stroke: var(--surface-3); stroke-width: 40; stroke-linecap: round; stroke-linejoin: round; }
 .track-line { fill: none; stroke: var(--line-strong); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
 .phase { fill: none; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; }

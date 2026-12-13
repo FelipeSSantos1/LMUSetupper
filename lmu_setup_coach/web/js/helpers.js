@@ -6,6 +6,11 @@ export function pickDefaultSession(sessions) {
   return sessions.find((s) => s.laps_valid > 0) ?? sessions[0];
 }
 
+// Sessão mais recente, diferente da atual, com ao menos uma volta válida (lista: mais recente primeiro).
+export function lastValidSession(sessions, currentId) {
+  return sessions.find((s) => s.id !== currentId && s.laps_valid > 0)?.id ?? null;
+}
+
 function two(deg) {
   const r = Math.round(deg * 100) / 100;
   return Object.is(r, -0) || r === 0 ? "0.00" : r.toFixed(2);

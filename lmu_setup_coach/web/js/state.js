@@ -5,6 +5,7 @@ export const TOKEN = document.querySelector('meta[name="coach-token"]')?.content
 export const state = {
   status: null,
   sessions: [],
+  sessionsEmpty: false, // a lista veio vazia (estado vazio da área do mapa)
   sessionId: null,
   overview: null,
   lap: null,
