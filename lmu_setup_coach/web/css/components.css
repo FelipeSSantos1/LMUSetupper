@@ -65,3 +65,17 @@ button.chip:hover { border-color: var(--accent); }
 /* diálogos modais (Configurações e confirmação) */
 dialog.modal { width: min(520px, 92vw); padding: var(--sp-4) var(--sp-6); color: var(--text); background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--r-md); }
 dialog.modal::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+dialog.settings-modal { width: min(760px, 94vw); height: min(560px, 90vh); padding: 0; overflow: hidden; }
+dialog.settings-modal[open] { display: flex; flex-direction: column; }
+.settings-modal h2 { margin: 0; padding: var(--sp-4) var(--sp-6) var(--sp-2); font-size: var(--fs-lg); flex: none; }
+.settings-body { flex: 1; min-height: 0; display: flex; gap: var(--sp-4); padding: 0 var(--sp-6); }
+#settings-nav { flex: none; width: 160px; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) 0; border-right: 1px solid var(--line); padding-right: var(--sp-3); }
+.settings-tab { text-align: left; padding: var(--sp-2) var(--sp-3); color: var(--text-muted); background: transparent; border: 0; border-left: 2px solid transparent; border-radius: var(--r-sm); font: inherit; font-size: var(--fs-md); cursor: pointer; transition: background var(--dur), color var(--dur); }
+.settings-tab:hover { background: var(--surface-2); color: var(--text); }
+.settings-tab[aria-selected="true"] { color: var(--text-strong); background: var(--surface-3); border-left-color: var(--accent); }
+.settings-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#settings-panels { flex: 1; min-width: 0; overflow-y: auto; padding: var(--sp-2) var(--sp-1) var(--sp-3) 0; }
+.settings-footer { flex: none; padding: var(--sp-2) var(--sp-6) var(--sp-3); border-top: 1px solid var(--line); background: var(--surface-1); }
+.settings-footer .error { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); }
+.settings-footer .dialog-buttons { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .settings-tab, .input-unit { transition: none; } }

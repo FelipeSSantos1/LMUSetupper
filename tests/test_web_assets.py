@@ -192,6 +192,37 @@ def test_settings_fields_match_core():
     assert sorted(re.findall(r"(\w+):", labels.split("{", 1)[1])) == sorted(keys)
 
 
+def test_settings_sections_cover_every_form_field():
+    js = all_js()
+    block = js[js.index("const SETTINGS_FIELDS"): js.index("];", js.index("const SETTINGS_FIELDS"))]
+    keys = re.findall(r'key:\s*"(\w+)"', block)
+    helpers = read("js/helpers.js")
+    sections = helpers[helpers.index("export const SETTINGS_SECTIONS"): helpers.index("];", helpers.index("export const SETTINGS_SECTIONS"))]
+    in_sections = re.findall(r'"(\w+)"', sections.split("[", 1)[1])
+    in_sections = [k for k in in_sections if k not in {"analise", "zebras", "comparacao", "pastas", "ia"}]
+    assert sorted(in_sections) == sorted(keys + ["ai_provider", "ai_model", "ai_timeout_s"])
+    help_block = read("strings.js")
+    help_block = help_block[help_block.index("settingHelp:"): help_block.index("},", help_block.index("settingHelp:"))]
+    assert sorted(re.findall(r"(\w+):", help_block.split("{", 1)[1])) == sorted(in_sections)
+
+
+def test_settings_errors_open_the_section_and_footer_stays_outside_the_scroll():
+    js = all_js()
+    body = _js_function(js, "function showFieldError")
+    assert "settingsSectionOf(" in body and "showSettingsSection(" in body and ".focus()" in body
+    html = read("index.html")
+    dialog = html[html.index('<dialog id="settings-dialog"'): html.index("</dialog>", html.index('<dialog id="settings-dialog"'))]
+    assert dialog.index('id="settings-panels"') < dialog.index('class="settings-footer"')
+    # o rodapé (erro geral e botões) não está dentro do contêiner que rola
+    panels_end = dialog.index('class="settings-footer"')
+    assert 'id="settings-save"' in dialog[panels_end:] and 'id="settings-error"' in dialog[panels_end:]
+    assert 'id="settings-save"' not in dialog[:panels_end]
+    css = read("css/components.css")
+    assert re.search(r"#settings-panels\s*\{[^}]*overflow-y:\s*auto", css)
+    assert not re.search(r"\.settings-footer\s*\{[^}]*overflow", css)
+    assert 'aria-orientation="vertical"' in dialog and "vertical: true" in js
+
+
 def test_js_api_calls_match_server_routes():
     from lmu_setup_coach.server import _routes
 
@@ -276,13 +307,13 @@ def test_ai_button_exists_and_uses_mode_ia():
 
 def test_ai_strings_exist_in_strings_js():
     keys = _keys()
-    for needed in ("suggestAi", "suggestingAi", "originRules", "originAi", "aiTitle", "aiProvider", "aiModel",
+    for needed in ("suggestAi", "suggestingAi", "originRules", "originAi", "aiProvider", "aiModel",
                    "aiTimeout", "aiKey", "aiKeySave", "aiKeyDelete", "aiKeySaved", "aiKeyMissing", "aiTest",
                    "aiTesting", "aiPrivacyCommon", "aiNoKeyNeeded"):
         assert needed in keys, needed
     p = _Visible()
     p.feed(read("index.html"))
-    assert {"suggestAi", "aiTitle", "aiTest"} <= p.data_t
+    assert {"suggestAi", "aiTest"} <= p.data_t
 
 
 def test_key_field_is_write_only():
@@ -569,7 +600,8 @@ def test_right_column_is_tabs():
                          rf'<button[^>]*id="tab-{i}"[^>]*role="tab"[^>]*aria-controls="panel-{i}"', html), i
         assert re.search(rf'<(?:div|section)[^>]*id="panel-{i}"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-{i}"|'
                          rf'<(?:div|section)[^>]*role="tabpanel"[^>]*id="panel-{i}"[^>]*aria-labelledby="tab-{i}"', html), i
-    assert html.count('role="tab"') == 4 and html.count('role="tabpanel"') == 4
+    assert html.count('role="tab"') == 4
+    assert html.count('role="tabpanel"') == 4 + 5  # as 5 seções das Configurações também são painéis
 
     def inside(panel: str, child: str) -> bool:
         start = html.index(f'id="panel-{panel}"')

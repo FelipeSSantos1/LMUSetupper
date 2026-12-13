@@ -93,38 +93,52 @@
       <button id="confirm-ok" type="button" class="btn btn-primary"></button>
     </div>
   </dialog>
-  <dialog id="settings-dialog" class="modal">
-    <h2 data-t="settings"></h2>
-    <div id="settings-fields"></div>
-    <fieldset id="ai-section">
-      <legend data-t="aiTitle"></legend>
-      <label class="field"><span data-t="aiProvider"></span>
-        <select id="ai-provider"></select>
-        <small class="error" data-field="ai_provider"></small></label>
-      <label class="field"><span data-t="aiModel"></span>
-        <input id="ai-model" type="text" maxlength="100" autocomplete="off">
-        <small class="error" data-field="ai_model"></small></label>
-      <label class="field"><span data-t="aiTimeout"></span>
-        <input id="ai-timeout" type="number" min="10" max="600" step="10">
-        <small class="error" data-field="ai_timeout_s"></small></label>
-      <div id="ai-key-box">
-        <label class="field"><span data-t="aiKey"></span>
-          <input id="ai-key" type="password" autocomplete="off" spellcheck="false"></label>
-        <p id="ai-key-state" class="muted" role="status"></p>
-        <div class="dialog-buttons">
-          <button id="ai-key-save" type="button" class="btn btn-secondary" data-t="aiKeySave"></button>
-          <button id="ai-key-delete" type="button" class="btn btn-danger" data-t="aiKeyDelete"></button>
-        </div>
+  <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title">
+    <h2 id="settings-title" data-t="settings"></h2>
+    <div class="settings-body">
+      <div id="settings-nav" role="tablist" aria-orientation="vertical"></div>
+      <div id="settings-panels">
+        <section id="settings-panel-analise" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-analise" hidden></section>
+        <section id="settings-panel-zebras" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-zebras" hidden></section>
+        <section id="settings-panel-comparacao" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-comparacao" hidden></section>
+        <section id="settings-panel-pastas" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-pastas" hidden></section>
+        <section id="settings-panel-ia" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-ia" hidden>
+          <div id="ai-section">
+            <label class="field"><span class="field-label" data-t="aiProvider"></span>
+              <select id="ai-provider" name="ai_provider" aria-describedby="help-ai_provider err-ai_provider"></select>
+              <small class="help" id="help-ai_provider" data-help="ai_provider"></small>
+              <small class="error" id="err-ai_provider" data-field="ai_provider"></small></label>
+            <label class="field"><span class="field-label" data-t="aiModel"></span>
+              <input id="ai-model" name="ai_model" type="text" maxlength="100" autocomplete="off" aria-describedby="help-ai_model err-ai_model">
+              <small class="help" id="help-ai_model" data-help="ai_model"></small>
+              <small class="error" id="err-ai_model" data-field="ai_model"></small></label>
+            <label class="field"><span class="field-label" data-t="aiTimeout"></span>
+              <span class="input-unit"><input id="ai-timeout" name="ai_timeout_s" type="number" min="10" max="600" step="10" aria-describedby="help-ai_timeout_s err-ai_timeout_s"><span class="unit" aria-hidden="true" data-unit="s"></span></span>
+              <small class="help" id="help-ai_timeout_s" data-help="ai_timeout_s"></small>
+              <small class="error" id="err-ai_timeout_s" data-field="ai_timeout_s"></small></label>
+            <div id="ai-key-box">
+              <label class="field"><span class="field-label" data-t="aiKey"></span>
+                <input id="ai-key" type="password" autocomplete="off" spellcheck="false"></label>
+              <p id="ai-key-state" class="muted" role="status"></p>
+              <div class="dialog-buttons">
+                <button id="ai-key-save" type="button" class="btn btn-secondary" data-t="aiKeySave"></button>
+                <button id="ai-key-delete" type="button" class="btn btn-danger" data-t="aiKeyDelete"></button>
+              </div>
+            </div>
+            <p id="ai-privacy" class="muted"></p>
+            <button id="ai-test" type="button" class="btn btn-secondary"><span class="label" data-t="aiTest"></span></button>
+            <p id="ai-test-result" role="status"></p>
+          </div>
+        </section>
       </div>
-      <p id="ai-privacy" class="muted"></p>
-      <button id="ai-test" type="button" class="btn btn-secondary"><span class="label" data-t="aiTest"></span></button>
-      <p id="ai-test-result" role="status"></p>
-    </fieldset>
-    <p id="settings-error" class="error" role="alert" hidden></p>
-    <div class="dialog-buttons">
-      <button id="settings-save" type="button" class="btn btn-primary" data-t="settingsSave"></button>
-      <button id="settings-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
     </div>
+    <footer class="settings-footer">
+      <p id="settings-error" class="error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button id="settings-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
+        <button id="settings-save" type="button" class="btn btn-primary" data-t="settingsSave"></button>
+      </div>
+    </footer>
   </dialog>
   <script src="strings.js"></script>
   <script type="module" src="js/main.js"></script>

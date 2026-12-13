@@ -207,3 +207,26 @@ export function bestVersionId(versions) {
   }
   return best ? best.setup_id : null;
 }
+
+// Seções do diálogo de Configurações (ordem da spec) e as chaves de cada uma.
+export const SETTINGS_SECTIONS = [
+  { id: "analise", keys: ["floor_min_mm", "wheelspin_max", "neutral_k", "neutral_min_halfwidth_deg", "max_changes", "high_speed_kmh"] },
+  { id: "zebras", keys: ["kerb_vert_max", "kerb_vel_max", "kerb_min_laps", "kerb_calm_factor", "opportunity_margin_mm"] },
+  { id: "comparacao", keys: ["compare_min_laps", "compare_std_drop_frac", "compare_tol_fuel_l", "compare_tol_track_c", "compare_tol_press_kpa", "compare_kerb_tol_frac"] },
+  { id: "pastas", keys: ["setups_root"] },
+  { id: "ia", keys: ["ai_provider", "ai_model", "ai_timeout_s"] },
+];
+
+export function settingsSectionOf(key) {
+  return SETTINGS_SECTIONS.find((s) => s.keys.includes(key))?.id ?? null;
+}
+
+// Índice da aba que a tecla escolhe (null = a tecla não navega). Vertical troca esquerda/direita por cima/baixo.
+export function nextTabIndex(key, i, n, vertical = false) {
+  const [prev, next] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  if (key === next) return (i + 1) % n;
+  if (key === prev) return (i - 1 + n) % n;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  return null;
+}

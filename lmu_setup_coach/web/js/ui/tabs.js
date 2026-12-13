@@ -1,11 +1,11 @@
 import { $ } from "../dom.js";
 import { state } from "../state.js";
 import { isWide } from "../viewport.js";
-import { TAB_IDS, resolveTab, tabLabels, visibleTabs } from "../helpers.js";
+import { TAB_IDS, nextTabIndex, resolveTab, tabLabels, visibleTabs } from "../helpers.js";
 
 
 // Liga clique e teclado de uma lista de abas; não guarda estado (quem escolhe é setTab).
-export function bindTabs(tablist, onSelect) {
+export function bindTabs(tablist, onSelect, { vertical = false } = {}) {
   const tabs = () => [...tablist.querySelectorAll('[role="tab"]')].filter((b) => !b.hidden);
   tablist.addEventListener("click", (e) => {
     const tab = e.target.closest('[role="tab"]');
@@ -15,11 +15,8 @@ export function bindTabs(tablist, onSelect) {
     const list = tabs();
     const i = list.indexOf(document.activeElement);
     if (i < 0) return;
-    let next = null;
-    if (e.key === "ArrowRight") next = list[(i + 1) % list.length];
-    else if (e.key === "ArrowLeft") next = list[(i - 1 + list.length) % list.length];
-    else if (e.key === "Home") next = list[0];
-    else if (e.key === "End") next = list[list.length - 1];
+    const j = nextTabIndex(e.key, i, list.length, vertical);
+    const next = j == null ? null : list[j];
     if (!next) return;
     e.preventDefault();
     onSelect(next.dataset.tab, true);
