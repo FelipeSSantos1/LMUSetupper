@@ -92,7 +92,7 @@ dialog.settings-modal[open] { display: flex; flex-direction: column; }
 .tabpanel:not([hidden]) { animation: fade-in var(--dur) ease-out; }
 .popover:not([hidden]) { animation: pop-in var(--dur) ease-out; }
 @keyframes fade-in { from { opacity: 0; } }
-@keyframes pop-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(calc(-1 * var(--sp-1))); } }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .loading-bar, .tabpanel, .popover { animation: none; }

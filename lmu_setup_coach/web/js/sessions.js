@@ -5,7 +5,7 @@ import { state } from "./state.js";
 import { api, apiRetry, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
 import { renderLaps, renderLapsSkeleton } from "./laps.js";
-import { renderMinimap, renderZone, showMapSkeleton } from "./map.js";
+import { renderMinimap, renderZone, renderSummary, showMapSkeleton } from "./map.js";
 import { renderPanel } from "./corner.js";
 import { resetChat, loadChat } from "./chat.js";
 import { loadVersions, renderVersions } from "./versions.js";
@@ -97,6 +97,16 @@ export function setupSessionMenu() {
   });
 }
 
+// Enquanto a sessão nova carrega nada da anterior fica à vista nem acionável (resumo, zona, calibrar, sugerir).
+function clearStaleView() {
+  $("#zone-pop").hidden = true;
+  $("#zone-chip").setAttribute("aria-expanded", "false");
+  renderSummary();
+  renderZone();
+  renderPanel();
+  syncSuggestButtons();
+}
+
 // Troca de sessão: zera o que era da anterior e recarrega. A aba escolhida (state.tab) fica como está.
 export async function selectSession(id) {
   closeSessionMenu();
@@ -113,7 +123,7 @@ export async function selectSession(id) {
   state.overview = null;  // nada da sessão anterior fica à vista: entra o esqueleto até a nova chegar
   state.detail = null;
   resetChat();
-  renderPanel();
+  clearStaleView();
   renderSessionButton();
   renderSessionMenu();
   renderVersions();
