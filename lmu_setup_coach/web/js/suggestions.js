@@ -32,6 +32,7 @@ export async function runSuggest(base = null, mode = "regras") {
     await runSuggestNow(base, mode);
   } finally {
     inFlight[mode] = false;
+    renderSuggestions();  // o estado vazio vê o pedido já encerrado: os botões dele não ficam desligados
   }
 }
 

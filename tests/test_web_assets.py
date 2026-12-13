@@ -743,6 +743,12 @@ def test_run_suggest_has_the_toolbar_guards_and_one_request_at_a_time():
     assert "suggestButtonsState(" in empty and "disabled: st.disabled" in empty
 
 
+def test_empty_state_is_redrawn_after_the_in_flight_flag_is_cleared():
+    guard = _js_function(all_js(), "async function runSuggest")
+    fin = guard[guard.index("finally"):]
+    assert fin.index("inFlight[mode] = false") < fin.index("renderSuggestions()")
+
+
 def test_new_suggestion_resets_saved_state_before_rendering():
     body = _js_function(all_js(), "async function runSuggestNow")
     ok = body[body.index("state.suggestion = r"):]
