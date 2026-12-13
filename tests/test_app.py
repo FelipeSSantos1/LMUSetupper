@@ -238,3 +238,10 @@ def test_build_turns_on_the_lap_length_cache(config):
         assert sa._CACHE_FILE == config.app_dir / "cache" / "lap_lengths.json"
     finally:
         sa.use_length_cache(None)
+
+
+def test_window_opens_with_the_app_dir(config, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app, "_open_webview", lambda url, app_dir: seen.append(app_dir))
+    run(config, open_telemetry=lambda: FakeTel(two_laps()), fetch_garage=no_garage)
+    assert seen == [config.app_dir]

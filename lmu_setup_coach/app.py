@@ -21,6 +21,14 @@ from .core.recording_service import RecordingService
 from .core.session_analysis import use_length_cache
 from .core.settings import load_settings
 from .server import CoachServer
+from .window_state import (
+    MIN_SIZE,
+    Screen,
+    WindowTracker,
+    initial_geometry,
+    load_window_state,
+    save_window_state,
+)
 
 WEB_DIR = Path(__file__).parent / "web"
 WINDOW_TITLE = "LMU Setup Coach"
@@ -72,10 +80,25 @@ def build(
     return service, api, CoachServer(api, WEB_DIR, port=config.port)
 
 
-def _open_webview(url: str) -> None:
+def _open_webview(url: str, app_dir: Path) -> None:
     import webview
 
-    webview.create_window(WINDOW_TITLE, url, width=1280, height=820, min_size=(900, 600))
+    screens = [Screen(s.x, s.y, s.width, s.height) for s in webview.screens]
+    g = initial_geometry(load_window_state(app_dir), screens)
+    win = webview.create_window(
+        WINDOW_TITLE, url, x=g.x, y=g.y, width=g.width, height=g.height,
+        maximized=g.maximized, min_size=MIN_SIZE, background_color="#0d1117",
+    )
+    tracker = WindowTracker(g)
+    win.events.moved += tracker.on_moved
+    win.events.resized += tracker.on_resized
+    win.events.maximized += tracker.on_maximized
+    win.events.restored += tracker.on_restored
+
+    def on_closing() -> None:  # sem retorno: devolver False cancelaria o fechamento
+        save_window_state(app_dir, tracker.state())
+
+    win.events.closing += on_closing
     webview.start()  # bloqueia até a janela ser fechada
 
 
@@ -189,7 +212,7 @@ def run(
             (open_browser or webbrowser.open)(server.url)
             (wait or _wait_for_ctrl_c)()
         else:
-            (open_window or _open_webview)(server.url)
+            (open_window or (lambda u: _open_webview(u, config.app_dir)))(server.url)
     except KeyboardInterrupt:
         pass
     except Exception as e:  # noqa: BLE001 - sem isto o .exe sem console fecha sem dizer por quê
