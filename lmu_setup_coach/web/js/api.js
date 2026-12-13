@@ -25,7 +25,7 @@ export async function apiRetry(method, path, body) {
     return await api(method, path, body);
   } catch (e) {
     if (e.status !== 503) throw e;
-    toast(T.busy);
+    toast(T.busy, { kind: "info" });
     await new Promise((resolve) => setTimeout(resolve, 1500));
     return api(method, path, body);
   }

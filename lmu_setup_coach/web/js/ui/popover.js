@@ -1,4 +1,4 @@
-// Painel preso a um botão: clicar abre/fecha; Esc e clique fora fecham e devolvem o foco ao botão.
+// Painel preso a um botão: clicar abre/fecha; Esc fecha e devolve o foco ao botão; clique fora só fecha (o foco fica onde o clique o pôs).
 export function bindPopover(trigger, panel) {
   trigger.setAttribute("aria-expanded", "false");
   panel.hidden = true;
@@ -12,6 +12,6 @@ export function bindPopover(trigger, panel) {
     if (e.key === "Escape" && !panel.hidden) closeAndFocus();
   });
   document.addEventListener("click", (e) => {
-    if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) closeAndFocus();
+    if (!panel.hidden && !panel.contains(e.target) && !trigger.contains(e.target)) setOpen(false);
   });
 }

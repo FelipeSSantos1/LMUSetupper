@@ -746,3 +746,10 @@ def test_toasts_stack_bottom_right():
 
 def test_motion_respects_reduced_motion():
     assert "prefers-reduced-motion: reduce" in all_css()
+
+
+def test_busy_retry_notice_is_a_transient_info_toast():
+    body = _js_function(all_js(), "async function apiRetry")
+    assert "toast(T.busy, { kind: \"info\" })" in body
+    pop = read("js/ui/popover.js")
+    assert "setOpen(false)" in pop and pop.count("closeAndFocus()") == 1  # só o Esc chama; clique fora não move o foco
