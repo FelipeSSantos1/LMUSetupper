@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -46,6 +47,26 @@ def select_laps(laps: list[LapAnalysis]) -> list[LapAnalysis]:
             tail.append(l)
         return tail[::-1]
     return [l for l in laps if l.setup_id == sid]
+
+
+DERIVED_VERSION = re.compile(r"_V\d+$")
+
+
+def calibration_laps(laps: list[LapAnalysis]) -> list[LapAnalysis]:
+    """Voltas para calibrar a zona: as do setup base original da sessão (o último
+    setup cujo nome não termina em _V2, _V3…), mesmo que uma versão derivada tenha
+    vindo depois. Só versões derivadas: recusa. Setups desconhecidos: a regra de
+    sempre (o setup da última volta)."""
+    known = [l for l in laps if l.setup_label]
+    base = [l for l in known if not DERIVED_VERSION.search(l.setup_label)]
+    if base:
+        sid = base[-1].setup_id
+        return [l for l in laps if l.setup_id == sid]
+    if known:
+        raise ValueError(
+            "esta sessão só tem versões derivadas (_V2, _V3…); calibre numa sessão com o setup base original"
+        )
+    return select_laps(laps)
 
 
 def _corner_min_speed(laps: list[LapAnalysis], number: int) -> float | None:

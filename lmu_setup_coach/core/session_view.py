@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .diagnosis import calibration_laps
 from .feelings import load_feelings
 from .lap_data import LapData, load_lap
 from .neutral_zone import NeutralZone, zone_path
@@ -127,7 +128,17 @@ def session_overview(session_dir: Path, app_dir: Path) -> dict:
             "low": zone.low, "high": zone.high, "text": zone.describe(),
             "laps": zone.laps, "source_setup": zone.source_setup,
         },
+        "calibration": _calibration_preview(laps),
     }
+
+
+def _calibration_preview(laps: list[LapAnalysis]) -> dict:
+    """Que voltas o Calibrar usaria nesta sessão, para mostrar antes de confirmar."""
+    try:
+        chosen = calibration_laps(laps)
+    except ValueError as e:
+        return {"setup": None, "laps": 0, "error": str(e)}
+    return {"setup": chosen[-1].setup_label if chosen else None, "laps": len(chosen), "error": None}
 
 
 def lap_detail(session_dir: Path, app_dir: Path, lap: int) -> dict:

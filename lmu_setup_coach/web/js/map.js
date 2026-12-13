@@ -81,6 +81,13 @@ export function renderZone() {
   const z = state.overview?.zone;
   $("#zone-line").textContent = z ? T.zoneLine(z.text) : T.zoneNone;
   $("#calibrate").disabled = !state.overview;
+  const c = state.overview?.calibration;
+  let text = "", ok = false;
+  if (c?.error) text = c.error;
+  else if (c && c.laps < 2) text = T.calibrateFew;
+  else if (c) { text = T.calibrateUses(c.setup, c.laps); ok = true; }
+  $("#calibrate-uses").textContent = text;
+  $("#calibrate-go").disabled = !ok;
 }
 
 export function setupCalibration() {

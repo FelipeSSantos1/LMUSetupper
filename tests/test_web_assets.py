@@ -810,3 +810,9 @@ def test_busy_retry_notice_is_a_transient_info_toast():
     assert "toast(T.busy, { kind: \"info\" })" in body
     pop = read("js/ui/popover.js")
     assert "setOpen(false)" in pop and pop.count("closeAndFocus()") == 1  # só o Esc chama; clique fora não move o foco
+
+
+def test_calibrate_box_says_which_setup_it_uses():
+    assert 'id="calibrate-uses"' in read("index.html")
+    body = _js_function(all_js(), "renderZone")
+    assert "calibration" in body and "T.calibrateUses" in body and "calibrate-go" in body

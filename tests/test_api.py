@@ -67,6 +67,10 @@ def test_set_feeling_validates(api):
         assert _status(e) == status
 
 
+def test_session_says_which_setup_calibration_uses(api):
+    assert api.session(SID)["calibration"] == {"setup": LABEL, "laps": 2, "error": None}
+
+
 def test_calibrate_returns_zone(api):
     z = api.calibrate(SID)
     assert z["laps"] == 2 and "°" in z["text"] and z["low"] < z["high"]

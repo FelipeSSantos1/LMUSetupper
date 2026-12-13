@@ -60,6 +60,8 @@ const T = {
   calibrate: "Calibrar zona (setup base)",
   calibrateHelp: "Use numa sessão feita com o setup base original (por exemplo, o HYMO sem alterações). A zona fica fixa e vale para todas as versões _V2, _V3…",
   calibrateGo: "Calibrar",
+  calibrateUses: (setup, n) => `Vai usar ${n} ${n === 1 ? "volta válida" : "voltas válidas"} ${setup ? `do setup ${setup}` : "(setup desconhecido)"}.`,
+  calibrateFew: "Precisa de pelo menos 2 voltas válidas do setup base.",
   cancel: "Cancelar",
   close: "Fechar",
   calibrated: (text) => `Zona calibrada: ${text}`,

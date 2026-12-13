@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from .active_setup import INDEX_MISMATCH_KEYS
-from .diagnosis import Problem, diagnose, felt_map, select_laps
+from .diagnosis import DERIVED_VERSION, Problem, calibration_laps, diagnose, felt_map, select_laps
 from .feelings import load_feelings
 from .kerb import kerb_by_corner, kerb_rows
 from .known_ranges import known_ranges
@@ -62,9 +62,6 @@ def resolve_base(setups_root: Path, track: str, label: str | None) -> Path:
     return path
 
 
-DERIVED_VERSION = re.compile(r"_V\d+$")
-
-
 def check_base_matches_laps(base_doc: SvmDocument, base: Path, recorded: dict[str, int]) -> None:
     """O .svm base precisa ter os valores com que as voltas foram feitas."""
     for name, idx in recorded.items():
@@ -97,7 +94,9 @@ def selected_laps(session_dir: Path, app_dir: Path) -> tuple[dict, list[LapAnaly
 
 
 def calibrate(session_dir: Path, app_dir: Path, settings: CoachSettings) -> NeutralZone:
-    meta, laps, _ = selected_laps(session_dir, app_dir)
+    meta = _session_meta(session_dir)
+    _, analyzed, _ = analyze_session(session_dir, app_dir)
+    laps = calibration_laps(analyzed)
     zone = compute_zone(laps, meta.get("vehicle_model", "carro"), meta["track_name"], settings)
     zone.save(zone_path(app_dir, zone.car, zone.track))
     return zone

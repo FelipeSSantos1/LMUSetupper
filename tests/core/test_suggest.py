@@ -295,3 +295,46 @@ def test_unstable_on_a_corner_without_kerb_data_is_warned(env):
     set_feeling(session, 1, without, "zebra", "instavel")
     r = suggest_for_session(session, app, settings)
     assert any(f"C{without}" in w and "zebra" in w for w in r.warnings)
+
+
+# --- calibração usa o setup base, não o último setup da sessão ---------------
+
+from lmu_setup_coach.core.suggest import calibrate, calibration_laps  # noqa: E402
+from tests.core.helpers import corner, lap as mk_lap  # noqa: E402
+
+
+def _laps(*specs):
+    return [mk_lap(n, [corner(1)], setup_id=sid, label=label) for n, sid, label in specs]
+
+
+def test_calibration_uses_base_laps_even_when_v2_came_last():
+    laps = _laps((1, "a", "GO Z06"), (2, "a", "GO Z06"), (3, "b", "GO Z06_V2"), (4, "b", "GO Z06_V2"))
+    assert [l.lap for l in calibration_laps(laps)] == [1, 2]
+
+
+def test_calibration_takes_the_last_base_setup_when_there_are_two():
+    laps = _laps((1, "a", "Outro"), (2, "c", "GO Z06"), (3, "c", "GO Z06"), (4, "b", "GO Z06_V2"))
+    assert [l.lap for l in calibration_laps(laps)] == [2, 3]
+
+
+def test_calibration_refuses_a_session_with_only_derived_versions():
+    laps = _laps((1, "b", "GO Z06_V2"), (2, "d", "GO Z06_V3"))
+    with pytest.raises(ValueError, match="setup base"):
+        calibration_laps(laps)
+
+
+def test_calibration_with_unknown_setups_keeps_the_old_rule():
+    laps = _laps((1, None, None), (2, None, None))
+    assert [l.lap for l in calibration_laps(laps)] == [1, 2]
+
+
+def test_calibrate_saves_the_base_setup_as_source(env):
+    session, app, settings, _ = env
+    meta = json.loads((session / "session.json").read_text("utf-8"))
+    extra = dict(meta["laps"][1], lap=4, setup_id="v2", setup_label=f"{LABEL}_V2")
+    shutil.copyfile(session / meta["laps"][1]["file"], session / "lap_099.csv")
+    extra["file"] = "lap_099.csv"
+    meta["laps"].append(extra)
+    (session / "session.json").write_text(json.dumps(meta), "utf-8")
+    zone = calibrate(session, app, settings)
+    assert zone.source_setup == LABEL
