@@ -13,8 +13,10 @@ class ProviderError(Exception):
 class LLMProvider(Protocol):
     id: str
 
-    def complete(self, system: str, user: str) -> str:
-        """Devolve o texto da resposta; levanta ProviderError se não houver resposta útil."""
+    def complete(self, system: str, user: str, *, json_mode: bool = True) -> str:
+        """Devolve o texto da resposta; levanta ProviderError se não houver resposta útil.
+
+        json_mode=False pede texto livre (o chat); True força JSON onde a API permite (sugestões)."""
 
 
 @dataclass(frozen=True)

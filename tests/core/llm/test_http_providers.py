@@ -59,6 +59,17 @@ def test_deepseek_uses_base_url_and_json_mode():
     assert f.calls[1]["model"] == "outro-modelo"
 
 
+def test_free_text_mode_drops_json_format():
+    # O chat responde em texto livre: o DeepSeek recusa json_object (400) se o prompt não diz "json".
+    f = FakeOpenAI("Olá")
+    assert deepseek(f).complete("SIS", "USU", json_mode=False) == "Olá"
+    assert "response_format" not in f.calls[0]
+    g = FakeGenai("Olá")
+    assert gemini(g).complete("SIS", "USU", json_mode=False) == "Olá"
+    assert "response_mime_type" not in g.calls[0]["config"]
+    assert g.calls[0]["config"]["system_instruction"] == "SIS"
+
+
 def test_gemini_uses_json_mime():
     f = FakeGenai()
     assert gemini(f).complete("SIS", "USU") == '{"changes": []}'

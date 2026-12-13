@@ -28,17 +28,19 @@ class DeepSeekProvider:
         self._timeout = timeout_s
         self._factory = client_factory or _default_client
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, *, json_mode: bool = True) -> str:
+        # Só no modo JSON: a API recusa json_object (400) se o prompt não contém a palavra "json".
+        extra = {"response_format": {"type": "json_object"}} if json_mode else {}
         try:
             client = self._factory(self._key, BASE_URL, self._timeout)
             resp = client.chat.completions.create(
                 model=self._model,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                response_format={"type": "json_object"},
+                **extra,
             )
             content = resp.choices[0].message.content
         except Exception as e:  # noqa: BLE001 - qualquer falha do SDK vira mensagem amigável
             raise friendly_error(e, LABEL, self._key, self._timeout) from None
         if not content or not content.strip():
-            raise ProviderError(f"{LABEL} devolveu uma resposta vazia (o JSON veio inválido).")
+            raise ProviderError(f"{LABEL} devolveu uma resposta vazia.")
         return content

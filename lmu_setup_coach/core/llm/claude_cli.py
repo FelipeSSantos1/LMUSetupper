@@ -44,7 +44,8 @@ class ClaudeCliProvider:
     def available(self) -> bool:
         return bool(self._exe or find_claude())
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, *, json_mode: bool = True) -> str:
+        del json_mode  # o CLI não tem modo JSON forçado; o formato vem do system prompt
         exe = self._exe or find_claude()
         if exe is None:
             raise ProviderError(NOT_FOUND)

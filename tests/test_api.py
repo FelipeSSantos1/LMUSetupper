@@ -910,7 +910,8 @@ class ChatProvider:
         self.entered = threading.Event()
         self.release = None
 
-    def complete(self, system, user):
+    def complete(self, system, user, *, json_mode=True):
+        assert json_mode is False  # o chat é texto livre: modo JSON quebra o DeepSeek (400)
         self.calls.append((system, user))
         self.entered.set()
         if self.release is not None:

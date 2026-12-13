@@ -26,14 +26,13 @@ class GeminiProvider:
         self._timeout = timeout_s
         self._factory = client_factory or _default_client
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, *, json_mode: bool = True) -> str:
+        config = {"system_instruction": system}
+        if json_mode:
+            config["response_mime_type"] = "application/json"
         try:
             client = self._factory(self._key, self._timeout)
-            resp = client.models.generate_content(
-                model=self._model,
-                contents=user,
-                config={"system_instruction": system, "response_mime_type": "application/json"},
-            )
+            resp = client.models.generate_content(model=self._model, contents=user, config=config)
             text = resp.text
         except Exception as e:  # noqa: BLE001
             raise friendly_error(e, LABEL, self._key, self._timeout) from None

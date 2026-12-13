@@ -411,7 +411,8 @@ class CoachApi:
                 try:
                     provider = self._provider_factory(settings, self._keys())
                     ctx, result = chat_context(d, self._app_dir, settings, lap)
-                    reply = provider.complete(CHAT_SYSTEM_PROMPT, build_chat_prompt(ctx, history, question))
+                    reply = provider.complete(CHAT_SYSTEM_PROMPT, build_chat_prompt(ctx, history, question),
+                                              json_mode=False)
                 except (ProviderError, SessionBusy) as e:
                     error = str(e) or "A IA não respondeu."
                 except Exception:  # noqa: BLE001 - nada do provedor (chaves, caminhos) vai para a tela
