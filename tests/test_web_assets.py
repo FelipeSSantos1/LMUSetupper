@@ -1291,3 +1291,10 @@ def test_lap_list_uses_spacing_tokens_and_does_not_overflow():
     assert "minmax(min-content, 1fr)" in _css_rule(css, ".lap-row") and "min-width: 8ch" in _css_rule(css, ".lap-time")
     tip = "\n".join(b for s_, b in _bodies(css) if ".virtual-card[data-tip]" in s_)
     assert "left: 0" in tip and "transform: none" in tip
+
+
+def test_map_legend_wraps_in_narrow_columns():
+    css = all_css()
+    assert "flex-wrap: wrap" in _css_rule(css, ".legend")
+    assert "nowrap" not in _css_rule(css, "#map-footer .legend")
+    assert "nowrap" in _css_rule(css, "#map-footer .legend .chip")
