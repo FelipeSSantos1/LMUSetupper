@@ -88,14 +88,18 @@ def _session_meta(session_dir: Path) -> dict:
 
 
 def selected_laps(session_dir: Path, app_dir: Path) -> tuple[dict, list[LapAnalysis], list[str]]:
-    meta = _session_meta(session_dir)
-    _, laps, warnings = analyze_session(session_dir, app_dir)
+    meta, laps, warnings = _all_laps(session_dir, app_dir)
     return meta, select_laps(laps), warnings
 
 
-def calibrate(session_dir: Path, app_dir: Path, settings: CoachSettings) -> NeutralZone:
+def _all_laps(session_dir: Path, app_dir: Path) -> tuple[dict, list[LapAnalysis], list[str]]:
     meta = _session_meta(session_dir)
-    _, analyzed, _ = analyze_session(session_dir, app_dir)
+    _, laps, warnings = analyze_session(session_dir, app_dir)
+    return meta, laps, warnings
+
+
+def calibrate(session_dir: Path, app_dir: Path, settings: CoachSettings) -> NeutralZone:
+    meta, analyzed, _ = _all_laps(session_dir, app_dir)
     laps = calibration_laps(analyzed)
     zone = compute_zone(laps, meta.get("vehicle_model", "carro"), meta["track_name"], settings)
     zone.save(zone_path(app_dir, zone.car, zone.track))
@@ -105,7 +109,8 @@ def calibrate(session_dir: Path, app_dir: Path, settings: CoachSettings) -> Neut
 def suggest_for_session(
     session_dir: Path, app_dir: Path, settings: CoachSettings, base_override: Path | None = None
 ) -> SuggestResult:
-    meta, laps, warnings = selected_laps(session_dir, app_dir)
+    meta, all_laps, warnings = _all_laps(session_dir, app_dir)
+    laps = select_laps(all_laps)
     if not laps:
         raise ValueError("nenhuma volta válida nesta sessão")
     track, car = meta["track_name"], meta.get("vehicle_model", "carro")
@@ -124,16 +129,20 @@ def suggest_for_session(
     if zp.exists():
         zone = NeutralZone.load(zp)
     else:
-        if DERIVED_VERSION.search(base.stem):
-            raise ValueError(
-                f"não há zona neutra para {car} em {track}; rode 'calibrate' numa sessão do "
-                f"setup base original (não de um {base.stem[-3:]})"
-            )
-        zone = compute_zone(laps, car, track, settings)
+        # Mesma regra do Calibrar: as voltas do setup base da sessão, mesmo que uma
+        # _V2 tenha vindo depois. Nunca a régua de uma versão derivada.
+        no_zone = f"não há zona neutra para {car} em {track}; calibre numa sessão do setup base original"
+        try:
+            cal = calibration_laps(all_laps)
+        except ValueError:
+            raise ValueError(f"{no_zone} (esta só tem versões _V2, _V3…)") from None
+        if cal and cal[-1].setup_id == laps[-1].setup_id and DERIVED_VERSION.search(base.stem):
+            raise ValueError(f"{no_zone} (não de um {base.stem[-3:]})")
+        zone = compute_zone(cal, car, track, settings)
         zone.save(zp)
         warnings.append(
-            f"zona neutra criada com {len(laps)} voltas de {label or 'setup desconhecido'} "
-            f"({zone.describe()}); recalibre com 'calibrate' numa sessão do setup base"
+            f"zona neutra criada com {len(cal)} voltas de {cal[-1].setup_label or 'setup desconhecido'} "
+            f"({zone.describe()}); para uma régua melhor, calibre com mais voltas do setup base"
         )
 
     feelings = load_feelings(session_dir)

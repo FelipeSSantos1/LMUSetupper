@@ -123,7 +123,7 @@ def test_no_zone_from_derived_version(env):
     session, app, settings, setups = env
     v2 = setups / TRACK / f"{LABEL}_V2.svm"
     shutil.copyfile(setups / TRACK / f"{LABEL}.svm", v2)
-    with pytest.raises(ValueError, match="calibrate"):
+    with pytest.raises(ValueError, match="calibre numa sessão do setup base"):
         suggest_for_session(session, app, settings, v2)
     assert not zone_path(app, "Chevrolet Corvette Z06 LMGT3.", TRACK).exists()
 
@@ -338,3 +338,22 @@ def test_calibrate_saves_the_base_setup_as_source(env):
     (session / "session.json").write_text(json.dumps(meta), "utf-8")
     zone = calibrate(session, app, settings)
     assert zone.source_setup == LABEL
+
+
+def _add_v2_lap(session, setups):
+    """Sessão com as voltas do base e depois uma volta da _V2 (arquivo _V2 existe)."""
+    shutil.copyfile(setups / TRACK / f"{LABEL}.svm", setups / TRACK / f"{LABEL}_V2.svm")
+    meta = json.loads((session / "session.json").read_text("utf-8"))
+    extra = dict(meta["laps"][1], lap=4, file="lap_099.csv", setup_id="v2", setup_label=f"{LABEL}_V2")
+    shutil.copyfile(session / meta["laps"][1]["file"], session / "lap_099.csv")
+    meta["laps"].append(extra)
+    (session / "session.json").write_text(json.dumps(meta), "utf-8")
+
+
+def test_first_suggestion_after_v2_calibrates_from_the_base_laps(env):
+    session, app, settings, setups = env
+    _add_v2_lap(session, setups)
+    r = suggest_for_session(session, app, settings)
+    zone = NeutralZone.load(zone_path(app, "Chevrolet Corvette Z06 LMGT3.", TRACK))
+    assert zone.source_setup == LABEL and zone.laps == 2
+    assert any("zona neutra criada com 2 voltas de " + LABEL in w for w in r.warnings)
