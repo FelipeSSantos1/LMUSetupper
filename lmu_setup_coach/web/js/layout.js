@@ -21,6 +21,14 @@ function placeChat() {
   }
 }
 
+// Texto do botão do menu de voltas (abaixo de 1100 px): a volta aberta.
+export function renderLapPicker(text) {
+  $("#lap-picker-text").textContent = text;
+}
+
+let closeMenu = () => {};
+export function closeLapMenu() { closeMenu(); }
+
 export function setupLayout() {
   let wide = null;
   const apply = () => {
@@ -51,7 +59,10 @@ export function setupLapPicker() {
   document.addEventListener("click", (e) => {
     if (panel.classList.contains("open") && !panel.contains(e.target) && !btn.contains(e.target)) setOpen(false);
   });
-  $("#laps").addEventListener("click", (e) => {
-    if (e.target.closest("li") && !e.target.closest("button")) setOpen(false);
-  });
+  closeMenu = () => setOpen(false);
+  // ao sair da faixa < 1100 px a lista volta a ser coluna: o estado "aberto" não pode sobrar
+  const narrow = matchMedia("(max-width: 1099.98px)");
+  const leave = () => { if (!narrow.matches) setOpen(false); };
+  narrow.addEventListener("change", leave);
+  window.addEventListener("resize", leave);
 }

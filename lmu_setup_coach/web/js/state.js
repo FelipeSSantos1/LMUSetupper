@@ -9,7 +9,6 @@ export const state = {
   overview: null,
   lap: null,
   virtual: false,       // a volta virtual está selecionada
-  virtualShown: false,  // a entrada da volta virtual está na lista
   detail: null,
   corner: null,
   seq: 0,
@@ -25,7 +24,6 @@ export const state = {
   compare: null,
   compareError: null,
   compareIds: null,
-  onlyValid: false,
   chat: null,
   tab: "curva",         // aba da coluna direita: curva, sugestoes, chat ou versoes
   suggesting: null,    // sugestão em andamento: { sid } da sessão que pediu, ou null

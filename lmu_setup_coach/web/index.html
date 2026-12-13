@@ -28,15 +28,12 @@
     <aside id="left">
       <label for="session-select" data-t="session"></label>
       <select id="session-select"></select>
-      <div id="session-setups" class="setups"></div>
       <h2 data-t="laps"></h2>
-      <button id="btn-normalize" type="button" class="btn btn-secondary" data-t="normalize"></button>
-      <label id="only-valid-label" class="muted"><input id="only-valid" type="checkbox"> <span data-t="onlyValid"></span></label>
-      <ol id="laps"></ol>
+      <div id="laps"></div>
       <ul id="warnings"></ul>
     </aside>
     <section id="center">
-      <button id="lap-picker" type="button" class="btn btn-secondary"><span data-t="lapsMenu"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-chevron-down"></use></svg></button>
+      <button id="lap-picker" type="button" class="btn btn-secondary"><span id="lap-picker-text" data-t="lapsMenu"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-chevron-down"></use></svg></button>
       <h2 data-t="minimap"></h2>
       <div id="lap-summary" aria-live="polite"></div>
       <svg id="minimap" viewBox="-60 -60 1120 1120" role="img" aria-labelledby="minimap-title">

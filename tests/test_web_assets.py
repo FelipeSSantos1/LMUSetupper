@@ -224,7 +224,7 @@ def _js_function(src: str, name: str) -> str:
 
 def test_lap_pick_discards_responses_of_earlier_clicks():
     js = all_js()
-    assert "++state.seq" in _js_function(js, "function renderLaps")
+    assert "++state.seq" in _js_function(js, "function pickLap")
 
 
 def test_load_lap_does_not_blank_the_panel_while_waiting():
@@ -375,7 +375,7 @@ def test_lap_list_has_exclude_button_that_does_not_select_the_lap():
 
 def test_virtual_lap_is_read_only_and_built_from_the_virtual_route():
     js = all_js()
-    assert "/virtual" in js and "btn-normalize" in js
+    assert "/virtual" in js and "normalize()" in js and "virtual-card" in js
     assert "shown.virtual" in js  # marcar sensação na volta virtual não faz nada
     assert "T.votes(" in js and "T.virtualNote(" in js
 
@@ -391,8 +391,8 @@ def test_ok_button_is_a_real_mark_that_stays_pressed():
 def test_page_shows_the_setup_of_the_session_and_the_excluded_laps():
     html = (WEB / "index.html").read_text("utf-8")
     js = all_js()
-    assert 'id="session-setups"' in html
-    assert "setup_laps" in js and "renderSessionSetups" in js
+    assert 'id="session-setups"' not in html  # o setup de cada volta agora é o cabeçalho do grupo na lista
+    assert "setup_laps" in js and "groupLaps(" in js and "lap-group-head" in js
     assert "excluded_laps" in js and "T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)" in js
 
 
@@ -421,13 +421,13 @@ def test_compare_page_shows_the_kerb_table_only_with_checks():
 def test_invalid_laps_are_one_compact_red_line_without_a_time():
     js = all_js()
     css = all_css()
-    assert 'class: "lap-bad"' in js and "li.invalid" in css and ".lap-bad" in css
-    assert "var(--bad)" in css.split("li.invalid", 1)[1].split("}", 1)[0]
+    assert 'class: "lap-bad"' in js and ".lap-off" in css and ".lap-bad" in css
+    assert "var(--bad)" in _rule(css, ".lap-off")
 
 
-def test_lap_setup_label_is_shown_only_when_the_session_has_several_setups():
-    js = all_js()
-    assert "severalSetups" in js
+def test_lap_setup_name_is_the_group_header_and_unknown_setups_are_named():
+    body = _js_function(all_js(), "function groupSection")
+    assert "g.label ?? T.setupUnknown" in body and "T.lapsCount(" in body
 
 
 def test_map_column_follows_the_map_and_the_map_is_centered():
@@ -445,8 +445,9 @@ def test_map_column_follows_the_map_and_the_map_is_centered():
 
 def test_lap_setup_name_is_a_small_subtitle_on_its_own_line():
     css = all_css()
-    rule = css.split("#laps .sub {", 1)[1].split("}", 1)[0]
-    assert "display: block" in rule and "font-size: var(--fs-xs)" in rule
+    # o nome do setup é o cabeçalho do grupo, pequeno e numa linha só
+    rule = _rule(css, ".lap-group-name")
+    assert "text-overflow: ellipsis" in rule and "font-size: var(--fs-sm)" in rule
 
 
 def test_columns_by_width_band():
@@ -470,14 +471,14 @@ def test_versions_tab_opens_on_compare():
     assert 'setTab("versoes")' in js and '$("#versions")' not in js
 
 
-def test_best_lap_is_marked_and_valid_only_filter_exists():
+def test_best_lap_is_marked_and_invalid_laps_are_collapsed():
     html = (WEB / "index.html").read_text("utf-8")
     js = all_js()
     css = all_css()
-    assert 'id="only-valid"' in html and "onlyValid" in js
-    assert "bestLap" in js and "li.best" in css
-    # a melhor volta ignora as excluídas e as inválidas
-    assert "l.valid" in js.split("const timed", 1)[1].split("const shown", 1)[0]
+    assert 'id="only-valid"' not in html and "onlyValid" not in js  # as inválidas ficam na linha recolhida
+    assert "bestLap" in js and ".lap-row.best" in css
+    # a melhor volta ignora as excluídas e as inválidas: só as válidas entram nos grupos
+    assert "const valid = laps.filter((l) => l.valid)" in read("js/helpers.js")
 
 
 def test_status_bar_shows_car_track_and_setup_when_not_recording():
@@ -860,3 +861,16 @@ def test_toast_action():
     src = read("js/ui/toast.js")
     body = src[src.index("export function toast"):]
     assert "opts.action" in body and ".run(" in body
+
+
+def test_laps_list_structure():
+    html = read("index.html")
+    js = all_js()
+    css = all_css()
+    # o #session-select sai na Task 4 (seletor de sessão em cartões)
+    for gone in ("only-valid", "btn-normalize", "session-setups"):
+        assert f'id="{gone}"' not in html, gone
+    assert "onlyValid" not in js and "virtualShown" not in js
+    rule = _rule(css, ".lap-row .lap-x")
+    assert "opacity: 0" in rule or "visibility: hidden" in rule
+    assert ":hover" in css and ".lap-row:hover .lap-x" in css and ".lap-row:focus-within .lap-x" in css

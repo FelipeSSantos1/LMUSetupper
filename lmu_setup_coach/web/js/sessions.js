@@ -1,4 +1,4 @@
-import { pickDefaultSession } from "./helpers.js";
+import { pickDefaultSession, groupLaps } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { fmtWhen } from "./format.js";
 import { state } from "./state.js";
@@ -19,18 +19,6 @@ export function setupSummary(session) {
   return s.length === 1 ? (s[0].label ?? T.setupUnknown) : T.setupsMany(s.length);
 }
 
-export function renderSessionSetups() {
-  renderContext();
-  const cur = state.sessions.find((x) => x.id === state.sessionId);
-  const items = cur?.setup_laps ?? [];
-  $("#session-setups").replaceChildren(
-    h("span", { class: "muted" }, T.sessionSetups),
-    ...(items.length
-      ? items.map((s) => h("div", { class: "setup-line" }, T.setupLine(s.label ?? T.setupUnknown, s.laps)))
-      : [h("div", { class: "setup-line muted" }, T.none)]),
-  );
-}
-
 export async function loadSessions() {
   state.sessions = await api("GET", "/api/sessions");
   const select = $("#session-select");
@@ -42,26 +30,23 @@ export async function loadSessions() {
     state.sessionId = null;
     state.overview = null;
     resetChat();
-    renderSessionSetups();
+    renderContext();
     renderAll();
-    $("#laps").replaceChildren(h("li", { class: "invalid" }, T.noSessions));
+    $("#laps").replaceChildren(h("p", { class: "muted laps-empty" }, T.noSessions));
     return;
   }
   if (!state.sessions.some((x) => x.id === state.sessionId)) {
     state.sessionId = pickDefaultSession(state.sessions).id;
     state.virtual = false;
-    state.virtualShown = false;
     resetChat();
   }
   select.value = state.sessionId;
-  renderSessionSetups();
+  renderContext();
   await loadSession();
 }
 
 export function bestLap(overview) {
-  const valid = overview.laps.filter((l) => l.valid && l.lap_time != null);
-  if (!valid.length) return null;
-  return valid.reduce((a, b) => (b.lap_time < a.lap_time ? b : a)).lap;
+  return groupLaps(overview.laps).best;
 }
 
 export async function loadSession() {
@@ -88,8 +73,7 @@ export async function loadLap(my = state.seq) {
     } catch (e) {  // ex.: voltas excluídas demais: a virtual deixa de existir
       if (my !== state.seq) return;
       state.virtual = false;
-      state.virtualShown = false;
-      toast(e.message);
+        toast(e.message);
     }
   }
   if (state.lap == null) state.detail = null;
@@ -102,7 +86,6 @@ export async function loadLap(my = state.seq) {
 }
 
 export function renderAll() {
-  $("#btn-normalize").disabled = !state.overview || state.overview.laps.filter((l) => l.valid).length < 2;
   syncSuggestButtons();
   renderLaps();
   renderMinimap();

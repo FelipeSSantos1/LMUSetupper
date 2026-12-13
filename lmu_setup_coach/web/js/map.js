@@ -7,6 +7,9 @@ import { withBusy } from "./ui/busy.js";
 import { loadSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
+import { lapTitle } from "./helpers.js";
+import { bestLap } from "./sessions.js";
+import { renderLapPicker } from "./layout.js";
 
 export function worstSide(corner) {
   // Fase com o maior desvio fora da zona; sem zona o lado é desconhecido.
@@ -26,11 +29,16 @@ export function hasFeeling(corner) {
 export function renderSummary() {
   const box = $("#lap-summary");
   const d = state.detail;
+  const title = lapTitle(d, state.overview ? bestLap(state.overview) : null, { noLapTitle: T.noLapTitle, summaryVirtual: T.summaryVirtual, summaryLap: T.summaryLap, fmtTime });
+  renderLapPicker(title.text);
   if (!d) { box.replaceChildren(); return; }
-  const title = d.virtual ? T.summaryVirtual(d.laps.length) : T.summaryLap(d.lap, fmtTime(d.lap_time));
   const sides = { understeer: 0, oversteer: 0, neutro: 0, none: 0 };
   for (const c of d.corners) sides[worstSide(c)] += 1;
-  const parts = [h("div", { class: "summary-title" }, title)];
+  const head = h("div", { class: "summary-head" },
+    h("span", { class: "summary-title" },
+      ...(d.virtual ? [title.text] : [`${T.lapLabel(d.lap)} · `, h("span", { class: "mono" }, fmtTime(d.lap_time))])),
+    title.best ? h("span", { class: "badge badge-best" }, T.bestOfSession) : null);
+  const parts = [head];
   if (d.setup_label) parts.push(h("div", { class: "summary-counts" }, d.setup_label));
   parts.push(h("div", { class: "summary-counts" },
     sides.none === d.corners.length ? T.summaryNoZone : T.summaryCounts(sides.understeer, sides.oversteer, sides.neutro)));

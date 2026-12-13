@@ -14,3 +14,10 @@ export function fmtWhen(iso) {
   const d = new Date(iso);
   return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
+
+// Diferença para a melhor volta: "--" sem tempo, "0.000" na melhor, "+0.270" nas outras.
+export function fmtDelta(delta) {
+  if (delta == null) return "--";
+  if (delta === 0) return "0.000";
+  return `+${delta.toFixed(3)}`;
+}

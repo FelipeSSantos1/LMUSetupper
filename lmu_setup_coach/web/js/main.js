@@ -2,8 +2,8 @@ import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { renderStatus, connectEvents } from "./status.js";
-import { renderSessionSetups, loadSessions, loadSession } from "./sessions.js";
-import { renderLaps, normalize } from "./laps.js";
+import { loadSessions, loadSession } from "./sessions.js";
+import { renderContext } from "./status.js";
 import { setupCalibration } from "./map.js";
 import { runSuggest, renderSuggestions, syncSuggestButtons } from "./suggestions.js";
 import { resetChat } from "./chat.js";
@@ -24,10 +24,9 @@ export function init() {
   syncSuggestButtons();
   $("#session-select").addEventListener("change", (e) => guarded(async () => {
     state.sessionId = e.target.value;
-    renderSessionSetups();
+    renderContext();
     state.lap = null;
     state.virtual = false;
-    state.virtualShown = false;
     state.corner = null;
     state.suggestion = null;
     state.baseChoice = null;
@@ -44,9 +43,6 @@ export function init() {
   setupLayout();
   setupLapPicker();
   renderSuggestions();
-  $("#btn-normalize").title = T.normalizeHelp;
-  $("#btn-normalize").addEventListener("click", () => normalize());
-  $("#only-valid").addEventListener("change", (e) => { state.onlyValid = e.currentTarget.checked; renderLaps(); });
   $("#btn-suggest").addEventListener("click", () => runSuggest());
   $("#btn-suggest-ai").addEventListener("click", () => runSuggest(null, "ia"));
   // a pílula só abre o popover quando há ajuda a mostrar (LMU não encontrado)

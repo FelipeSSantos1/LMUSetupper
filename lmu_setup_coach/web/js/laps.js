@@ -1,5 +1,7 @@
 import { $, h } from "./dom.js";
-import { fmtTime } from "./format.js";
+import { fmtTime, fmtDelta } from "./format.js";
+import { groupLaps } from "./helpers.js";
+import { closeLapMenu } from "./layout.js";
 import { state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
@@ -10,63 +12,85 @@ export function renderLaps() {
   const list = $("#laps");
   const warnings = $("#warnings");
   if (!ov) { list.replaceChildren(); warnings.replaceChildren(); return; }
-  const virtualItem = state.virtualShown ? [virtualEntry()] : [];
-  // O nome do setup só aparece por volta quando a sessão teve mais de um (senão ele já está acima da lista).
-  const severalSetups = new Set(ov.laps.filter((l) => l.valid).map((l) => l.setup_label ?? "")).size > 1;
-  const timed = ov.laps.filter((l) => l.valid && l.lap_time != null);
-  const bestLap = timed.length ? timed.reduce((a, b) => (b.lap_time < a.lap_time ? b : a)).lap : null;
-  const shown = state.onlyValid ? ov.laps.filter((l) => l.valid) : ov.laps;
-  list.replaceChildren(...virtualItem, ...shown.map((l) => {
-    const reason = l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid);
-    const li = h("li", {
-      class: l.valid ? (l.lap === bestLap ? "best" : "") : "invalid",
-      title: l.lap === bestLap ? T.bestLap : null,
-      "aria-selected": String(l.lap === state.lap && !state.virtual),
-      tabindex: l.valid ? "0" : null,
-    },
-    ...(l.valid
-      ? [h("span", { class: "time mono" }, `${T.lapLabel(l.lap)} · ${fmtTime(l.lap_time)}`),
-        severalSetups ? h("span", { class: "sub" }, l.setup_label ?? T.setupUnknown) : null]
-      : [h("span", { class: "lap-bad", title: reason }, `${T.lapLabel(l.lap)} · ${reason}`)]));
-    if (l.valid) {
-      li.append(h("button", {
-        type: "button", class: "lap-x", title: T.excludeLap(l.lap), "aria-label": T.excludeLap(l.lap),
-        onclick: (e) => { e.stopPropagation(); setLapExcluded(l.lap, true); },
-        onkeydown: (e) => e.stopPropagation(),
-      }, T.excludeGlyph));
-    } else if (l.excluded) {
-      li.append(h("button", {
-        type: "button", class: "lap-restore", "aria-label": T.restoreLap(l.lap),
-        onclick: () => setLapExcluded(l.lap, false),
-      }, T.restoreLap(l.lap)));
-    }
-    if (l.valid) {
-      const pick = () => guarded(async () => { state.lap = l.lap; state.virtual = false; await loadLap(++state.seq); });
-      li.addEventListener("click", pick);
-      li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
-    }
-    return li;
-  }));
+  const { groups, hidden } = groupLaps(ov.laps);
+  const validCount = groups.reduce((n, g) => n + g.laps.length, 0);
+  list.replaceChildren(
+    virtualCard(validCount),
+    ...groups.map(groupSection),
+    ...(hidden.length ? [hiddenSection(hidden)] : []),
+  );
   warnings.replaceChildren(...ov.warnings.map((w) => h("li", {}, w)));
 }
 
-export function virtualEntry() {
-  const n = state.detail?.virtual ? state.detail.laps.length : null;
-  const pick = () => guarded(async () => { state.virtual = true; await loadLap(++state.seq); });
-  const li = h("li", { class: "virtual", "aria-selected": String(state.virtual), tabindex: "0" },
-    h("span", { class: "time mono" }, T.virtualLap),
-    h("span", { class: "sub" }, n == null ? "" : T.virtualSub(n, state.detail.setup_label)));
-  li.addEventListener("click", pick);
-  li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+function pickLap(lap) {
+  closeLapMenu();
+  return guarded(async () => { state.lap = lap; state.virtual = false; await loadLap(++state.seq); });
+}
+
+function virtualCard(validCount) {
+  const ok = validCount >= 2;
+  const card = h("button", {
+    type: "button", class: "card virtual-card",
+    "aria-pressed": String(state.virtual),
+    disabled: !ok,
+    title: ok ? T.normalizeHelp : null,
+    "data-tip": ok ? null : T.normalizeNeed2,
+    onclick: () => { closeLapMenu(); normalize(); },
+  },
+  h("span", { class: "virtual-title" }, T.virtualLap),
+  h("span", { class: "virtual-sub" }, T.virtualCard(validCount)));
+  return card;
+}
+
+function groupSection(g) {
+  return h("section", { class: "lap-group" },
+    h("div", { class: "lap-group-head" },
+      h("span", { class: "lap-group-name", title: g.label ?? T.setupUnknown }, g.label ?? T.setupUnknown),
+      h("span", { class: "lap-group-count" }, T.lapsCount(g.laps.length))),
+    h("ul", { class: "lap-rows" }, ...g.laps.map(lapRow)));
+}
+
+function lapRow(r) {
+  const li = h("li", {
+    class: `lap-row${r.best ? " best" : ""}`,
+    title: r.best ? T.bestLap : null,
+    "aria-selected": String(r.lap === state.lap && !state.virtual),
+    tabindex: "0",
+  },
+  h("span", { class: "lap-name" }, T.lapLabel(r.lap)),
+  h("span", { class: "lap-time mono" }, fmtTime(r.lapTime)),
+  h("span", { class: "lap-delta mono" }, r.best ? T.bestShort : fmtDelta(r.delta)),
+  h("span", { class: "lap-bar", "aria-hidden": "true" },
+    r.ratio == null || r.best ? null : h("span", { class: "lap-bar-fill", style: `width: ${Math.round(r.ratio * 100)}%` })),
+  h("button", {
+    type: "button", class: "lap-x", title: T.excludeLap(r.lap), "aria-label": T.excludeLap(r.lap),
+    onclick: (e) => { e.stopPropagation(); setLapExcluded(r.lap, true); },
+    onkeydown: (e) => e.stopPropagation(),
+  }, T.excludeGlyph));
+  li.addEventListener("click", () => pickLap(r.lap));
+  li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickLap(r.lap); } });
   return li;
+}
+
+function hiddenSection(hidden) {
+  return h("details", { class: "laps-hidden" },
+    h("summary", {}, T.lapsHidden(hidden.length)),
+    h("ul", { class: "lap-rows" }, ...hidden.map((l) => {
+      const reason = l.invalid_reason ?? (l.lap_time == null ? T.lapIncomplete : T.lapInvalid);
+      return h("li", { class: "lap-off" },
+        h("span", { class: "lap-bad", title: reason }, `${T.lapLabel(l.lap)} · ${reason}`),
+        l.excluded ? h("button", {
+          type: "button", class: "lap-restore", "aria-label": T.restoreLap(l.lap),
+          onclick: () => setLapExcluded(l.lap, false),
+        }, T.restoreLap(l.lap)) : null);
+    })));
 }
 
 export async function normalize() {
   if (!state.sessionId) return;
   state.virtual = true;
-  state.virtualShown = true;
   await guarded(async () => { await loadLap(++state.seq); });
-  if (!state.virtual) renderLaps();  // não deu (menos de 2 voltas): a entrada some
+  if (!state.virtual) renderLaps();  // não deu (menos de 2 voltas): volta a seleção para a volta real
 }
 
 export async function setLapExcluded(lap, excluded) {

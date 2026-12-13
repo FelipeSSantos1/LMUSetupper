@@ -73,3 +73,43 @@ export function tabLabels({ corner, proposals, versions }, t) {
     versoes: versions == null ? t.tabVersions : t.tabVersionsN(versions),
   };
 }
+
+// Lista de voltas: só as válidas entram nos grupos (um por setup, na ordem da primeira aparição); as outras vão para `hidden`.
+// `best` é a volta válida de menor tempo (empate: a de menor número); `delta` e `ratio` são em relação a ela.
+export function groupLaps(laps) {
+  const valid = laps.filter((l) => l.valid);
+  const hidden = laps.filter((l) => !l.valid);
+  let best = null;
+  for (const l of valid) {
+    if (l.lap_time == null) continue;
+    if (best === null || l.lap_time < best.lap_time || (l.lap_time === best.lap_time && l.lap < best.lap)) best = l;
+  }
+  const deltas = valid.filter((l) => l.lap_time != null && best).map((l) => l.lap_time - best.lap_time);
+  const worst = deltas.length ? Math.max(...deltas) : 0;
+  const groups = [];
+  const byId = new Map();
+  for (const l of valid) {
+    const id = l.setup_id ?? null;
+    if (!byId.has(id)) {
+      const g = { setupId: id, label: id == null ? null : (l.setup_label ?? null), laps: [] };
+      byId.set(id, g);
+      groups.push(g);
+    }
+    const timed = l.lap_time != null;
+    const delta = timed ? l.lap_time - best.lap_time : null;
+    byId.get(id).laps.push({
+      lap: l.lap, lapTime: l.lap_time, delta,
+      ratio: timed ? (worst > 0 ? delta / worst : 0) : null,
+      best: best !== null && l.lap === best.lap,
+    });
+  }
+  for (const g of groups) g.laps.sort((a, b) => a.lap - b.lap);
+  return { best: best ? best.lap : null, groups, hidden };
+}
+
+// Título da volta aberta (cabeçalho do mapa e botão do menu de voltas). `t.fmtTime` formata o tempo.
+export function lapTitle(detail, best, t) {
+  if (!detail) return { text: t.noLapTitle, best: false };
+  if (detail.virtual) return { text: t.summaryVirtual(detail.laps.length), best: false };
+  return { text: t.summaryLap(detail.lap, t.fmtTime(detail.lap_time)), best: detail.lap === best };
+}
