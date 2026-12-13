@@ -144,7 +144,10 @@ export async function setLapExcluded(lap, excluded, sid = state.sessionId) {
     toast(excluded ? T.lapExcluded(lap) : T.lapRestored(lap), excluded
       ? { kind: "info", action: { label: T.undo, run: () => setLapExcluded(lap, false, sid) } }
       : { kind: "info" });
-    if (sid === state.sessionId) await guarded(() => loadSession());
+    if (sid === state.sessionId) {
+      await guarded(() => loadSession());
+      if (!excluded && sid === state.sessionId) ($(`#laps [data-lap="${lap}"]`) ?? $("#laps"))?.focus();  // o Desfazer removeu o botão que tinha o foco
+    }
   } catch (e) {
     toast(e.message);
   }

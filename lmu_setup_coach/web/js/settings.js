@@ -157,6 +157,8 @@ export function setupSettings() {
       const fields = s.keys.map((k) => SETTINGS_FIELDS.find((f) => f.key === k)).filter(Boolean);
       if (fields.length) $(`#settings-panel-${s.id}`).replaceChildren(...fields.map((f) => settingField(f, values[f.key])));
     }
+    for (const el of dialog.querySelectorAll("small.error")) el.textContent = "";  // erros de uma abertura anterior não voltam
+    $("#settings-error").textContent = "";
     $("#settings-error").hidden = true;
     await loadAiSection();
     showSettingsSection(SETTINGS_SECTIONS[0].id);

@@ -303,7 +303,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .field .error:empty { display: none; }
 .field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .input-unit { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-sm); transition: border-color var(--dur); }
-.input-unit:focus-within { border-color: var(--accent); }
+.input-unit:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
 .field .input-unit input { flex: 1; min-width: 0; border: 0; background: transparent; }
 .field .input-unit input:focus-visible { outline: none; }
 .input-unit .unit { padding: 0 var(--sp-2); color: var(--text-muted); font-size: var(--fs-sm); }

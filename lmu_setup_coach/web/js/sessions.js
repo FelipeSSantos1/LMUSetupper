@@ -151,6 +151,7 @@ export async function selectSession(id) {
 export async function loadSessions() {
   state.sessions = await api("GET", "/api/sessions");
   if (!state.sessions.length) {
+    ++state.seq;  // uma carga em andamento da sessão excluída não pode mais escrever nem desenhar
     state.sessionId = null;
     state.overview = null;
     resetChat();

@@ -122,7 +122,7 @@ let head = null;
 function chatHead() {
   if (head) return head;
   const trigger = h("button", {
-    id: "btn-chat-menu", type: "button", class: "btn btn-ghost", "aria-haspopup": "true", "aria-label": T.chatMenu, title: T.chatMenu,
+    id: "btn-chat-menu", type: "button", class: "btn btn-ghost", "aria-label": T.chatMenu, title: T.chatMenu,
   }, icon("ellipsis"));
   const close = () => { menu.hidden = true; trigger.setAttribute("aria-expanded", "false"); };
   const itemNew = h("button", { id: "btn-chat-new", type: "button", class: "menu-item", onclick: () => { close(); trigger.focus(); newChat(); } }, T.chatNew);

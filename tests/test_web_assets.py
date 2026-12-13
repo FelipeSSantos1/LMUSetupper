@@ -1314,3 +1314,37 @@ def test_corner_panel_does_not_redraw_tabs_twice():
     js = (WEB / "js" / "corner.js").read_text("utf-8")
     assert "renderTabs" not in _js_function(js, "export function renderPanel")
     assert "renderTabs()" in _js_function((WEB / "js" / "sessions.js").read_text("utf-8"), "function clearStaleView")
+
+
+def test_global_keys_skip_open_popovers_and_chat_menu_is_a_disclosure():
+    main = read("js/main.js")
+    assert "ownsKeys(e.target)" in main
+    assert "OWN_KEYS_SELECTOR" in read("js/keys.js") and ".popover" in read("js/keys.js")
+    assert "aria-haspopup" not in read("js/chat.js")
+
+
+def test_settings_clear_stale_errors_on_open():
+    js = read("js/settings.js")
+    opened = js[js.index('$("#btn-settings").addEventListener'):js.index("dialog.showModal()")]
+    assert 'querySelectorAll("small.error")' in opened and '$("#settings-error").textContent = ""' in opened
+
+
+def test_unit_fields_show_the_accent_outline_on_focus():
+    css = read("css/screens.css")
+    m = re.search(r"\.input-unit:focus-within\s*\{([^}]*)\}", css)
+    assert m and "outline: 2px solid var(--accent)" in m.group(1) and "outline-offset: 1px" in m.group(1)
+
+
+def test_no_sessions_branch_invalidates_loads_in_flight():
+    js = read("js/sessions.js")
+    body = js[js.index("if (!state.sessions.length)"):js.index("state.sessionsEmpty = false")]
+    assert "++state.seq" in body and body.index("++state.seq") < body.index("state.sessionId = null")
+
+
+def test_undo_and_toast_close_keep_focus_in_the_page():
+    laps = _js_function(read("js/laps.js"), "export async function setLapExcluded")
+    assert '#laps [data-lap="${lap}"]' in laps and '$("#laps")' in laps and "!excluded" in laps
+    assert 'id="laps" tabindex="-1"' in read("index.html")
+    toast = read("js/ui/toast.js")
+    assert "el.contains(document.activeElement)" in toast
+    assert 'classList.contains("leaving")' in toast.split("export function toast")[1]

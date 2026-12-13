@@ -13,6 +13,13 @@ export function shouldHandleKey(target, modalOpen) {
   return true;
 }
 
+// Quem já usa ↑/↓ e dígitos por conta própria: tablist, menu de sessão, controles deslizantes, qualquer popover/menu/diálogo
+// aberto e o botão que o abriu (aria-expanded="true"). Os atalhos globais ficam de fora.
+export const OWN_KEYS_SELECTOR = '[role="tablist"], #session-menu, [role="slider"], .popover, [role="menu"], [role="dialog"], [aria-expanded="true"]';
+export function ownsKeys(target) {
+  return !!target?.closest?.(OWN_KEYS_SELECTOR);
+}
+
 // Próxima/anterior na ordem da lista; para nas pontas. Sem atual (ou atual fora da lista) começa por uma ponta.
 export function adjacentLap(order, current, dir) {
   if (!order.length) return null;

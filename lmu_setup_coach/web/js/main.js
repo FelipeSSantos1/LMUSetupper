@@ -4,7 +4,7 @@ import { renderStatus, connectEvents } from "./status.js";
 import { loadSessions, setupSessionMenu } from "./sessions.js";
 import { setupCalibration, selectCorner, cornerNumbers } from "./map.js";
 import { stepLap } from "./laps.js";
-import { shouldHandleKey, digitPlan } from "./keys.js";
+import { shouldHandleKey, digitPlan, ownsKeys } from "./keys.js";
 import { state } from "./state.js";
 import { runSuggest, renderSuggestions, syncSuggestButtons } from "./suggestions.js";
 import { bindPopover } from "./ui/popover.js";
@@ -23,8 +23,8 @@ function setupKeys() {
     const digit = /^[0-9]$/.test(e.key) ? e.key : null;
     if (!arrow && digit == null) return;
     if (!shouldHandleKey(e.target, modalOpen())) return;
-    // tablist, menu de sessão e controles deslizantes têm as setas por conta própria
-    if (e.target.closest?.('[role="tablist"], #session-menu, [role="slider"]')) return;
+    // tablist, menus, popovers, diálogos e controles deslizantes têm as setas por conta própria
+    if (ownsKeys(e.target)) return;
     if (arrow) {
       e.preventDefault();
       guarded(() => stepLap(arrow));

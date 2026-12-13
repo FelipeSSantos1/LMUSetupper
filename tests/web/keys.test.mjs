@@ -54,3 +54,13 @@ test("digitPlan: espera, seleciona ou nada", async () => {
   assert.equal(digitPlan(null, "7", 0, [1, 2, 3]).select, null);
   assert.equal(digitPlan({ digits: "1", at: 0 }, "5", 100, wg).select, null);
 });
+
+test("ownsKeys: popover, menu, diálogo e gatilho aberto ficam com as próprias teclas", async () => {
+  const { ownsKeys, OWN_KEYS_SELECTOR } = await import("../../lmu_setup_coach/web/js/keys.js");
+  for (const part of [".popover", '[role="menu"]', '[role="dialog"]', '[aria-expanded="true"]', "#session-menu", '[role="tablist"]', '[role="slider"]'])
+    assert.ok(OWN_KEYS_SELECTOR.includes(part), part);
+  assert.equal(ownsKeys({ closest: (sel) => (sel === OWN_KEYS_SELECTOR ? {} : null) }), true);
+  assert.equal(ownsKeys({ closest: () => null }), false);
+  assert.equal(ownsKeys(null), false);
+  assert.equal(ownsKeys({}), false);
+});
