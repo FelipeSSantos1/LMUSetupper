@@ -43,11 +43,18 @@ class Geometry:
     maximized: bool
 
 
+def _is_int(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
 def load_window_state(app_dir: Path) -> WindowState | None:
     try:
         d = json.loads((Path(app_dir) / FILE_NAME).read_text("utf-8"))
-        return WindowState(bool(d["maximized"]), int(d["x"]), int(d["y"]), int(d["width"]), int(d["height"]))
-    except (OSError, ValueError, KeyError, TypeError):
+        vals = [d["x"], d["y"], d["width"], d["height"]]
+        if not isinstance(d["maximized"], bool) or not all(_is_int(v) for v in vals):
+            return None
+        return WindowState(d["maximized"], *vals)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return None
 
 
@@ -88,23 +95,31 @@ class WindowTracker:
 
     def __init__(self, start: Geometry) -> None:
         self._maximized = start.maximized
+        self._minimized = False
         self._x = start.x if start.x is not None else 0
         self._y = start.y if start.y is not None else 0
         self._w = start.width
         self._h = start.height
 
     def on_moved(self, x: int, y: int) -> None:
-        if x <= MINIMIZED_POS or y <= MINIMIZED_POS:
+        if self._minimized or x <= MINIMIZED_POS or y <= MINIMIZED_POS:
             return
         self._x, self._y = x, y
 
     def on_resized(self, width: int, height: int) -> None:
+        if self._minimized:
+            return
         self._w, self._h = width, height
 
+    def on_minimized(self) -> None:
+        self._minimized = True
+
     def on_maximized(self) -> None:
+        self._minimized = False
         self._maximized = True
 
     def on_restored(self) -> None:
+        self._minimized = False
         self._maximized = False
 
     def state(self) -> WindowState:

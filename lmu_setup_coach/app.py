@@ -83,7 +83,10 @@ def build(
 def _open_webview(url: str, app_dir: Path) -> None:
     import webview
 
-    screens = [Screen(s.x, s.y, s.width, s.height) for s in webview.screens]
+    try:
+        screens = [Screen(s.x, s.y, s.width, s.height) for s in webview.screens]
+    except Exception:  # noqa: BLE001 - sem a lista de monitores a janela ainda abre
+        screens = []
     g = initial_geometry(load_window_state(app_dir), screens)
     win = webview.create_window(
         WINDOW_TITLE, url, x=g.x, y=g.y, width=g.width, height=g.height,
@@ -92,6 +95,7 @@ def _open_webview(url: str, app_dir: Path) -> None:
     tracker = WindowTracker(g)
     win.events.moved += tracker.on_moved
     win.events.resized += tracker.on_resized
+    win.events.minimized += tracker.on_minimized
     win.events.maximized += tracker.on_maximized
     win.events.restored += tracker.on_restored
 

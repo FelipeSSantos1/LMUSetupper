@@ -53,3 +53,32 @@ def test_state_file_roundtrip_and_corruption(tmp_path):
     assert load_window_state(tmp_path) == WindowState(False, 1, 2, 1000, 700)
     (tmp_path / "window.json").write_text("{x", "utf-8")
     assert load_window_state(tmp_path) is None
+
+
+def test_tracker_keeps_real_size_while_minimized():
+    t = WindowTracker(Geometry(192, 108, 2176, 1224, True))
+    t.on_restored(); t.on_moved(10, 20); t.on_resized(1000, 700)
+    t.on_minimized(); t.on_resized(160, 28); t.on_moved(5, 5)
+    assert t.state() == WindowState(False, 10, 20, 1000, 700)
+    t.on_restored(); t.on_resized(1000, 700)
+    assert t.state() == WindowState(False, 10, 20, 1000, 700)
+    t.on_minimized(); t.on_maximized(); t.on_resized(2560, 1440)
+    assert t.state().width == 2560
+
+
+import json
+
+import pytest
+
+
+@pytest.mark.parametrize("text", [
+    '{"maximized": false, "x": Infinity, "y": 1, "width": 1000, "height": 700}',
+    '{"maximized": "false", "x": 1, "y": 1, "width": 1000, "height": 700}',
+    '{"maximized": false, "x": "12", "y": 1, "width": 1000, "height": 700}',
+    '{"maximized": false, "x": 1.5, "y": 1, "width": 1000, "height": 700}',
+    '{"maximized": false, "x": true, "y": 1, "width": 1000, "height": 700}',
+    '[1, 2]',
+])
+def test_invalid_state_file_is_ignored(tmp_path, text):
+    (tmp_path / "window.json").write_text(text, "utf-8")
+    assert load_window_state(tmp_path) is None
