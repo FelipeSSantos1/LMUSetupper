@@ -5,7 +5,7 @@ import { renderStatus, connectEvents } from "./status.js";
 import { renderSessionSetups, loadSessions, loadSession } from "./sessions.js";
 import { renderLaps, normalize } from "./laps.js";
 import { setupCalibration } from "./map.js";
-import { runSuggest, renderSuggestions } from "./suggestions.js";
+import { runSuggest, renderSuggestions, syncSuggestButtons } from "./suggestions.js";
 import { resetChat } from "./chat.js";
 import { renderVersions } from "./versions.js";
 import { bindPopover } from "./ui/popover.js";
@@ -16,6 +16,10 @@ export function init() {
   document.title = T.appTitle;
   $("#btn-settings").setAttribute("aria-label", T.settings);
   $("#btn-settings").dataset.tip = T.settings;
+  // abaixo de 1100 px o rótulo some e só o ícone fica: o nome continua no aria-label e na dica
+  $("#btn-suggest").setAttribute("aria-label", T.suggestGo);
+  $("#btn-suggest-ai").setAttribute("aria-label", T.suggestAi);
+  syncSuggestButtons();
   $("#session-select").addEventListener("change", (e) => guarded(async () => {
     state.sessionId = e.target.value;
     renderSessionSetups();

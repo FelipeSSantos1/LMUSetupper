@@ -245,6 +245,21 @@ def test_suggest_button_does_not_pass_the_click_event_as_base():
     assert 'addEventListener("click", () => runSuggest())' in js
 
 
+def test_suggest_buttons_go_through_one_rule():
+    html, js = read("index.html"), all_js()
+    # começam desligados: só liberam quando a sessão aberta tem volta válida
+    for bid in ("btn-suggest", "btn-suggest-ai"):
+        assert re.search(r'<button id="%s"[^>]*\bdisabled\b' % bid, html), bid
+    sync = _js_function(js, "function syncSuggestButtons")
+    assert "suggestButtonsState(" in sync and "aria-busy" in sync
+    run = _js_function(js, "async function runSuggest")
+    assert ".disabled = false" not in run and "disabled = true" not in run
+    # a última chamada vem depois do withBusy, cujo finally liga o botão de novo
+    assert run.rindex("syncSuggestButtons()") > run.rindex("});")
+    render = _js_function(js, "function renderAll")
+    assert "syncSuggestButtons()" in render and "needValidLap" not in render and ".disabled = noLap" not in render
+
+
 # ---------- IA (Plano 5, Tarefa 6) ----------
 
 

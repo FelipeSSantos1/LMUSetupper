@@ -40,3 +40,9 @@ export function connectionView(status, t) {
     default: return { tone: "idle", text: t.connStopped, help: false };
   }
 }
+
+// Botões de sugestão da barra: desligados sem volta válida ou com uma sugestão em andamento
+// (um segundo pedido ao mesmo tempo sobrescreveria o primeiro). A dica explica o motivo ou dá o nome.
+export function suggestButtonsState({ noLap, busy }, tips) {
+  return { disabled: noLap || busy, tip: noLap ? tips.needLap : tips.name };
+}

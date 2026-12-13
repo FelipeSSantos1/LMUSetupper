@@ -10,6 +10,7 @@ import { renderMinimap, renderZone } from "./map.js";
 import { renderPanel } from "./corner.js";
 import { resetChat, loadChat } from "./chat.js";
 import { loadVersions } from "./versions.js";
+import { syncSuggestButtons } from "./suggestions.js";
 
 export function setupSummary(session) {
   const s = session.setup_laps ?? [];
@@ -100,13 +101,8 @@ export async function loadLap(my = state.seq) {
 }
 
 export function renderAll() {
-  const noLap = !state.overview || state.lap == null;
   $("#btn-normalize").disabled = !state.overview || state.overview.laps.filter((l) => l.valid).length < 2;
-  for (const id of ["#btn-suggest", "#btn-suggest-ai"]) {
-    const b = $(id);
-    b.disabled = noLap;
-    if (noLap) b.dataset.tip = T.needValidLap; else delete b.dataset.tip;
-  }
+  syncSuggestButtons();
   renderLaps();
   renderMinimap();
   renderZone();

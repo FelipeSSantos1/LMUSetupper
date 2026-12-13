@@ -1,4 +1,4 @@
-import { cornerRefLabel } from "./helpers.js";
+import { cornerRefLabel, suggestButtonsState } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
@@ -6,14 +6,27 @@ import { toast } from "./ui/toast.js";
 import { withBusy } from "./ui/busy.js";
 import { selectCornerByRef } from "./corner.js";
 
+const SUGGEST_BUTTONS = [["#btn-suggest", "suggestGo"], ["#btn-suggest-ai", "suggestAi"]];
+
+// Único lugar que liga/desliga os dois botões de sugestão da barra.
+export function syncSuggestButtons() {
+  const noLap = !state.overview || state.lap == null;
+  const busy = SUGGEST_BUTTONS.some(([id]) => $(id).getAttribute("aria-busy") === "true");
+  for (const [id, key] of SUGGEST_BUTTONS) {
+    const b = $(id);
+    const s = suggestButtonsState({ noLap, busy }, { name: T[key], needLap: T.needValidLap });
+    b.disabled = s.disabled;
+    b.dataset.tip = s.tip;
+  }
+}
+
 export async function runSuggest(base = null, mode = "regras") {
   if (!state.sessionId) return;
   const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
   await withBusy(btn, async () => {
     const sid = state.sessionId;
-    const buttons = [$("#btn-suggest"), $("#btn-suggest-ai")];
     state.suggestMode = mode;
-    for (const b of buttons) b.disabled = true;
+    syncSuggestButtons();  // o outro botão também fica desligado enquanto este trabalha
     // o texto vai só no rótulo: o ícone do botão fica
     $(`${mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest"} .label`).textContent = mode === "ia" ? T.suggestingAi : T.suggesting;
     try {
@@ -31,11 +44,11 @@ export async function runSuggest(base = null, mode = "regras") {
       if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
       else toast(e.message);
     } finally {
-      for (const b of buttons) b.disabled = false;
       $("#btn-suggest .label").textContent = T.suggestGo;
       $("#btn-suggest-ai .label").textContent = T.suggestAi;
     }
   });
+  syncSuggestButtons();  // depois do finally do withBusy: vale a sessão aberta agora
 }
 
 export async function offerBaseChoice(sid, message) {
