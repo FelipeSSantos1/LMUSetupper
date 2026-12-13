@@ -5,6 +5,7 @@ import { api, apiRetry } from "./api.js";
 import { toast } from "./ui/toast.js";
 import { withBusy } from "./ui/busy.js";
 import { selectCornerByRef } from "./corner.js";
+import { setTab, renderTabs } from "./ui/tabs.js";
 
 const SUGGEST_BUTTONS = [["#btn-suggest", "suggestGo"], ["#btn-suggest-ai", "suggestAi"]];
 
@@ -22,10 +23,13 @@ export function syncSuggestButtons() {
 
 export async function runSuggest(base = null, mode = "regras") {
   if (!state.sessionId) return;
+  setTab("sugestoes");
   const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
   await withBusy(btn, async () => {
     const sid = state.sessionId;
     state.suggestMode = mode;
+    state.suggesting = true;
+    renderSuggestions();
     syncSuggestButtons();  // o outro botão também fica desligado enquanto este trabalha
     // o texto vai só no rótulo: o ícone do botão fica
     $(`${mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest"} .label`).textContent = mode === "ia" ? T.suggestingAi : T.suggesting;
@@ -44,6 +48,8 @@ export async function runSuggest(base = null, mode = "regras") {
       if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
       else toast(e.message);
     } finally {
+      state.suggesting = false;
+      if (sid === state.sessionId) renderSuggestions();
       $("#btn-suggest .label").textContent = T.suggestGo;
       $("#btn-suggest-ai .label").textContent = T.suggestAi;
     }
@@ -57,6 +63,7 @@ export async function offerBaseChoice(sid, message) {
   if (sid !== state.sessionId) return;
   state.suggestion = null;
   state.baseChoice = { message, files };
+  setTab("sugestoes");
   renderSuggestions();
 }
 
@@ -116,11 +123,14 @@ export function opportunitiesBlock(r) {
 
 export function renderSuggestions() {
   const box = $("#suggestions");
+  const progress = $("#suggest-progress");
+  progress.hidden = !state.suggesting;
+  progress.textContent = state.suggesting ? (state.suggestMode === "ia" ? T.suggestingAi : T.suggesting) : "";
+  renderTabs();
   if (state.baseChoice) { renderBaseChoice(box); return; }
   const r = state.suggestion;
-  if (!r) { box.hidden = true; box.replaceChildren(); return; }
-  box.hidden = false;
-  $("#right").scrollTop = 0;
+  if (!r) { box.replaceChildren(h("p", { class: "muted" }, T.suggestionsEmpty)); return; }
+  $("#panel-sugestoes").scrollTop = 0;
   const parts = [h("h2", {}, T.suggestionsTitle(r.setup_label ?? r.base_file, r.laps_used, r.zone.text))];
   parts.push(h("p", { class: "origin" },
     r.origin === "ia" ? T.originAi(shortProvider(r.provider)) : r.origin === "chat" ? T.originChat : T.originRules));

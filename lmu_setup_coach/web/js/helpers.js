@@ -46,3 +46,24 @@ export function connectionView(status, t) {
 export function suggestButtonsState({ noLap, busy }, tips) {
   return { disabled: noLap || busy, tip: noLap ? tips.needLap : tips.name };
 }
+
+// Abas da coluna direita, na ordem em que aparecem. O Chat some da lista quando está na coluna fixa (tela larga).
+export const TAB_IDS = ["curva", "sugestoes", "chat", "versoes"];
+
+export function visibleTabs(wide) {
+  return wide ? TAB_IDS.filter((id) => id !== "chat") : [...TAB_IDS];
+}
+
+export function resolveTab(tab, wide) {
+  return visibleTabs(wide).includes(tab) ? tab : "curva";
+}
+
+// Rótulos das abas: a de Curva leva o número da curva escolhida; Sugestões e Versões levam a contagem quando existe.
+export function tabLabels({ corner, proposals, versions }, t) {
+  return {
+    curva: corner == null ? t.tabCorner : t.tabCornerN(corner),
+    sugestoes: proposals == null ? t.tabSuggestions : t.tabSuggestionsN(proposals),
+    chat: t.tabChat,
+    versoes: versions == null ? t.tabVersions : t.tabVersionsN(versions),
+  };
+}

@@ -3,6 +3,7 @@ import { fmtTime, fmtNum } from "./format.js";
 import { PHASES, state } from "./state.js";
 import { api, apiRetry } from "./api.js";
 import { toast } from "./ui/toast.js";
+import { setTab, renderTabs } from "./ui/tabs.js";
 
 export async function loadVersions() {
   const sid = state.sessionId;
@@ -41,17 +42,18 @@ export function versionItem(v) {
 
 export function renderVersions() {
   const list = $("#version-list");
+  renderTabs();
   if (state.versions == null) { list.replaceChildren(); renderCompare(); return; }
   list.replaceChildren(...(state.versions.length
     ? state.versions.map(versionItem)
-    : [h("li", { class: "muted" }, T.noVersions)]));
+    : [h("li", { class: "muted" }, T.versionsEmpty)]));
   renderCompare();
 }
 
 export async function runCompare(oldId, newId) {
   const sid = state.sessionId;
   const panel = $("#compare-panel");
-  $("#versions").open = true;
+  setTab("versoes");
   panel.hidden = false;
   panel.replaceChildren(h("p", { class: "muted" }, T.comparing));
   try {

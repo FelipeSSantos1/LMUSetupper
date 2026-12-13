@@ -54,14 +54,26 @@
       </div>
     </section>
     <section id="right">
-      <section id="suggestions" aria-live="polite" hidden></section>
-      <div id="corner-panel"></div>
-      <section id="chat" hidden></section>
-      <details id="versions">
-        <summary data-t="versionsTitle"></summary>
+      <div id="tabs" role="tablist">
+        <button id="tab-curva" role="tab" type="button" class="tab" data-tab="curva" aria-controls="panel-curva" aria-selected="true"></button>
+        <button id="tab-sugestoes" role="tab" type="button" class="tab" data-tab="sugestoes" aria-controls="panel-sugestoes" aria-selected="false" tabindex="-1"></button>
+        <button id="tab-chat" role="tab" type="button" class="tab" data-tab="chat" aria-controls="panel-chat" aria-selected="false" tabindex="-1"></button>
+        <button id="tab-versoes" role="tab" type="button" class="tab" data-tab="versoes" aria-controls="panel-versoes" aria-selected="false" tabindex="-1"></button>
+      </div>
+      <div id="panel-curva" role="tabpanel" class="tabpanel" aria-labelledby="tab-curva">
+        <div id="corner-panel"></div>
+      </div>
+      <div id="panel-sugestoes" role="tabpanel" class="tabpanel" aria-labelledby="tab-sugestoes" hidden>
+        <p id="suggest-progress" class="muted" role="status" hidden></p>
+        <section id="suggestions" aria-live="polite"></section>
+      </div>
+      <div id="panel-chat" role="tabpanel" class="tabpanel" aria-labelledby="tab-chat" hidden>
+        <section id="chat" hidden></section>
+      </div>
+      <div id="panel-versoes" role="tabpanel" class="tabpanel" aria-labelledby="tab-versoes" hidden>
         <ul id="version-list"></ul>
         <div id="compare-panel" aria-live="polite" hidden></div>
-      </details>
+      </div>
     </section>
   </main>
   <dialog id="confirm-dialog" class="modal">

@@ -5,8 +5,10 @@ import { PHASES, state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { loadLap } from "./sessions.js";
 import { renderMinimap } from "./map.js";
+import { renderTabs } from "./ui/tabs.js";
 
 export function renderPanel() {
+  renderTabs();
   const panel = $("#corner-panel");
   const detail = state.detail;
   if (!detail) { panel.replaceChildren(h("p", { class: "muted" }, T.noLap)); return; }
@@ -102,4 +104,5 @@ export function selectCornerByRef(ref) {
   state.corner = n;
   renderMinimap();
   renderPanel();
+  renderTabs();  // a aba Curva passa a "Curva N"; a aba escolhida não muda
 }

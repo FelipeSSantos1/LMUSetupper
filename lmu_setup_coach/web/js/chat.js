@@ -194,6 +194,7 @@ export async function applyAction(messageId, actionId) {
       state.saveError = null;
       state.baseChoice = null;
       renderSuggestions();
+      toast(T.suggestionUpdated, { kind: "info" });
     }
     if (r.feelings) await loadLap(++state.seq);  // a sensação confirmada aparece no painel e no mapa
   } catch (e) {

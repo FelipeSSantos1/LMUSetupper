@@ -6,6 +6,7 @@ import { toast } from "./ui/toast.js";
 import { withBusy } from "./ui/busy.js";
 import { loadSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
+import { setTab } from "./ui/tabs.js";
 
 export function worstSide(corner) {
   // Fase com o maior desvio fora da zona; sem zona o lado é desconhecido.
@@ -60,7 +61,7 @@ export function renderMinimap() {
     const data = byNumber.get(c.n);
     const side = data ? worstSide(data) : "none";
     const cls = { understeer: "under", oversteer: "over", neutro: "neutro", none: "none" }[side];
-    const select = () => { state.corner = c.n; renderMinimap(); renderPanel(); };
+    const select = () => { state.corner = c.n; renderMinimap(); renderPanel(); setTab("curva"); };
     const g = s("g", {
       class: `corner ${cls}${state.corner === c.n ? " selected" : ""}`,
       transform: `translate(${c.x} ${c.y})`, role: "button", tabindex: "0",

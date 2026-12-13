@@ -11,6 +11,7 @@ import { renderPanel } from "./corner.js";
 import { resetChat, loadChat } from "./chat.js";
 import { loadVersions } from "./versions.js";
 import { syncSuggestButtons } from "./suggestions.js";
+import { renderTabs } from "./ui/tabs.js";
 
 export function setupSummary(session) {
   const s = session.setup_laps ?? [];
@@ -107,4 +108,5 @@ export function renderAll() {
   renderMinimap();
   renderZone();
   renderPanel();
+  renderTabs();
 }

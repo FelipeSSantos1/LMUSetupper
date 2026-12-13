@@ -27,4 +27,6 @@ export const state = {
   compareIds: null,
   onlyValid: false,
   chat: null,
+  tab: "curva",         // aba da coluna direita: curva, sugestoes, chat ou versoes
+  suggesting: false,   // uma sugestão está sendo gerada
 };

@@ -344,9 +344,9 @@ def test_hidden_attribute_wins_over_display_rules():
 
 def test_versions_section_present_with_text_in_strings():
     html = read("index.html")
-    assert 'id="versions"' in html and 'id="version-list"' in html and 'id="compare-panel"' in html
+    assert 'id="panel-versoes"' in html and 'id="version-list"' in html and 'id="compare-panel"' in html
     strings = read("strings.js")
-    for key in ("versionsTitle", "versionUnnamed", "compareWithPrev", "saveUnnamed", "verdict"):
+    for key in ("versionsEmpty", "versionUnnamed", "compareWithPrev", "saveUnnamed", "verdict"):
         assert re.search(rf"(?m)^  {key}:", strings), key
 
 
@@ -461,13 +461,9 @@ def test_lap_summary_sits_above_the_map_and_counts_the_corner_sides():
     assert "function renderSummary" in js and "T.summaryCounts(" in js and "worstSide(" in js
 
 
-def test_suggestions_come_first_in_the_right_column_and_versions_are_collapsed():
-    html = (WEB / "index.html").read_text("utf-8")
-    right = html.split('<section id="right">', 1)[1]
-    assert right.index('id="suggestions"') < right.index('id="corner-panel"') < right.index('id="versions"')
-    assert '<details id="versions">' in html and "open" not in html.split('<details id="versions"', 1)[1].split(">", 1)[0]
+def test_versions_tab_opens_on_compare():
     js = all_js()
-    assert '$("#versions").open = true' in js  # abre sozinha ao comparar
+    assert 'setTab("versoes")' in js and '$("#versions")' not in js
 
 
 def test_best_lap_is_marked_and_valid_only_filter_exists():
@@ -516,7 +512,31 @@ def test_corner_panel_has_unstable_on_kerb_buttons_that_stay_pressed():
 
 def test_chat_panel_exists_between_suggestions_and_versions():
     html = read("index.html")
-    assert html.index('id="suggestions"') < html.index('id="chat"') < html.index('id="versions"')
+    assert html.index('id="suggestions"') < html.index('id="chat"') < html.index('id="panel-versoes"')
+
+
+def test_right_column_is_tabs():
+    html = read("index.html")
+    assert re.search(r'<div id="tabs"[^>]*role="tablist"|<div[^>]*role="tablist"[^>]*id="tabs"', html)
+    ids = ("curva", "sugestoes", "chat", "versoes")
+    for i in ids:
+        assert re.search(rf'<button[^>]*role="tab"[^>]*id="tab-{i}"[^>]*aria-controls="panel-{i}"|'
+                         rf'<button[^>]*id="tab-{i}"[^>]*role="tab"[^>]*aria-controls="panel-{i}"', html), i
+        assert re.search(rf'<(?:div|section)[^>]*id="panel-{i}"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-{i}"|'
+                         rf'<(?:div|section)[^>]*role="tabpanel"[^>]*id="panel-{i}"[^>]*aria-labelledby="tab-{i}"', html), i
+    assert html.count('role="tab"') == 4 and html.count('role="tabpanel"') == 4
+
+    def inside(panel: str, child: str) -> bool:
+        start = html.index(f'id="panel-{panel}"')
+        nxt = [html.index(f'id="panel-{o}"') for o in ids if html.index(f'id="panel-{o}"') > start]
+        end = min(nxt) if nxt else len(html)
+        return child in html[start:end]
+
+    assert inside("curva", 'id="corner-panel"')
+    assert inside("sugestoes", 'id="suggestions"')
+    assert inside("chat", 'id="chat"')
+    assert inside("versoes", 'id="version-list"') and inside("versoes", 'id="compare-panel"')
+    assert '<details id="versions"' not in html
 
 
 def test_chat_strings_exist():
@@ -790,7 +810,7 @@ def test_every_page_button_has_a_variant():
     buttons = re.findall(r"<button\b[^>]*>", read("index.html"))
     assert buttons
     for tag in buttons:
-        if 'class="pill"' in tag:  # a pílula de conexão é o único botão que não é .btn
+        if 'class="pill"' in tag or 'role="tab"' in tag:  # a pílula de conexão e as abas não são .btn
             continue
         assert re.search(r'class="btn btn-(primary|secondary|ghost|danger)\b', tag), tag
 

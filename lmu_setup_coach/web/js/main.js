@@ -10,6 +10,7 @@ import { resetChat } from "./chat.js";
 import { renderVersions } from "./versions.js";
 import { bindPopover } from "./ui/popover.js";
 import { setupSettings } from "./settings.js";
+import { setupTabs } from "./ui/tabs.js";
 
 export function init() {
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
@@ -38,6 +39,8 @@ export function init() {
     await loadSession();
   }));
   setupCalibration();
+  setupTabs();
+  renderSuggestions();
   $("#btn-normalize").title = T.normalizeHelp;
   $("#btn-normalize").addEventListener("click", () => normalize());
   $("#only-valid").addEventListener("change", (e) => { state.onlyValid = e.currentTarget.checked; renderLaps(); });

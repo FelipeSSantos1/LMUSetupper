@@ -37,6 +37,13 @@ button.chip:hover { border-color: var(--accent); }
 .segmented button:hover { color: var(--text-strong); border-color: transparent; }
 .segmented button[aria-pressed="true"] { background: var(--surface-3); color: var(--text-strong); }
 
+/* abas: lista com sublinhado na ativa */
+[role="tablist"] { display: flex; gap: var(--sp-1); flex: none; border-bottom: 1px solid var(--line); }
+.tab { padding: var(--sp-2) var(--sp-3); font-family: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; white-space: nowrap; }
+.tab:hover { color: var(--text-strong); border-color: transparent; border-bottom-color: var(--line-strong); }
+.tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* popover e dica */
 .popover { position: absolute; z-index: 20; min-width: 200px; padding: var(--sp-2); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 70%, transparent); }
 [data-tip] { position: relative; }
