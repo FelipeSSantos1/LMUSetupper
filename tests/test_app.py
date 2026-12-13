@@ -245,3 +245,41 @@ def test_window_opens_with_the_app_dir(config, monkeypatch):
     monkeypatch.setattr(app, "_open_webview", lambda url, app_dir: seen.append(app_dir))
     run(config, open_telemetry=lambda: FakeTel(two_laps()), fetch_garage=no_garage)
     assert seen == [config.app_dir]
+
+
+class _Event:
+    def __init__(self):
+        self.handlers = []
+
+    def __iadd__(self, fn):
+        self.handlers.append(fn)
+        return self
+
+    def fire(self, *args):
+        for fn in self.handlers:
+            fn(*args)
+
+
+def test_open_webview_gives_the_screens_to_the_tracker(tmp_path, monkeypatch):
+    import types
+
+    names = ["moved", "resized", "minimized", "maximized", "restored", "closing"]
+    win = types.SimpleNamespace(events=types.SimpleNamespace(**{n: _Event() for n in names}))
+
+    def start():
+        win.events.restored.fire()
+        win.events.moved.fire(100, 100)
+        win.events.resized.fire(1400, 900)
+        win.events.moved.fire(-8000, -8000)  # minimizada a 400%, antes do aviso
+        win.events.resized.fire(107, 18)
+        win.events.minimized.fire()
+        win.events.closing.fire()
+
+    fake = types.SimpleNamespace(
+        screens=[types.SimpleNamespace(x=0, y=0, width=2560, height=1440)],
+        create_window=lambda *a, **k: win, start=start,
+    )
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    app._open_webview("http://127.0.0.1:1/", tmp_path)
+    saved = json.loads((tmp_path / "window.json").read_text("utf-8"))
+    assert saved == {"maximized": False, "x": 100, "y": 100, "width": 1400, "height": 900}

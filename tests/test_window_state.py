@@ -1,3 +1,5 @@
+import pytest
+
 from lmu_setup_coach.window_state import (
     Geometry,
     Screen,
@@ -66,11 +68,6 @@ def test_tracker_keeps_real_size_while_minimized():
     assert t.state().width == 2560
 
 
-import json
-
-import pytest
-
-
 @pytest.mark.parametrize("text", [
     '{"maximized": false, "x": Infinity, "y": 1, "width": 1000, "height": 700}',
     '{"maximized": "false", "x": 1, "y": 1, "width": 1000, "height": 700}',
@@ -82,3 +79,33 @@ import pytest
 def test_invalid_state_file_is_ignored(tmp_path, text):
     (tmp_path / "window.json").write_text(text, "utf-8")
     assert load_window_state(tmp_path) is None
+
+
+def test_tracker_ignores_scaled_minimized_move_before_minimized_event():
+    # 150% de escala: -32000 chega como ~-21333, e o Move vem antes do aviso de minimizada
+    t = WindowTracker(Geometry(100, 100, 1400, 900, False), [WIDE])
+    t.on_moved(-21333, -21333)
+    t.on_minimized()
+    assert t.state() == WindowState(False, 100, 100, 1400, 900)
+
+
+def test_tracker_ignores_moves_off_every_screen():
+    second = Screen(2560, 0, 1920, 1080)
+    t = WindowTracker(Geometry(100, 100, 1400, 900, False), [WIDE, second])
+    t.on_moved(3000, 200)
+    assert (t.state().x, t.state().y) == (3000, 200)
+    t.on_moved(9000, 9000)
+    assert (t.state().x, t.state().y) == (3000, 200)
+
+
+def test_tracker_without_screens_drops_far_off_positions():
+    t = WindowTracker(Geometry(100, 100, 1400, 900, False))
+    t.on_moved(-21333, -21333)
+    assert (t.state().x, t.state().y) == (100, 100)
+
+
+def test_tracker_ignores_tiny_resize_before_minimized_event():
+    t = WindowTracker(Geometry(100, 100, 1400, 900, False), [WIDE])
+    t.on_resized(107, 18)
+    t.on_minimized()
+    assert (t.state().width, t.state().height) == (1400, 900)

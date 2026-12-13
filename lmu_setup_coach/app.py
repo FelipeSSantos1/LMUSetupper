@@ -92,7 +92,7 @@ def _open_webview(url: str, app_dir: Path) -> None:
         WINDOW_TITLE, url, x=g.x, y=g.y, width=g.width, height=g.height,
         maximized=g.maximized, min_size=MIN_SIZE, background_color="#0d1117",
     )
-    tracker = WindowTracker(g)
+    tracker = WindowTracker(g, screens)
     win.events.moved += tracker.on_moved
     win.events.resized += tracker.on_resized
     win.events.minimized += tracker.on_minimized
