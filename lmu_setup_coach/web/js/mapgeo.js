@@ -45,6 +45,7 @@ function pathDist(points, px, py) {
 
 /** Posiciona o marcador de cada curva fora do traçado, com linha guia (ax, ay = apex). */
 export function placeMarkers(points, corners, opts = {}) {
+  if (!points?.length) return [];
   const offset = opts.offset ?? 110, radius = opts.radius ?? 42;
   const placed = [];
   for (const c of corners || []) {

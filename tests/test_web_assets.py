@@ -430,14 +430,37 @@ def test_lap_setup_name_is_the_group_header_and_unknown_setups_are_named():
     assert "g.label ?? T.setupUnknown" in body and "T.lapsCount(" in body
 
 
-def test_map_column_follows_the_map_and_the_map_is_centered():
-    js = all_js()
+def test_map_column_is_a_grid_and_the_svg_fills_its_cell():
     css = all_css()
-    assert "viewBox" in js and "--map-ratio" in js  # o enquadramento sai dos pontos da pista
-    assert "var(--map-ratio)" in css and "margin: 0 auto" in css.split("#minimap", 1)[1].split("}", 1)[0]
+    js = all_js()
+    assert "viewBox" in js and "mapViewBox(" in js  # o enquadramento sai do traçado e dos marcadores
+    center = _rule(css, "#center")
+    assert "display: grid" in center and "minmax(0, 1fr)" in center and "overflow: hidden" in center
+    mm = _rule(css, "#minimap")
+    assert "width: 100%" in mm and "height: 100%" in mm
+    assert 'preserveAspectRatio="xMidYMid meet"' in read("index.html")
     main = css.split("main {", 1)[1].split("}", 1)[0]
     assert "minmax(380px, 440px)" in main  # as abas nunca ficam abaixo de 380 px
-    assert "max-height: var(--map-h)" in css  # o SVG continua limitado pela altura
+
+
+def test_map_footer_has_legend_chips_and_zone_popover():
+    html = read("index.html")
+    assert 'id="map-footer"' in html and 'id="legend"' not in html and 'id="calibrate"' not in html
+    chip = re.search(r'<button[^>]*id="zone-chip"[^>]*>', html)
+    assert chip and "aria-haspopup" in chip.group(0)
+    pop = html.split('id="zone-pop"', 1)[1]
+    assert 'id="calibrate-go"' in pop and 'id="calibrate-uses"' in pop
+
+
+def test_map_has_no_fixed_height_hack():
+    assert "--map-h" not in all_css() + all_js() and "--map-ratio" not in all_css() + all_js()
+
+
+def test_map_draws_phase_segments():
+    js = read("js/map.js")
+    assert re.search(r'import \{[^}]*pathSlice[^}]*placeMarkers[^}]*\} from "\./mapgeo\.js"', js)
+    assert "startMark(" in js and "pathSlice(" in js
+    assert "a > b" in js  # fase que atravessa a linha de chegada vira dois trechos
 
 
 # --- interface: resumo da volta, sugestões no topo, filtro, melhor volta, contexto na barra --------------
@@ -835,7 +858,7 @@ def test_every_page_button_has_a_variant():
     buttons = re.findall(r"<button\b[^>]*>", read("index.html"))
     assert buttons
     for tag in buttons:
-        if 'class="pill"' in tag or 'role="tab"' in tag:  # a pílula de conexão e as abas não são .btn
+        if 'class="pill"' in tag or 'class="chip"' in tag or 'role="tab"' in tag:  # pílula de conexão, chip da zona e abas não são .btn
             continue
         assert re.search(r'class="btn btn-(primary|secondary|ghost|danger)\b', tag), tag
 
@@ -857,8 +880,8 @@ def test_busy_retry_notice_is_a_transient_info_toast():
     assert "setOpen(false)" in pop and pop.count("closeAndFocus()") == 1  # só o Esc chama; clique fora não move o foco
 
 
-def test_calibrate_box_says_which_setup_it_uses():
-    assert 'id="calibrate-uses"' in read("index.html")
+def test_calibrate_popover_says_which_setup_it_uses():
+    assert 'id="calibrate-uses"' in read("index.html").split('id="zone-pop"', 1)[1]
     body = _js_function(all_js(), "renderZone")
     assert "calibration" in body and "T.calibrateUses" in body and "calibrate-go" in body
 

@@ -35,22 +35,31 @@
     </aside>
     <section id="center">
       <button id="lap-picker" type="button" class="btn btn-secondary"><span id="lap-picker-text" data-t="lapsMenu"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-chevron-down"></use></svg></button>
-      <h2 data-t="minimap"></h2>
+      <h2 class="sr-only" data-t="minimap"></h2>
       <div id="lap-summary" aria-live="polite"></div>
-      <svg id="minimap" viewBox="-60 -60 1120 1120" role="img" aria-labelledby="minimap-title">
+      <svg id="minimap" viewBox="-60 -60 1120 1120" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="minimap-title">
         <title id="minimap-title" data-t="minimap"></title>
       </svg>
-      <p id="legend" class="muted" data-t="legend"></p>
-      <div id="zone">
-        <span id="zone-line"></span>
-        <button id="calibrate" type="button" class="btn btn-secondary"><span class="label" data-t="calibrate"></span></button>
-        <div id="calibrate-box" hidden>
-          <p class="muted" data-t="calibrateHelp"></p>
-          <p id="calibrate-uses"></p>
-          <button id="calibrate-go" type="button" class="btn btn-primary"><span class="label" data-t="calibrateGo"></span></button>
-          <button id="calibrate-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
+      <footer id="map-footer">
+        <ul id="map-legend" class="legend">
+          <li class="chip"><span class="legend-dot us"></span><span data-t="legendUnder"></span></li>
+          <li class="chip"><span class="legend-dot neutral"></span><span data-t="legendNeutral"></span></li>
+          <li class="chip"><span class="legend-dot os"></span><span data-t="legendOver"></span></li>
+          <li class="chip" data-t="legendPhases"></li>
+          <li class="chip" data-t="legendFeeling"></li>
+        </ul>
+        <div id="zone-wrap">
+          <button id="zone-chip" type="button" class="chip" aria-haspopup="dialog" aria-controls="zone-pop" aria-expanded="false" disabled></button>
+          <div id="zone-pop" class="popover" role="dialog" aria-labelledby="zone-chip" hidden>
+            <p class="muted" data-t="zoneExplain"></p>
+            <p id="calibrate-uses"></p>
+            <div class="dialog-buttons">
+              <button id="calibrate-go" type="button" class="btn btn-primary"><span class="label" data-t="calibrateWithThis"></span></button>
+              <button id="calibrate-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
+            </div>
+          </div>
         </div>
-      </div>
+      </footer>
     </section>
     <section id="right">
       <div id="tabs" role="tablist">

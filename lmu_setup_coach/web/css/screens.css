@@ -1,5 +1,4 @@
 /* Disposição das telas por largura (spec 5.4): >= 1700 voltas|mapa|abas|Chat; 1100-1699 voltas|mapa|abas; < 1100 mapa|abas. */
-:root { --map-ratio: 0.8; --map-h: calc(100vh - 193px); }
 
 #topbar { display: flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: var(--sp-4); height: 48px; box-sizing: border-box; padding: 0 var(--sp-4); background: var(--surface-1); border-bottom: 1px solid var(--line); }
 .brand { font-size: var(--fs-lg); font-weight: 600; color: var(--text-strong); flex: none; }
@@ -94,27 +93,46 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .laps-empty { margin: 0; font-size: var(--fs-xs); }
 #warnings { color: var(--warn); font-size: var(--fs-xs); padding-left: var(--sp-4); }
 
-/* centro: resumo, mapa, zona */
-/* a coluna do mapa tem a largura do SVG e fica centralizada: cabeçalho, mapa, legenda e zona alinhados (telas largas sobram espaço dos lados) */
-#lap-summary, #legend, #zone { max-width: calc(var(--map-h) * var(--map-ratio)); margin-left: auto; margin-right: auto; }
-#lap-summary { margin-bottom: var(--sp-2); }
+/* centro: cabeçalho, mapa e rodapé numa coluna sem rolagem; o SVG ocupa a célula do meio */
+#center { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+#lap-picker { grid-row: 1; justify-self: start; }
+#lap-summary, #map-footer { grid-column: 1; width: 100%; max-width: 1100px; justify-self: center; box-sizing: border-box; }
+#lap-summary { grid-row: 2; margin-bottom: var(--sp-2); }
+#minimap { grid-row: 3; display: block; width: 100%; height: 100%; min-height: 0; max-width: 1100px; justify-self: center; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); }
+#map-footer { position: relative; grid-row: 4; margin-top: var(--sp-2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+#lap-summary .summary-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); }
 #lap-summary .summary-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 #lap-summary .summary-title { font-size: var(--fs-lg); color: var(--text-strong); font-weight: 600; }
 #lap-summary .summary-counts { font-size: var(--fs-xs); color: var(--text-muted); }
-#minimap { display: block; width: 100%; height: auto; max-height: var(--map-h); max-width: calc(var(--map-h) * var(--map-ratio)); margin: 0 auto; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); }
-.track { fill: none; stroke: var(--neutral-fill); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.summary-dist { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); min-width: 160px; }
+.dist-bar { display: flex; gap: 2px; width: 100%; height: 6px; }
+.dist-seg { height: 6px; border-radius: var(--r-pill); min-width: 6px; }
+.dist-seg.us, .legend-dot.us { background: var(--us); }
+.dist-seg.os, .legend-dot.os { background: var(--os); }
+.dist-seg.neutral, .legend-dot.neutral { background: var(--neutral); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+#zone-chip { cursor: pointer; font-family: inherit; }
+#zone-chip:disabled { cursor: default; opacity: .6; }
+#zone-pop { right: 0; bottom: 100%; width: 320px; max-width: 80vw; }
+#zone-pop .dialog-buttons { display: flex; gap: var(--sp-2); justify-content: flex-end; }
 .map-empty { fill: var(--text-muted); }
+.track-bed { fill: none; stroke: var(--surface-3); stroke-width: 40; stroke-linecap: round; stroke-linejoin: round; }
+.track-line { fill: none; stroke: var(--line-strong); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+.phase { fill: none; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; }
+.phase.us { stroke: var(--us); } .phase.os { stroke: var(--os); } .phase.neutral { stroke: var(--neutral); }
+.start-mark line { stroke: var(--text-strong); stroke-width: 6; stroke-linecap: round; }
+.start-mark polygon { fill: var(--text-strong); }
+.guides line { stroke: var(--neutral-fill); stroke-width: 5; stroke-linecap: round; pointer-events: none; }
 .corner { cursor: pointer; }
-.corner circle { stroke: var(--bg); stroke-width: 4; }
-.corner .num { font-weight: 700; fill: var(--bg); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.corner .badge { font-weight: 700; fill: var(--text-strong); text-anchor: middle; pointer-events: none; }
-.corner.under circle.fill { fill: var(--us); } .corner.over circle.fill { fill: var(--os); }
-.corner.neutro circle.fill { fill: var(--neutral); } .corner.none circle.fill { fill: var(--neutral-fill); }
-.corner.none .num { fill: var(--text-strong); }
-.corner .ring { fill: none; stroke: var(--accent); stroke-width: 5; stroke-dasharray: 8 6; }
-.corner.selected circle.sel { fill: none; stroke: var(--text-strong); stroke-width: 6; }
-#zone { margin-top: 10px; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
-#calibrate-box { flex-basis: 100%; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
+.corner circle.fill { fill: var(--neutral-fill); stroke: var(--surface-1); stroke-width: 7; }
+.corner .num { font-weight: 700; fill: var(--text-strong); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.corner.us circle.fill { fill: var(--us); } .corner.os circle.fill { fill: var(--os); }
+.corner.us .num, .corner.os .num { fill: var(--bg); }
+.corner .ring { fill: none; stroke: var(--accent); stroke-width: 4; stroke-dasharray: 8 6; }
+.corner circle.sel { fill: none; stroke: var(--accent); stroke-width: 6; }
+.corner circle.halo { fill: var(--accent); opacity: .14; }
 
 /* painel da curva */
 #corner-panel table { width: 100%; border-collapse: collapse; margin-top: var(--sp-2); }

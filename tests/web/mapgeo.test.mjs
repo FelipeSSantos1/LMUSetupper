@@ -39,3 +39,8 @@ test("startMark aponta no sentido da volta", () => {
   assert.deepEqual(startMark(line), { x: 0, y: 0, angle: 0 });
   assert.equal(startMark([[0, 0], [0, 50]]).angle, 90);
 });
+
+test("placeMarkers sem pontos devolve vazio mesmo com curvas", () => {
+  assert.deepEqual(placeMarkers([], [{ n: 1, x: 5, y: 5 }]), []);
+  assert.deepEqual(placeMarkers(undefined, [{ n: 1, x: 5, y: 5 }]), []);
+});

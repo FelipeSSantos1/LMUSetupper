@@ -7,7 +7,9 @@ import { withBusy } from "./ui/busy.js";
 import { loadSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
-import { lapTitle } from "./helpers.js";
+import { lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
+import { pathSlice, placeMarkers, startMark } from "./mapgeo.js";
+import { bindPopover } from "./ui/popover.js";
 import { bestLap } from "./sessions.js";
 import { renderLapPicker } from "./layout.js";
 
@@ -32,18 +34,33 @@ export function renderSummary() {
   const title = lapTitle(d, state.overview ? bestLap(state.overview) : null, { noLapTitle: T.noLapTitle, summaryVirtual: T.summaryVirtual, summaryLap: T.summaryLap, fmtTime });
   renderLapPicker(title.text);
   if (!d) { box.replaceChildren(); return; }
-  const sides = { understeer: 0, oversteer: 0, neutro: 0, none: 0 };
-  for (const c of d.corners) sides[worstSide(c)] += 1;
+  const n = sideCounts(d.corners, worstSide);
   const head = h("div", { class: "summary-head" },
     h("span", { class: "summary-title" },
       ...(d.virtual ? [title.text] : [`${T.lapLabel(d.lap)} · `, h("span", { class: "mono" }, fmtTime(d.lap_time))])),
     title.best ? h("span", { class: "badge badge-best" }, T.bestOfSession) : null);
-  const parts = [head];
-  if (d.setup_label) parts.push(h("div", { class: "summary-counts" }, d.setup_label));
-  parts.push(h("div", { class: "summary-counts" },
-    sides.none === d.corners.length ? T.summaryNoZone : T.summaryCounts(sides.understeer, sides.oversteer, sides.neutro)));
-  box.replaceChildren(...parts);
+  const left = h("div", { class: "summary-left" }, head, d.setup_label ? h("div", { class: "summary-counts" }, d.setup_label) : null);
+  const noZone = n.none === d.corners.length;
+  const right = h("div", { class: "summary-dist" },
+    noZone ? null : h("div", { class: "dist-bar", role: "presentation" },
+      ...[["understeer", "us"], ["neutro", "neutral"], ["oversteer", "os"]]
+        .filter(([k]) => n[k] > 0)
+        .map(([k, c]) => h("span", { class: `dist-seg ${c}`, style: `flex-grow: ${n[k]}` }))),
+    h("div", { class: "summary-counts" }, noZone ? T.summaryNoZone : T.summaryCounts(n.understeer, n.oversteer, n.neutro)));
+  box.replaceChildren(h("div", { class: "summary-row" }, left, right));
 }
+
+const SIDE_CLASS = { understeer: "us", oversteer: "os", neutro: "neutral" };
+const MARKER_R = 42, SELECT_RING = 58, HALO_R = 76, FEEL_RING = 52;
+
+// Trecho pintado de uma fase; limites que atravessam a linha de chegada (a > b) viram dois trechos.
+function phaseSlices(mm, [a, b]) {
+  const last = mm.dist[mm.dist.length - 1];
+  const parts = a > b ? [[a, last], [mm.dist[0], b]] : [[a, b]];
+  return parts.map(([x, y]) => pathSlice(mm.points, mm.dist, x, y)).filter((p) => p.length >= 2);
+}
+
+const pts = (list) => list.map((p) => p.join(",")).join(" ");
 
 export function renderMinimap() {
   renderSummary();
@@ -52,44 +69,67 @@ export function renderMinimap() {
   const mm = state.overview?.minimap;
   svg.replaceChildren(title);
   if (!mm || !mm.points.length) {
+    svg.setAttribute("viewBox", "0 0 1000 1000");
     svg.append(s("text", { x: 500, y: 500, class: "map-empty", "text-anchor": "middle", "font-size": 32 }, T.noMap));
     return;
   }
-  // Enquadra o mapa pela caixa da pista (+ o que as curvas desenham em volta) e deixa a coluna do tamanho dele.
-  const xs = [...mm.points.map((p) => p[0]), ...mm.corners.map((c) => c.x)];
-  const ys = [...mm.points.map((p) => p[1]), ...mm.corners.map((c) => c.y)];
-  const pad = 80;
-  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
-  const w = Math.max(...xs) + pad - x0, hgt = Math.max(...ys) + pad - y0;
-  svg.setAttribute("viewBox", `${x0} ${y0} ${w} ${hgt}`);
-  document.documentElement.style.setProperty("--map-ratio", String((w / hgt).toFixed(4)));
-  svg.append(s("polyline", { class: "track", points: mm.points.map((p) => p.join(",")).join(" ") }));
+  const markers = placeMarkers(mm.points, mm.corners, { offset: 110, radius: MARKER_R });
+  const vb = mapViewBox(mm.points, markers, { ring: HALO_R, pad: 60 });
+  svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+
+  const closed = pts([...mm.points, mm.points[0]]);
+  svg.append(s("polyline", { class: "track-bed", points: closed }), s("polyline", { class: "track-line", points: closed }));
+
   const byNumber = new Map((state.detail?.corners ?? []).map((c) => [c.n, c]));
+  const paint = s("g", { class: "track-phases" });
   for (const c of mm.corners) {
     const data = byNumber.get(c.n);
+    if (!data || !c.phases) continue;
+    for (const name of PHASES) {
+      const cls = SIDE_CLASS[data.phases[name]?.side];
+      if (!cls || !c.phases[name]) continue;
+      for (const part of phaseSlices(mm, c.phases[name])) paint.append(s("polyline", { class: `phase ${cls}`, points: pts(part) }));
+    }
+  }
+  svg.append(paint);
+
+  const st = startMark(mm.points);
+  svg.append(s("g", { class: "start-mark", transform: `translate(${st.x} ${st.y}) rotate(${st.angle})` },
+    s("line", { x1: 0, y1: -34, x2: 0, y2: 34 }),
+    s("polygon", { points: "22,-16 52,0 22,16" })));
+
+  const guides = s("g", { class: "guides" });
+  for (const m of markers) guides.append(s("line", { x1: m.ax, y1: m.ay, x2: m.x, y2: m.y }));
+  svg.append(guides);
+
+  const tipText = { corner: T.corner, phase: T.phase, sideWord: T.side, noZone: T.noZoneTip };
+  for (const m of markers) {
+    const data = byNumber.get(m.n);
     const side = data ? worstSide(data) : "none";
-    const cls = { understeer: "under", oversteer: "over", neutro: "neutro", none: "none" }[side];
-    const select = () => { state.corner = c.n; renderMinimap(); renderPanel(); setTab("curva"); };
-    const g = s("g", {
-      class: `corner ${cls}${state.corner === c.n ? " selected" : ""}`,
-      transform: `translate(${c.x} ${c.y})`, role: "button", tabindex: "0",
-      "aria-label": `${T.corner(c.n)}: ${T.side[side] ?? T.sideLetter.none}`,
+    const cls = SIDE_CLASS[side] ?? "none";
+    const tip = data ? cornerTooltip(m.n, data.phases, tipText) : `${T.corner(m.n)} · ${T.noZoneTip}`;
+    const selected = state.corner === m.n;
+    const select = () => { state.corner = m.n; renderMinimap(); renderPanel(); setTab("curva"); };
+    svg.append(s("g", {
+      class: `corner ${cls}${selected ? " selected" : ""}`,
+      transform: `translate(${m.x} ${m.y})`, role: "button", tabindex: "0", "aria-label": tip,
       onclick: select,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } },
     },
-    s("circle", { class: "fill", r: 34 }),
-    state.corner === c.n ? s("circle", { class: "sel", r: 42 }) : null,
-    data && hasFeeling(data) ? s("circle", { class: "ring", r: 50 }) : null,
-    s("text", { class: "num", y: -2, "font-size": 30 }, String(c.n)),
-    s("text", { class: "badge", y: 64, "font-size": 22 }, T.sideLetter[side]));
-    svg.append(g);
+    s("title", {}, tip),
+    selected ? s("circle", { class: "halo", r: HALO_R }) : null,
+    selected ? s("circle", { class: "sel", r: SELECT_RING }) : null,
+    data && hasFeeling(data) ? s("circle", { class: "ring", r: FEEL_RING }) : null,
+    s("circle", { class: "fill", r: MARKER_R }),
+    s("text", { class: "num", "font-size": 40 }, String(m.n))));
   }
 }
 
 export function renderZone() {
   const z = state.overview?.zone;
-  $("#zone-line").textContent = z ? T.zoneLine(z.text) : T.zoneNone;
-  $("#calibrate").disabled = !state.overview;
+  const chip = $("#zone-chip");
+  chip.textContent = z ? T.zoneChip(z.text) : T.zoneChipNone;
+  chip.disabled = !state.overview;
   const c = state.overview?.calibration;
   let text = "", ok = false;
   if (c?.error) text = c.error;
@@ -100,12 +140,13 @@ export function renderZone() {
 }
 
 export function setupCalibration() {
-  const box = $("#calibrate-box");
-  $("#calibrate").addEventListener("click", () => { box.hidden = !box.hidden; });
-  $("#calibrate-cancel").addEventListener("click", () => { box.hidden = true; });
+  const box = $("#zone-pop");
+  bindPopover($("#zone-chip"), box);
+  $("#calibrate-cancel").addEventListener("click", () => { box.hidden = true; $("#zone-chip").setAttribute("aria-expanded", "false"); $("#zone-chip").focus(); });
   $("#calibrate-go").addEventListener("click", (e) => withBusy(e.currentTarget, () => guarded(async () => {
     const zone = await api("POST", `/api/sessions/${encodeURIComponent(state.sessionId)}/calibrate`);
     box.hidden = true;
+    $("#zone-chip").setAttribute("aria-expanded", "false");
     toast(T.calibrated(zone.text), { kind: "info" });
     await loadSession();
   })));

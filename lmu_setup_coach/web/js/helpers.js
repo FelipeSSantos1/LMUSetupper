@@ -128,3 +128,29 @@ export function sessionMenuItems(sessions, currentId) {
     empty: s.laps_valid === 0,
   }));
 }
+
+// Contagem de curvas por pior lado (`worst` devolve understeer, oversteer, neutro ou none).
+export function sideCounts(corners, worst) {
+  const n = { understeer: 0, neutro: 0, oversteer: 0, none: 0 };
+  for (const c of corners) n[worst(c)] += 1;
+  return n;
+}
+
+// Dica/rótulo do marcador: "Curva 5 · entrada neutro · meio neutro · saída oversteer"; sem zona: "Curva 5 · sem zona".
+export function cornerTooltip(n, phases, t) {
+  const names = ["entrada", "meio", "saida"];
+  if (names.some((k) => phases[k]?.side == null)) return `${t.corner(n)} · ${t.noZone}`;
+  const parts = names.map((k) => `${t.phase[k].toLowerCase()} ${t.sideWord[phases[k].side]}`);
+  return `${t.corner(n)} · ${parts.join(" · ")}`;
+}
+
+// Enquadramento do SVG: caixa do traçado + marcadores (com o anel de seleção) + folga.
+export function mapViewBox(points, markers, { ring, pad }) {
+  const xs = [...points.map((p) => p[0])], ys = [...points.map((p) => p[1])];
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  for (const m of markers) {
+    x0 = Math.min(x0, m.x - ring); x1 = Math.max(x1, m.x + ring);
+    y0 = Math.min(y0, m.y - ring); y1 = Math.max(y1, m.y + ring);
+  }
+  return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+}
