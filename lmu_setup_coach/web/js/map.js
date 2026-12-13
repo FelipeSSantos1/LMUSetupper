@@ -131,7 +131,7 @@ export function renderMinimap() {
     const cls = SIDE_CLASS[side] ?? "none";
     const tip = data ? cornerTooltip(m.n, data.phases, tipText) : (state.detail ? `${T.corner(m.n)} · ${T.noZoneTip}` : T.corner(m.n));
     const selected = state.corner === m.n;
-    const select = () => { state.corner = m.n; renderMinimap(); renderPanel(); setTab("curva"); };
+    const select = () => selectCorner(m.n);
     svg.append(s("g", {
       class: `corner ${cls}${selected ? " selected" : ""}`,
       transform: `translate(${m.x} ${m.y})`, role: "button", tabindex: "0", "aria-label": tip,
@@ -145,6 +145,21 @@ export function renderMinimap() {
     s("circle", { class: "fill", r: MARKER_R }),
     s("text", { class: "num", "font-size": 40 }, String(m.n))));
   }
+}
+
+// Números das curvas desenhadas no mapa desta sessão.
+export function cornerNumbers() {
+  return (state.overview?.minimap?.corners ?? []).map((c) => c.n);
+}
+
+// Seleciona a curva (marcador ou atalho de dígitos) e abre a aba Curva; número que não existe na pista não faz nada.
+export function selectCorner(n) {
+  if (!cornerNumbers().includes(n)) return false;
+  state.corner = n;
+  renderMinimap();
+  renderPanel();
+  setTab("curva");
+  return true;
 }
 
 export function renderZone() {

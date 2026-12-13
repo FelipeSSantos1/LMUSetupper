@@ -1,0 +1,28 @@
+// Decisões puras dos atalhos de teclado (sem DOM, sem estado).
+
+const TEXT_FREE_INPUTS = new Set(["checkbox", "radio", "button"]);
+
+// Atalhos só agem fora de campos de texto/seleção e sem diálogo modal aberto.
+export function shouldHandleKey(target, modalOpen) {
+  if (modalOpen) return false;
+  if (!target) return true;
+  if (target.isContentEditable) return false;
+  const tag = String(target.tagName ?? "").toUpperCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return false;
+  if (tag === "INPUT") return TEXT_FREE_INPUTS.has(String(target.type ?? "").toLowerCase());
+  return true;
+}
+
+// Próxima/anterior na ordem da lista; para nas pontas. Sem atual (ou atual fora da lista) começa por uma ponta.
+export function adjacentLap(order, current, dir) {
+  if (!order.length) return null;
+  const i = current == null ? -1 : order.indexOf(current);
+  if (i < 0) return dir > 0 ? order[0] : order[order.length - 1];
+  return order[Math.min(order.length - 1, Math.max(0, i + dir))];
+}
+
+// Junta dígitos digitados em sequência rápida (no máx. 2); fora da janela recomeça.
+export function digitBuffer(prev, digit, now, windowMs = 600) {
+  if (prev && now - prev.at <= windowMs && prev.digits.length < 2) return { digits: prev.digits + digit, at: now };
+  return { digits: digit, at: now };
+}

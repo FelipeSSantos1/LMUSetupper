@@ -1204,3 +1204,26 @@ def test_short_transitions_on_tabs_menus_and_selection():
     # quem espera o fim de animação tem prazo próprio (com "reduzir movimento" o evento nunca vem)
     assert "transitionend" not in all_js()
     assert "animationend" not in all_js() or "setTimeout" in read("js/ui/toast.js")
+
+
+def test_keyboard_shortcuts_are_wired_once_through_keys_js():
+    main = read("js/main.js")
+    assert 'from "./keys.js"' in main
+    assert len(re.findall(r'addEventListener\("keydown"', main)) == 1
+    assert "dialog[open]" in main and "dialog[open]" in read("js/sessions.js")
+    assert "shouldHandleKey" in main and "digitBuffer" in main and "stepLap" in main
+    assert "selectCorner" in main and "export function selectCorner" in read("js/map.js")
+
+
+def test_lap_list_is_a_listbox_of_options():
+    html = read("index.html")
+    assert re.search(r'id="laps"[^>]*role="listbox"', html)
+    laps = read("js/laps.js")
+    assert laps.count('role: "option"') == 2  # cartão da virtual e linhas das voltas
+
+
+def test_session_menu_closes_on_tab_and_keeps_focus_on_rebuild():
+    js = read("js/sessions.js")
+    assert '"focusout"' in js and 'e.key === "Tab"' in js
+    assert "focusedId" in js
+    assert "btn.focus()" in _js_function(js, "export function setupSessionMenu")

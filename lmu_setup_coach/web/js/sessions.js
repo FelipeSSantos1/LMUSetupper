@@ -12,6 +12,7 @@ import { loadVersions, renderVersions } from "./versions.js";
 import { syncSuggestButtons, renderSuggestions } from "./suggestions.js";
 import { bindPopover } from "./ui/popover.js";
 import { renderTabs } from "./ui/tabs.js";
+import { shouldHandleKey } from "./keys.js";
 
 // Botão da barra: a pista em destaque e, ao lado, quando a sessão começou.
 export function renderSessionButton() {
@@ -49,7 +50,11 @@ function sessionCard(it) {
 export function renderSessionMenu() {
   const menu = $("#session-menu");
   menu.setAttribute("aria-label", T.sessionsLabel);
+  // aberto e com foco num cartão: refaz a lista e devolve o foco ao mesmo cartão (status novo não o tira dali)
+  const focusedId = !menu.hidden && menu.contains(document.activeElement) ? document.activeElement.dataset?.id : null;
   menu.replaceChildren(...sessionMenuItems(state.sessions, state.sessionId).map(sessionCard));
+  const again = focusedId == null ? null : cards().find((c) => c.dataset.id === focusedId);
+  if (again) focusCard(again);
 }
 
 const menuEl = () => $("#session-menu");
@@ -79,20 +84,27 @@ export function setupSessionMenu() {
   btn.addEventListener("click", () => { if (!menu.hidden) openSessionMenu(); });  // depois do toggle: foco no cartão atual
   document.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === "k")) return;
-    const t = e.target;
-    if (t.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (!shouldHandleKey(e.target, !!document.querySelector("dialog[open]"))) return;
     e.preventDefault();
-    if (menu.hidden) openSessionMenu(); else closeSessionMenu();
+    if (menu.hidden) openSessionMenu();
+    else { closeSessionMenu(); btn.focus(); }
+  });
+  // Tab sai do menu: fecha e leva o foco ao botão; foco indo para fora por outro caminho também fecha
+  menu.addEventListener("focusout", (e) => {
+    const to = e.relatedTarget;
+    if (to && !menu.contains(to) && to !== btn) closeSessionMenu();
   });
   menu.addEventListener("keydown", (e) => {
     const list = cards();
     const i = list.indexOf(document.activeElement);
+    if (e.key === "Tab") { e.preventDefault(); closeSessionMenu(); btn.focus(); return; }
     if (i < 0) return;
     if (e.key === "ArrowDown") { e.preventDefault(); focusCard(list[(i + 1) % list.length]); }
     else if (e.key === "ArrowUp") { e.preventDefault(); focusCard(list[(i - 1 + list.length) % list.length]); }
     else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      guarded(async () => { await selectSession(list[i].dataset.id); btn.focus(); });
+      // só devolve o foco ao botão quando a troca deu certo
+      selectSession(list[i].dataset.id).then(() => btn.focus(), (err) => toast(err.message));
     }
   });
 }

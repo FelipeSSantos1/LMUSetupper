@@ -1,6 +1,7 @@
 import { $, h } from "./dom.js";
 import { fmtTime, fmtDelta } from "./format.js";
 import { groupLaps } from "./helpers.js";
+import { adjacentLap } from "./keys.js";
 import { closeLapMenu } from "./layout.js";
 import { state } from "./state.js";
 import { api, guarded } from "./api.js";
@@ -28,6 +29,24 @@ export function renderLapsSkeleton() {
   $("#warnings").replaceChildren();
 }
 
+// Ordem de ↑/↓: a virtual (quando existe) e depois as voltas válidas na ordem em que a lista as mostra.
+export function lapOrder() {
+  if (!state.overview) return [];
+  const { groups } = groupLaps(state.overview.laps);
+  const valid = groups.flatMap((g) => g.laps.map((r) => r.lap));
+  return [...(valid.length >= 2 ? ["virtual"] : []), ...valid];
+}
+
+// ↑/↓: seleciona a volta vizinha e leva o foco para a linha escolhida (a lista é refeita ao carregar).
+export async function stepLap(dir) {
+  const cur = state.virtual ? "virtual" : state.lap;
+  const next = adjacentLap(lapOrder(), cur, dir);
+  if (next == null || next === cur) return;
+  if (next === "virtual") await normalize(); else await pickLap(next);
+  const el = next === "virtual" ? $("#laps .virtual-card") : $(`#laps [data-lap="${next}"]`);
+  el?.focus();
+}
+
 function pickLap(lap) {
   closeLapMenu();
   return guarded(async () => { state.lap = lap; state.virtual = false; await loadLap(++state.seq); });
@@ -37,7 +56,7 @@ function virtualCard(validCount) {
   const ok = validCount >= 2;
   const card = h("button", {
     type: "button", class: "card virtual-card",
-    "aria-pressed": String(state.virtual),
+    role: "option", "aria-selected": String(state.virtual),
     disabled: !ok,
     title: ok ? T.normalizeHelp : null,
     "data-tip": ok ? null : T.normalizeNeed2,
@@ -49,17 +68,18 @@ function virtualCard(validCount) {
 }
 
 function groupSection(g) {
-  return h("section", { class: "lap-group" },
-    h("div", { class: "lap-group-head" },
+  return h("section", { class: "lap-group", role: "presentation" },
+    h("div", { class: "lap-group-head", role: "presentation" },
       h("span", { class: "lap-group-name", title: g.label ?? T.setupUnknown }, g.label ?? T.setupUnknown),
       h("span", { class: "lap-group-count" }, T.lapsCount(g.laps.length))),
-    h("ul", { class: "lap-rows" }, ...g.laps.map(lapRow)));
+    h("ul", { class: "lap-rows", role: "presentation" }, ...g.laps.map(lapRow)));
 }
 
 function lapRow(r) {
   const li = h("li", {
     class: `lap-row${r.best ? " best" : ""}`,
     title: r.best ? T.bestLap : null,
+    role: "option", "data-lap": String(r.lap),
     "aria-selected": String(r.lap === state.lap && !state.virtual),
     tabindex: "0",
   },

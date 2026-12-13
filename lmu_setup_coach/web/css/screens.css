@@ -64,7 +64,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .virtual-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3); font: inherit; text-align: left; color: var(--text-strong); border-style: dashed; border-color: var(--line-strong); }
 .virtual-card:hover:not(:disabled) { border-color: var(--accent); }
 .virtual-card:disabled { opacity: .5; cursor: default; }
-.virtual-card[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--surface-3); }
+.virtual-card[aria-selected="true"] { border-style: solid; border-color: var(--accent); background: var(--surface-3); }
 .virtual-title { font-weight: 600; }
 .virtual-sub { font-size: var(--fs-xs); color: var(--text-muted); }
 .lap-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-1); }
