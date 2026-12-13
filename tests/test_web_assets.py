@@ -556,12 +556,12 @@ def test_session_menu_structure():
 def test_laps_delete_button_does_not_cover_the_delta():
     css = all_css()
     row = _rule(css, ".lap-row")
-    assert "grid-template-columns: auto minmax(0, 1fr) auto 24px" in row  # coluna própria para o ×
+    assert "grid-template-columns: auto minmax(8ch, 1fr) auto 24px" in row  # coluna própria para o ×
     assert '"name time delta x"' in row and '"bar bar bar bar"' in row
     x = _rule(css, ".lap-row .lap-x")
     assert "grid-area: x" in x and "position: absolute" not in x
     # a linha nunca quebra: rótulo, tempo e delta ficam numa linha só ("Volta 12" não vira duas)
-    assert "minmax(0, 1fr)" in row
+    assert "minmax(8ch, 1fr)" in row
     for sel in (".lap-name", ".lap-time", ".lap-delta"):
         assert "white-space: nowrap" in _rule(css, sel), sel
 
@@ -1234,3 +1234,61 @@ def test_digit_timer_rechecks_context_and_groups_are_labelled():
     assert "digitPlan" in main and "sid !== state.sessionId" in main and "e.repeat" in main
     laps = read("js/laps.js")
     assert 'role: "group"' in laps and '"aria-labelledby": nameId' in laps
+
+
+def _css_rule(css: str, selector: str) -> str:
+    return "\n".join(body for sel, body in _bodies(css) if selector in [x.strip() for x in sel.split(",")])
+
+
+def test_map_markers_carry_a_u_or_o_badge_besides_colour():
+    js = read("js/map.js")
+    assert "T.sideLetter" in js and "side-badge" in js
+    strings = read("strings.js")
+    assert re.search(r'sideLetter: \{ understeer: "U", oversteer: "O" \}', strings)
+    css = all_css()
+    assert "var(--us)" in _css_rule(css, ".corner.us .badge-bg") and "var(--os)" in _css_rule(css, ".corner.os .badge-bg")
+    assert "var(--bg)" in _css_rule(css, ".corner .badge-letter")
+    # neutro e "sem zona" não têm selinho: ele só nasce quando há letra para o lado
+    assert "T.sideLetter[side]" in js
+
+
+def test_selected_marker_is_drawn_last_and_keeps_keyboard_focus():
+    js = read("js/map.js")
+    assert "selectedLast(" in js
+    body = _js_function(js, "export function selectCorner")
+    assert ".focus()" in body and "data-corner" in body
+    assert "closed: true" in js and "phaseSlices(" in js
+
+
+def test_popover_returns_close_traps_focus_and_has_no_duplicate_close():
+    pop = read("js/ui/popover.js")
+    assert "return closeAndFocus;" in pop and '"Tab"' in pop and ".focus()" in pop
+    js = read("js/map.js")
+    setup = _js_function(js, "export function setupCalibration")
+    assert "const close = bindPopover(" in setup and "close()" in setup
+    assert 'setAttribute("aria-expanded"' not in setup and "box.hidden = true" not in setup
+
+
+def test_ruler_has_a_full_aria_label():
+    js = read("js/corner.js")
+    assert "rulerAriaLabel(" in js
+    assert 'balanceText(p.balance_deg) ?? T.none },' not in js
+
+
+def test_zone_chip_stays_on_one_line_and_timeline_axis_is_shared():
+    css = all_css()
+    assert "nowrap" in _css_rule(css, "#zone-chip")
+    assert "--tl-axis" in css
+    for sel in ("#version-list .tl-link::before", "#version-list .tl-card::before", "#version-list .tl-dot"):
+        assert "var(--tl-axis)" in "\n".join(b for s_, b in _bodies(css) if sel in [x.strip() for x in s_.split(",")]), sel
+
+
+def test_lap_list_uses_spacing_tokens_and_does_not_overflow():
+    css = all_css()
+    for sel in (".lap-row", ".virtual-card", ".lap-off", ".lap-restore"):
+        body = _css_rule(css, sel)
+        assert not re.search(r"(padding|gap|margin)[^;]*\b\d+px", body), (sel, body)
+    assert "minmax(8ch" in _css_rule(css, ".lap-row")
+    tip = "\n".join(b for s_, b in _bodies(css) if ".virtual-card[data-tip]" in s_)
+    assert "left: 0" in tip and "transform: none" in tip
+    assert "de propósito" in read("js/laps.js")

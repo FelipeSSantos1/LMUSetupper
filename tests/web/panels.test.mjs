@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, selectedLast } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -85,6 +85,9 @@ test("deltaClass: menor é melhor", () => {
 test("bestVersionId", () => {
   assert.equal(bestVersionId([{ setup_id: "a", best_lap: 106.9 }, { setup_id: "b", best_lap: 106.2 }, { setup_id: "c", best_lap: null }]), "b");
   assert.equal(bestVersionId([{ setup_id: "c", best_lap: null }]), null);
+  assert.equal(bestVersionId([]), null);
+  assert.equal(bestVersionId(null), null);
+  assert.equal(bestVersionId([{ setup_id: "x", best_lap: 100.1 }, { setup_id: "y", best_lap: 100.1 }]), "x");
 });
 
 test("lastValidSession pega a mais recente com validas, pula a atual e devolve null sem nenhuma", () => {
@@ -111,4 +114,21 @@ test("loadingView: esqueleto só sem nada a mostrar; barra enquanto carrega", as
   assert.deepEqual(loadingView({ loading: { seq: 1, scope: "session" }, overview: null }), { bar: "session", skeletonLaps: true, skeletonMap: true });
   assert.deepEqual(loadingView({ loading: { seq: 2, scope: "session" }, overview: ov }), { bar: "session", skeletonLaps: false, skeletonMap: false });
   assert.deepEqual(loadingView({ loading: { seq: 3, scope: "lap" }, overview: ov }), { bar: "lap", skeletonLaps: false, skeletonMap: false });
+});
+
+const rt = { none: "--", side: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, zoneGap: (dir, deg) => `${deg} ${dir === "below" ? "abaixo" : "acima"} da zona` };
+
+test("rulerAriaLabel junta fase, valor, lado e relação com a zona", () => {
+  assert.equal(rulerAriaLabel("Meio", -0.03, "oversteer", { dir: "below", text: "0.06°" }, rt), "Meio −0.03°, oversteer, 0.06° abaixo da zona");
+  assert.equal(rulerAriaLabel("Entrada", 0.4, "neutro", null, rt), "Entrada 0.40°, neutro");
+  assert.equal(rulerAriaLabel("Saída", 1.2, null, null, rt), "Saída 1.20°");
+  assert.equal(rulerAriaLabel("Saída", null, null, null, rt), "Saída --");
+});
+
+test("selectedLast põe o marcador selecionado por último sem mexer na ordem dos outros", () => {
+  const ms = [{ n: 1 }, { n: 2 }, { n: 3 }];
+  assert.deepEqual(selectedLast(ms, 1).map((m) => m.n), [2, 3, 1]);
+  assert.deepEqual(selectedLast(ms, null).map((m) => m.n), [1, 2, 3]);
+  assert.deepEqual(selectedLast(ms, 9).map((m) => m.n), [1, 2, 3]);
+  assert.deepEqual(ms.map((m) => m.n), [1, 2, 3]);
 });

@@ -1,4 +1,4 @@
-import { balanceText, zoneGap, rulerScale, rulerPct } from "./helpers.js";
+import { balanceText, zoneGap, rulerScale, rulerPct, rulerAriaLabel } from "./helpers.js";
 import { $, h, s } from "./dom.js";
 import { fmtNum } from "./format.js";
 import { PHASES, state } from "./state.js";
@@ -57,7 +57,7 @@ function phaseCard(corner, name, detail, zone, scale) {
   const gap = zoneGap(p.balance_deg, zone?.low, zone?.high);
   const side = p.side ?? "none";
   const lowFloor = p.floor_clearance_mm != null && detail.floor_min_mm != null && p.floor_clearance_mm <= detail.floor_min_mm;
-  const ruler = h("div", { class: "ruler", role: "img", "aria-label": balanceText(p.balance_deg) ?? T.none },
+  const ruler = h("div", { class: "ruler", role: "img", "aria-label": rulerAriaLabel(T.phase[name], p.balance_deg, p.side, gap, T) },
     h("span", { class: "ruler-axis" }),
     zone ? h("span", { class: "ruler-zone",
       style: `left:${rulerPct(zone.low, scale)}%;width:${rulerPct(zone.high, scale) - rulerPct(zone.low, scale)}%` }) : null,

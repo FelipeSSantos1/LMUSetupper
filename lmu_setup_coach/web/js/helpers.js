@@ -35,6 +35,20 @@ export function balanceText(deg) {
   return `${two(deg)}°`;
 }
 
+// Texto da régua para leitor de tela: fase, valor, lado e relação com a zona ("Meio −0.03°, oversteer, 0.06° abaixo da zona").
+export function rulerAriaLabel(phaseLabel, deg, side, gap, t) {
+  const value = deg == null ? t.none : balanceText(deg).replace("-", "−");
+  const parts = [`${phaseLabel} ${value}`];
+  if (deg != null && side) parts.push(t.side[side]);
+  if (gap) parts.push(t.zoneGap(gap.dir, gap.text));
+  return parts.join(", ");
+}
+
+// Marcadores com o selecionado por último (desenhado por cima dos vizinhos); não altera a lista original.
+export function selectedLast(markers, selected) {
+  return [...markers.filter((m) => m.n !== selected), ...markers.filter((m) => m.n === selected)];
+}
+
 export function zoneGap(deg, low, high) {
   if (deg == null || low == null || high == null) return null;
   if (deg >= low && deg <= high) return null;

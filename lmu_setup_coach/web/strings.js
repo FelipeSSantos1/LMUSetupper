@@ -62,6 +62,7 @@ const T = {
   kerbStrongVert: (v) => `${v} m/s²`,
   kerbStrongVel: (v) => `${v} m/s`,
   side: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" },
+  sideLetter: { understeer: "U", oversteer: "O" },
   feel: "Você sentiu",
   feelUnder: "Understeer",
   feelOk: "OK",

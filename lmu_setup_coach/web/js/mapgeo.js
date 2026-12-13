@@ -48,23 +48,34 @@ export function placeMarkers(points, corners, opts = {}) {
   if (!points?.length) return [];
   const offset = opts.offset ?? 110, radius = opts.radius ?? 42;
   const placed = [];
+  const cx = points.reduce((a, p) => a + p[0], 0) / points.length;
+  const cy = points.reduce((a, p) => a + p[1], 0) / points.length;
   for (const c of corners || []) {
     let ni = 0, nd = Infinity;
     points.forEach(([x, y], i) => {
       const d = Math.hypot(x - c.x, y - c.y);
       if (d < nd) { nd = d; ni = i; }
     });
-    const a = points[Math.max(0, ni - 1)], b = points[Math.min(points.length - 1, ni + 1)];
-    let tx = b[0] - a[0], ty = b[1] - a[1];
-    const tl = Math.hypot(tx, ty) || 1;
+    // Tangente pelos vizinhos; se coincidem (ponta em ápice), alarga a janela e, por fim, usa o perpendicular ao sentido "para fora do centro".
+    let tx = 0, ty = 0, tl = 0;
+    for (let k = 1; k <= 4 && tl < 1e-6; k++) {
+      const a = points[Math.max(0, ni - k)], b = points[Math.min(points.length - 1, ni + k)];
+      tx = b[0] - a[0]; ty = b[1] - a[1];
+      tl = Math.hypot(tx, ty);
+    }
+    if (tl < 1e-6) {
+      const ox = c.x - cx, oy = c.y - cy, ol = Math.hypot(ox, oy);
+      [tx, ty, tl] = ol > 1e-6 ? [-oy, ox, ol] : [1, 0, 1];
+    }
     tx /= tl; ty /= tl;
     const at = (dx, dy, d) => [c.x + dx * d, c.y + dy * d];
-    // Lado da normal com a maior distância mínima ao traçado (empate: o que continua livre mais longe).
+    // Lado da normal com a maior distância mínima ao traçado (empate: o que continua livre mais longe; empate total: o mais longe do centro).
     const sides = [[-ty, tx], [ty, -tx]].map(([dx, dy]) => {
       const [x1, y1] = at(dx, dy, offset), [x2, y2] = at(dx, dy, offset * 2);
-      return { dx, dy, s1: pathDist(points, x1, y1), s2: pathDist(points, x2, y2) };
+      return { dx, dy, s1: pathDist(points, x1, y1), s2: pathDist(points, x2, y2), out: Math.hypot(x1 - cx, y1 - cy) };
     });
-    sides.sort((p, q) => (q.s1 - p.s1) || (q.s2 - p.s2));
+    const EPS = 1e-6;
+    sides.sort((p, q) => (Math.abs(q.s1 - p.s1) > EPS ? q.s1 - p.s1 : 0) || (Math.abs(q.s2 - p.s2) > EPS ? q.s2 - p.s2 : 0) || (q.out - p.out));
     const { dx, dy } = sides[0];
     const free = (x, y) => pathDist(points, x, y) >= radius + 20
       && placed.every((m) => Math.hypot(m.x - x, m.y - y) >= 2 * radius + 8);
@@ -93,10 +104,17 @@ export function startMark(points) {
   return { x: x0, y: y0, angle: angle || 0 };
 }
 
-/** Trechos de uma fase [a, b]; limites que atravessam a linha de chegada (a > b) viram dois trechos. */
-export function phaseSlices(points, dist, [a, b]) {
+/** Trechos de uma fase [a, b]; limites que atravessam a linha de chegada (a > b) viram dois trechos.
+ *  Com `closed`, o trecho que termina no fim da volta liga ao primeiro ponto (fecha o vão na linha de chegada). */
+export function phaseSlices(points, dist, [a, b], { closed = false } = {}) {
   if (!dist || !dist.length) return [];
   const last = dist[dist.length - 1];
   const parts = a > b ? [[a, last], [dist[0], b]] : [[a, b]];
-  return parts.map(([x, y]) => pathSlice(points, dist, x, y)).filter((p) => p.length >= 2);
+  return parts
+    .map(([x, y]) => {
+      const sl = pathSlice(points, dist, x, y);
+      if (closed && sl.length >= 2 && y >= last) sl.push([r1(points[0][0]), r1(points[0][1])]);
+      return sl;
+    })
+    .filter((p) => p.length >= 2);
 }

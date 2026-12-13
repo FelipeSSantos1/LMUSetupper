@@ -98,6 +98,7 @@ function lapRow(r) {
   h("span", { class: "lap-delta mono" }, r.best ? T.bestShort : fmtDelta(r.delta)),
   h("span", { class: "lap-bar", "aria-hidden": "true" },
     r.ratio == null || r.best ? null : h("span", { class: "lap-bar-fill", style: `width: ${Math.round(r.ratio * 100)}%` })),
+  // Exceção de propósito: o botão × fica dentro do role=option (aceito; só some o foco duplo com stopPropagation).
   h("button", {
     type: "button", class: "lap-x", title: T.excludeLap(r.lap), "aria-label": T.excludeLap(r.lap),
     onclick: (e) => { e.stopPropagation(); setLapExcluded(r.lap, true); },

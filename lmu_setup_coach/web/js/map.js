@@ -7,7 +7,7 @@ import { withBusy } from "./ui/busy.js";
 import { loadSession, selectSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
-import { lastValidSession, mapEmptyKind, lapTitle, sideCounts, cornerTooltip, mapViewBox } from "./helpers.js";
+import { lastValidSession, mapEmptyKind, lapTitle, sideCounts, cornerTooltip, mapViewBox, selectedLast } from "./helpers.js";
 import { phaseSlices, placeMarkers, startMark } from "./mapgeo.js";
 import { bindPopover } from "./ui/popover.js";
 import { bestLap } from "./sessions.js";
@@ -51,7 +51,7 @@ export function renderSummary() {
 }
 
 const SIDE_CLASS = { understeer: "us", oversteer: "os", neutro: "neutral" };
-const MARKER_R = 42, SELECT_RING = 58, HALO_R = 76, FEEL_RING = 52;
+const MARKER_R = 42, SELECT_RING = 58, HALO_R = 76, FEEL_RING = 52, BADGE_R = 14, BADGE_AT = 30;  // selinho U/O no canto superior direito do marcador
 
 const pts = (list) => list.map((p) => p.join(",")).join(" ");
 
@@ -110,7 +110,7 @@ export function renderMinimap() {
     for (const name of PHASES) {
       const cls = SIDE_CLASS[data.phases[name]?.side];
       if (!cls || !c.phases[name]) continue;
-      for (const part of phaseSlices(mm.points, mm.dist, c.phases[name])) paint.append(s("polyline", { class: `phase ${cls}`, points: pts(part) }));
+      for (const part of phaseSlices(mm.points, mm.dist, c.phases[name], { closed: true })) paint.append(s("polyline", { class: `phase ${cls}`, points: pts(part) }));
     }
   }
   svg.append(paint);
@@ -125,7 +125,7 @@ export function renderMinimap() {
   svg.append(guides);
 
   const tipText = { corner: T.corner, phase: T.phase, sideWord: T.side, noZone: T.noZoneTip };
-  for (const m of markers) {
+  for (const m of selectedLast(markers, state.corner)) {
     const data = byNumber.get(m.n);
     const side = data ? worstSide(data) : "none";
     const cls = SIDE_CLASS[side] ?? "none";
@@ -134,7 +134,7 @@ export function renderMinimap() {
     const select = () => selectCorner(m.n);
     svg.append(s("g", {
       class: `corner ${cls}${selected ? " selected" : ""}`,
-      transform: `translate(${m.x} ${m.y})`, role: "button", tabindex: "0", "aria-label": tip,
+      transform: `translate(${m.x} ${m.y})`, "data-corner": String(m.n), role: "button", tabindex: "0", "aria-label": tip,
       onclick: select,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } },
     },
@@ -143,7 +143,11 @@ export function renderMinimap() {
     selected ? s("circle", { class: "sel", r: SELECT_RING }) : null,
     data && hasFeeling(data) ? s("circle", { class: "ring", r: FEEL_RING }) : null,
     s("circle", { class: "fill", r: MARKER_R }),
-    s("text", { class: "num", "font-size": 40 }, String(m.n))));
+    s("text", { class: "num", "font-size": 40 }, String(m.n)),
+    // A cor nunca vai sozinha: o lado também vai em letra (neutro e "sem zona" não têm selinho).
+    T.sideLetter[side] ? s("g", { class: "side-badge", transform: `translate(${BADGE_AT} ${-BADGE_AT})` },
+      s("circle", { class: "badge-bg", r: BADGE_R }),
+      s("text", { class: "badge-letter", "font-size": 18 }, T.sideLetter[side])) : null));
   }
 }
 
@@ -155,10 +159,12 @@ export function cornerNumbers() {
 // Seleciona a curva (marcador ou atalho de dígitos) e abre a aba Curva; número que não existe na pista não faz nada.
 export function selectCorner(n) {
   if (!cornerNumbers().includes(n)) return false;
+  const hadFocus = $("#minimap").contains(document.activeElement);
   state.corner = n;
   renderMinimap();
   renderPanel();
   setTab("curva");
+  if (hadFocus) $(`#minimap [data-corner="${n}"]`)?.focus();  // o marcador foi recriado: o foco volta para o de mesmo número
   return true;
 }
 
@@ -177,13 +183,11 @@ export function renderZone() {
 }
 
 export function setupCalibration() {
-  const box = $("#zone-pop");
-  bindPopover($("#zone-chip"), box);
-  $("#calibrate-cancel").addEventListener("click", () => { box.hidden = true; $("#zone-chip").setAttribute("aria-expanded", "false"); $("#zone-chip").focus(); });
+  const close = bindPopover($("#zone-chip"), $("#zone-pop"), { trap: true });
+  $("#calibrate-cancel").addEventListener("click", close);
   $("#calibrate-go").addEventListener("click", (e) => withBusy(e.currentTarget, () => guarded(async () => {
     const zone = await api("POST", `/api/sessions/${encodeURIComponent(state.sessionId)}/calibrate`);
-    box.hidden = true;
-    $("#zone-chip").setAttribute("aria-expanded", "false");
+    close();
     toast(T.calibrated(zone.text), { kind: "info" });
     await loadSession();
   })));
