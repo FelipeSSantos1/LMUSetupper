@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -28,4 +28,23 @@ test("mapViewBox inclui os marcadores fora da caixa do traçado", () => {
 test("mapViewBox sem marcadores usa so o traçado", () => {
   const vb = mapViewBox([[0, 0], [100, 50]], [], { radius: 42, ring: 76, pad: 60 });
   assert.deepEqual(vb, { x: -60, y: -60, w: 220, h: 170 });
+});
+
+test("rulerScale cobre zero, zona e valores com folga", () => {
+  const s = rulerScale([0.5, 1.6, -0.2], { low: 0.02, high: 0.84 });
+  assert.ok(s.min < -0.2 && s.max > 1.6 && s.min < 0);
+  assert.ok(rulerPct(0.02, s) < rulerPct(0.84, s));
+});
+
+test("rulerScale sem zona e sem valores ainda da uma faixa", () => {
+  const s = rulerScale([null, null, null], null);
+  assert.ok(s.max - s.min >= 2);
+  assert.equal(rulerPct(99, s), 100); assert.equal(rulerPct(-99, s), 0);
+});
+
+test("rulerScale com zona e um valor so, zero sempre dentro", () => {
+  const s = rulerScale([2], { low: 1, high: 3 });
+  assert.ok(s.min < 0 && s.max > 3);
+  const p0 = rulerPct(0, s);
+  assert.ok(p0 > 0 && p0 < 100);
 });

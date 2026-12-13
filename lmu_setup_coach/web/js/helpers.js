@@ -144,6 +144,26 @@ export function cornerTooltip(n, phases, t) {
   return `${t.corner(n)} · ${parts.join(" · ")}`;
 }
 
+// Escala da régua de balanço: cobre o zero, a zona e os valores, com folga de 25% e faixa mínima de 2°.
+export function rulerScale(values, zone) {
+  const nums = [0, ...values.filter((v) => v != null)];
+  if (zone && zone.low != null && zone.high != null) nums.push(zone.low, zone.high);
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  const pad = (hi - lo) * 0.25;
+  let min = lo - pad, max = hi + pad;
+  if (max - min < 2) {
+    const mid = (min + max) / 2;
+    min = mid - 1; max = mid + 1;
+  }
+  return { min, max };
+}
+
+// Posição (0 a 100, presa) de um valor na escala.
+export function rulerPct(v, scale) {
+  const p = ((v - scale.min) / (scale.max - scale.min)) * 100;
+  return Math.min(100, Math.max(0, p));
+}
+
 // Enquadramento do SVG: caixa do traçado + marcadores (com o anel de seleção) + folga.
 export function mapViewBox(points, markers, { ring, pad }) {
   const xs = [...points.map((p) => p[0])], ys = [...points.map((p) => p[1])];

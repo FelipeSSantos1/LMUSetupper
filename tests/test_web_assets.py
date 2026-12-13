@@ -928,3 +928,17 @@ def test_lap_menu_moves_and_returns_keyboard_focus():
 def test_hidden_laps_row_remembers_open_state_per_session():
     body = _js_function(read("js/laps.js"), "function hiddenSection")
     assert "hiddenOpen" in body and "state.sessionId" in body and '"toggle"' in body
+
+
+def test_corner_panel_uses_phase_cards():
+    js = (WEB / "js" / "corner.js").read_text("utf-8")
+    assert 'class: "phase-card"' in js and 'class: "ruler"' in js
+    assert 'h("table"' not in js and "<table" not in js
+
+
+def test_virtual_corner_cards_are_read_only():
+    js = (WEB / "js" / "corner.js").read_text("utf-8")
+    body = js[js.index("function phaseCard"):js.index("function metric")]
+    virtual_branch = body[body.index("detail.virtual"):]
+    virtual_part = virtual_branch[:virtual_branch.index(": feelButtons(")]
+    assert "feelButtons(" not in virtual_part and "T.votes(" in virtual_part and "T.feelingShown(" in virtual_part

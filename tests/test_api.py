@@ -1179,3 +1179,8 @@ def test_final_feeling_confirmed_after_a_change_blocks_the_contrary_save(ai):
     with pytest.raises(ApiError) as e:
         api.save_suggestion(sug["id"], [0])
     assert e.value.status == 400 and "sensação" in str(e.value)
+
+
+def test_lap_detail_carries_floor_min(api):
+    assert api.lap(SID, 1)["floor_min_mm"] == pytest.approx(15.0)
+    assert api.virtual(SID)["floor_min_mm"] == pytest.approx(15.0)

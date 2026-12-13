@@ -120,11 +120,13 @@ class CoachApi:
 
     def lap(self, sid: str, lap: int) -> dict:
         with _mapped():
-            return {**lap_detail(self._session_dir(sid), self._app_dir, int(lap)), "kerb_limits": self._kerb_limits()}
+            return {**lap_detail(self._session_dir(sid), self._app_dir, int(lap)), "kerb_limits": self._kerb_limits(),
+                    "floor_min_mm": self._settings().floor_min_mm}
 
     def virtual(self, sid: str) -> dict:
         with _mapped():
-            return {**virtual_detail(self._session_dir(sid), self._app_dir), "kerb_limits": self._kerb_limits()}
+            return {**virtual_detail(self._session_dir(sid), self._app_dir), "kerb_limits": self._kerb_limits(),
+                    "floor_min_mm": self._settings().floor_min_mm}
 
     def _session_dir(self, sid: str) -> Path:
         ok = isinstance(sid, str) and sid not in ("", ".", "..") and sid == Path(sid).name and not any(

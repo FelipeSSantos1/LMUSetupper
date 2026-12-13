@@ -135,10 +135,35 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .corner circle.halo { fill: var(--accent); opacity: .14; }
 
 /* painel da curva */
-#corner-panel table { width: 100%; border-collapse: collapse; margin-top: var(--sp-2); }
-#corner-panel th, #corner-panel td { text-align: left; padding: 6px var(--sp-1); border-bottom: 1px solid var(--line); }
-#corner-panel th { color: var(--text-muted); font-weight: 500; font-size: var(--fs-xs); }
-#corner-panel td .sub { display: block; font-size: var(--fs-xs); color: var(--text-muted); }
+.corner-head { margin-bottom: var(--sp-3); }
+.corner-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.corner-title h2 { margin: 0; }
+.corner-head p { margin: var(--sp-1) 0 0; }
+.phase-cards { display: grid; gap: var(--sp-2); }
+.phase-card { display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); }
+.phase-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); }
+.phase-head b { font-weight: 600; min-width: 62px; }
+.phase-value { font-size: var(--fs-lg); color: var(--text-strong); }
+.phase-side { font-size: var(--fs-xs); font-weight: 600; }
+.phase-gap { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); }
+.ruler { position: relative; height: 16px; }
+.ruler-axis { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--line-strong); border-radius: 2px; }
+.ruler-zone { position: absolute; top: 3px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--neutral) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--neutral) 27%, transparent); }
+.ruler-zero { position: absolute; top: 1px; width: 1px; height: 14px; background: var(--text-muted); }
+.ruler-dot { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--neutral); box-shadow: 0 0 0 3px var(--surface-2); }
+.ruler-dot.dot-understeer { background: var(--us); } .ruler-dot.dot-oversteer { background: var(--os); }
+.ruler-legend { display: flex; justify-content: space-between; margin-top: calc(var(--sp-1) * -1); font-size: var(--fs-xs); color: var(--text-muted); }
+.phase-foot { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); }
+.phase-metrics { display: flex; gap: var(--sp-4); white-space: nowrap; }
+.metric { display: flex; flex-direction: column; font-size: var(--fs-sm); }
+.metric small { font-size: var(--fs-xs); color: var(--text-muted); }
+.metric-low { color: var(--os); }
+.metric-low small { color: var(--text-muted); }
+.phase-votes { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); font-size: var(--fs-xs); }
+.phase-votes .sub { color: var(--text-muted); }
+.corner-empty { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-3); text-align: center; }
+.empty-track { stroke: var(--line-strong); stroke-width: 6; stroke-linecap: round; }
+.empty-marker { fill: var(--neutral-fill); stroke: var(--surface-1); stroke-width: 3; }
 .side-understeer { color: var(--us); } .side-oversteer { color: var(--os); } .side-neutro { color: var(--text-muted); }
 .zebra-feel { display: flex; align-items: center; gap: 10px; margin-top: var(--sp-2); font-size: var(--fs-sm); }
 .kerb { margin: 6px 0 0; font-size: var(--fs-sm); }
