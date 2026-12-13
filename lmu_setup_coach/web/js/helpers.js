@@ -44,9 +44,10 @@ export function rulerAriaLabel(phaseLabel, deg, side, gap, t) {
   return parts.join(", ");
 }
 
-// Marcadores com o selecionado por último (desenhado por cima dos vizinhos); não altera a lista original.
-export function selectedLast(markers, selected) {
-  return [...markers.filter((m) => m.n !== selected), ...markers.filter((m) => m.n === selected)];
+// Plano de desenho dos marcadores: os focáveis ficam sempre na ordem das curvas (ordem do Tab) e o selecionado ganha
+// um item de sobreposição (halo, anel e cópia do corpo) numa camada de cima, sem foco e escondida do leitor de tela.
+export function markerPlan(markers, selected) {
+  return { focusable: markers, overlay: markers.find((m) => m.n === selected) ?? null };
 }
 
 export function zoneGap(deg, low, high) {

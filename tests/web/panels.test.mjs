@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, selectedLast } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, markerPlan } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -125,10 +125,12 @@ test("rulerAriaLabel junta fase, valor, lado e relação com a zona", () => {
   assert.equal(rulerAriaLabel("Saída", null, null, null, rt), "Saída --");
 });
 
-test("selectedLast põe o marcador selecionado por último sem mexer na ordem dos outros", () => {
+test("markerPlan mantém os focáveis na ordem das curvas e dá ao selecionado um item de sobreposição", () => {
   const ms = [{ n: 1 }, { n: 2 }, { n: 3 }];
-  assert.deepEqual(selectedLast(ms, 1).map((m) => m.n), [2, 3, 1]);
-  assert.deepEqual(selectedLast(ms, null).map((m) => m.n), [1, 2, 3]);
-  assert.deepEqual(selectedLast(ms, 9).map((m) => m.n), [1, 2, 3]);
+  const p = markerPlan(ms, 1);
+  assert.deepEqual(p.focusable.map((m) => m.n), [1, 2, 3]);
+  assert.equal(p.overlay.n, 1);
+  assert.equal(markerPlan(ms, null).overlay, null);
+  assert.equal(markerPlan(ms, 9).overlay, null);
   assert.deepEqual(ms.map((m) => m.n), [1, 2, 3]);
 });

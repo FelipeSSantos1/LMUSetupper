@@ -105,8 +105,16 @@ test("placeMarkers: arco com curvas coladas exercita a rotacao e mantem folga", 
   for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
     assert.ok(Math.hypot(ms[i].x - ms[j].x, ms[i].y - ms[j].y) >= 2 * 42 + 8, `C${ms[i].n} e C${ms[j].n} se tocam`);
   }
-  // pelo menos um marcador saiu da direcao reta (girou)
-  assert.ok(ms.some((m) => Math.abs(m.x - m.ax) > 1));
+});
+
+test("placeMarkers: curva colada na vizinha so cabe girando a direcao (ramo de +-30 graus)", () => {
+  const straight = [];
+  for (let i = 0; i <= 100; i++) straight.push([i * 10, 0]);
+  const [a, b] = placeMarkers(straight, [{ n: 1, x: 500, y: 0 }, { n: 2, x: 540, y: 0 }]);
+  assert.equal(a.x, a.ax);  // o primeiro sai reto pela normal
+  assert.ok(Math.abs(b.x - b.ax) > 10, `segundo reto demais: dx=${b.x - b.ax}`);  // o segundo girou
+  const ang = Math.abs((Math.atan2(b.x - b.ax, Math.abs(b.y - b.ay)) * 180) / Math.PI);
+  assert.ok(Math.abs(ang - 30) < 0.1, `angulo ${ang}`);
 });
 
 test("placeMarkers: tangente degenerada (vizinhos iguais) nao poe o marcador no apice", () => {

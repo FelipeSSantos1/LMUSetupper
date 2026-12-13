@@ -7,7 +7,7 @@ import { withBusy } from "./ui/busy.js";
 import { loadSession, selectSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 import { setTab } from "./ui/tabs.js";
-import { lastValidSession, mapEmptyKind, lapTitle, sideCounts, cornerTooltip, mapViewBox, selectedLast } from "./helpers.js";
+import { lastValidSession, mapEmptyKind, lapTitle, sideCounts, cornerTooltip, mapViewBox, markerPlan } from "./helpers.js";
 import { phaseSlices, placeMarkers, startMark } from "./mapgeo.js";
 import { bindPopover } from "./ui/popover.js";
 import { bestLap } from "./sessions.js";
@@ -125,29 +125,38 @@ export function renderMinimap() {
   svg.append(guides);
 
   const tipText = { corner: T.corner, phase: T.phase, sideWord: T.side, noZone: T.noZoneTip };
-  for (const m of selectedLast(markers, state.corner)) {
+  const sideOf = (m) => { const d = byNumber.get(m.n); return d ? worstSide(d) : "none"; };
+  // Corpo do marcador (anel de sensação, círculo, número e selinho U/O); a cor nunca vai sozinha: o lado também vai em letra.
+  const body = (m) => {
+    const data = byNumber.get(m.n), side = sideOf(m);
+    return [
+      data && hasFeeling(data) ? s("circle", { class: "ring", r: FEEL_RING }) : null,
+      s("circle", { class: "fill", r: MARKER_R }),
+      s("text", { class: "num", "font-size": 40 }, String(m.n)),
+      T.sideLetter[side] ? s("g", { class: "side-badge", transform: `translate(${BADGE_AT} ${-BADGE_AT})` },
+        s("circle", { class: "badge-bg", r: BADGE_R }),
+        s("text", { class: "badge-letter", "font-size": 18 }, T.sideLetter[side])) : null,
+    ];
+  };
+  const plan = markerPlan(markers, state.corner);
+  for (const m of plan.focusable) {
     const data = byNumber.get(m.n);
-    const side = data ? worstSide(data) : "none";
+    const side = sideOf(m);
     const cls = SIDE_CLASS[side] ?? "none";
     const tip = data ? cornerTooltip(m.n, data.phases, tipText) : (state.detail ? `${T.corner(m.n)} · ${T.noZoneTip}` : T.corner(m.n));
-    const selected = state.corner === m.n;
     const select = () => selectCorner(m.n);
     svg.append(s("g", {
-      class: `corner ${cls}${selected ? " selected" : ""}`,
+      class: `corner ${cls}${state.corner === m.n ? " selected" : ""}`,
       transform: `translate(${m.x} ${m.y})`, "data-corner": String(m.n), role: "button", tabindex: "0", "aria-label": tip,
       onclick: select,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } },
-    },
-    s("title", {}, tip),
-    selected ? s("circle", { class: "halo", r: HALO_R }) : null,
-    selected ? s("circle", { class: "sel", r: SELECT_RING }) : null,
-    data && hasFeeling(data) ? s("circle", { class: "ring", r: FEEL_RING }) : null,
-    s("circle", { class: "fill", r: MARKER_R }),
-    s("text", { class: "num", "font-size": 40 }, String(m.n)),
-    // A cor nunca vai sozinha: o lado também vai em letra (neutro e "sem zona" não têm selinho).
-    T.sideLetter[side] ? s("g", { class: "side-badge", transform: `translate(${BADGE_AT} ${-BADGE_AT})` },
-      s("circle", { class: "badge-bg", r: BADGE_R }),
-      s("text", { class: "badge-letter", "font-size": 18 }, T.sideLetter[side])) : null));
+    }, s("title", {}, tip), ...body(m)));
+  }
+  // Camada de cima: halo e anel da curva selecionada por cima dos vizinhos, sem foco nem clique.
+  if (plan.overlay) {
+    const m = plan.overlay;
+    svg.append(s("g", { class: `corner-overlay ${SIDE_CLASS[sideOf(m)] ?? "none"}`, transform: `translate(${m.x} ${m.y})`, "aria-hidden": "true" },
+      s("circle", { class: "halo", r: HALO_R }), s("circle", { class: "sel", r: SELECT_RING }), ...body(m)));
   }
 }
 

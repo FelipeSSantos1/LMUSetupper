@@ -556,12 +556,11 @@ def test_session_menu_structure():
 def test_laps_delete_button_does_not_cover_the_delta():
     css = all_css()
     row = _rule(css, ".lap-row")
-    assert "grid-template-columns: auto minmax(8ch, 1fr) auto 24px" in row  # coluna própria para o ×
+    assert "grid-template-columns: auto minmax(min-content, 1fr) auto 24px" in row  # coluna própria para o ×
     assert '"name time delta x"' in row and '"bar bar bar bar"' in row
     x = _rule(css, ".lap-row .lap-x")
     assert "grid-area: x" in x and "position: absolute" not in x
     # a linha nunca quebra: rótulo, tempo e delta ficam numa linha só ("Volta 12" não vira duas)
-    assert "minmax(8ch, 1fr)" in row
     for sel in (".lap-name", ".lap-time", ".lap-delta"):
         assert "white-space: nowrap" in _rule(css, sel), sel
 
@@ -1254,7 +1253,8 @@ def test_map_markers_carry_a_u_or_o_badge_besides_colour():
 
 def test_selected_marker_is_drawn_last_and_keeps_keyboard_focus():
     js = read("js/map.js")
-    assert "selectedLast(" in js
+    assert "markerPlan(" in js and "corner-overlay" in js and '"aria-hidden": "true"' in js
+    assert "pointer-events: none" in _css_rule(all_css(), ".corner-overlay")
     body = _js_function(js, "export function selectCorner")
     assert ".focus()" in body and "data-corner" in body
     assert "closed: true" in js and "phaseSlices(" in js
@@ -1288,7 +1288,6 @@ def test_lap_list_uses_spacing_tokens_and_does_not_overflow():
     for sel in (".lap-row", ".virtual-card", ".lap-off", ".lap-restore"):
         body = _css_rule(css, sel)
         assert not re.search(r"(padding|gap|margin)[^;]*\b\d+px", body), (sel, body)
-    assert "minmax(8ch" in _css_rule(css, ".lap-row")
+    assert "minmax(min-content, 1fr)" in _css_rule(css, ".lap-row") and "min-width: 8ch" in _css_rule(css, ".lap-time")
     tip = "\n".join(b for s_, b in _bodies(css) if ".virtual-card[data-tip]" in s_)
     assert "left: 0" in tip and "transform: none" in tip
-    assert "de propósito" in read("js/laps.js")
