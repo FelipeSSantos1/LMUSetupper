@@ -102,8 +102,11 @@ export async function loadLap(my = state.seq) {
 export function renderAll() {
   const noLap = !state.overview || state.lap == null;
   $("#btn-normalize").disabled = !state.overview || state.overview.laps.filter((l) => l.valid).length < 2;
-  $("#btn-suggest").disabled = noLap;
-  $("#btn-suggest-ai").disabled = noLap;
+  for (const id of ["#btn-suggest", "#btn-suggest-ai"]) {
+    const b = $(id);
+    b.disabled = noLap;
+    if (noLap) b.dataset.tip = T.needValidLap; else delete b.dataset.tip;
+  }
   renderLaps();
   renderMinimap();
   renderZone();

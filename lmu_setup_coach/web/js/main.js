@@ -8,6 +8,7 @@ import { setupCalibration } from "./map.js";
 import { runSuggest, renderSuggestions } from "./suggestions.js";
 import { resetChat } from "./chat.js";
 import { renderVersions } from "./versions.js";
+import { bindPopover } from "./ui/popover.js";
 import { setupSettings } from "./settings.js";
 
 export function init() {
@@ -36,6 +37,9 @@ export function init() {
   $("#only-valid").addEventListener("change", (e) => { state.onlyValid = e.currentTarget.checked; renderLaps(); });
   $("#btn-suggest").addEventListener("click", () => runSuggest());
   $("#btn-suggest-ai").addEventListener("click", () => runSuggest(null, "ia"));
+  // a pílula só abre o popover quando há ajuda a mostrar (LMU não encontrado)
+  $("#conn").addEventListener("click", (e) => { if ($("#conn").dataset.help !== "1") e.stopImmediatePropagation(); });
+  bindPopover($("#conn"), $("#conn-pop"));
   setupSettings();
   connectEvents();
   guarded(async () => {

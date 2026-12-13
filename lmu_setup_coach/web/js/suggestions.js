@@ -32,7 +32,7 @@ export async function runSuggest(base = null, mode = "regras") {
       else toast(e.message);
     } finally {
       for (const b of buttons) b.disabled = false;
-      $("#btn-suggest .label").textContent = T.suggest;
+      $("#btn-suggest .label").textContent = T.suggestGo;
       $("#btn-suggest-ai .label").textContent = T.suggestAi;
     }
   });

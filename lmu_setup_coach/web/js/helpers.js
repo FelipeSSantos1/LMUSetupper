@@ -30,3 +30,13 @@ export function cornerRefLabel(ref, phaseNames) {
   if (!m || !Object.hasOwn(phaseNames, m[2])) return ref;
   return `${m[1]} ${phaseNames[m[2]].toLowerCase()}`;
 }
+
+// Pílula de conexão da barra superior: tom (cor do ponto), texto e se há ajuda a mostrar.
+export function connectionView(status, t) {
+  switch (status?.state) {
+    case "sem_jogo": return { tone: "off", text: t.connNoGame, help: true };
+    case "aguardando_carro": return { tone: "wait", text: t.connWaiting, help: false };
+    case "gravando": return { tone: "rec", text: t.connRecording(status.current_lap, status.setup_label), help: false };
+    default: return { tone: "idle", text: t.connStopped, help: false };
+  }
+}

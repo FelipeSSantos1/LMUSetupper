@@ -1,21 +1,8 @@
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { guarded } from "./api.js";
+import { connectionView } from "./helpers.js";
 import { setupSummary, loadSessions } from "./sessions.js";
-
-export function statusText(st) {
-  switch (st.state) {
-    case "gravando":
-      return [
-        T.connected, st.car, st.track,
-        `${T.setup}: ${st.setup_label ?? T.setupUnknown}`,
-        T.recordingLap(st.current_lap),
-      ].filter(Boolean).join(" · ");
-    case "aguardando_carro": return T.waitingCar;
-    case "sem_jogo": return T.noGame;
-    default: return T.stopped;
-  }
-}
 
 // Fora da gravação a barra mostra carro, pista e setup da sessão aberta (o que foi gravado por último).
 export function renderContext() {
@@ -26,14 +13,24 @@ export function renderContext() {
   el.title = el.textContent;
 }
 
+function setConnPopover(open) {
+  $("#conn-pop").hidden = !open;
+  $("#conn").setAttribute("aria-expanded", String(open));
+}
+
 export function renderStatus(st) {
   state.status = st;
-  const text = $("#state-text");
-  text.textContent = statusText(st);
-  text.title = text.textContent;
+  const view = connectionView(st, {
+    connNoGame: T.connNoGame, connWaiting: T.connWaiting, connRecording: T.connRecording, connStopped: T.connStopped,
+  });
+  const text = $("#conn-text");
+  text.textContent = view.text;
+  const conn = $("#conn");
+  conn.title = view.text;
+  conn.dataset.help = view.help ? "1" : "0";
+  if (!view.help) setConnPopover(false);
+  $("#conn .dot").dataset.tone = view.tone;
   renderContext();
-  const dot = $("#state-dot");
-  dot.className = "dot" + (st.state === "gravando" ? " rec" : st.state === "aguardando_carro" ? " wait" : "");
 }
 
 export function onStatus(st) {

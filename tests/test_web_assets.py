@@ -250,7 +250,7 @@ def test_suggest_button_does_not_pass_the_click_event_as_base():
 
 def test_ai_button_exists_and_uses_mode_ia():
     html, js = read("index.html"), all_js()
-    assert re.search(r'<button id="btn-suggest-ai"[^>]*>.*?data-t="suggestAi"', html, re.S)
+    assert re.search(r'<button id="btn-suggest-ai"[^>]*>.*?<span[^>]*data-t="suggestAi"', html, re.S)
     assert 'addEventListener("click", () => runSuggest(null, "ia"))' in js
     assert 'addEventListener("click", runSuggest' not in js
     body = _js_function(js, "async function runSuggest")
@@ -571,7 +571,16 @@ def test_page_never_scrolls_and_the_bar_never_wraps():
     assert "100vh - 45px" not in css
     # a coluna única não cresce com o conteúdo da barra: os botões ficam à vista
     assert "grid-template-columns: minmax(0, 1fr)" in body
-    assert "nowrap" in _rule(css, "#statusbar")
+    assert "nowrap" in _rule(css, "#topbar")
+
+
+def test_topbar_has_one_primary_action():
+    html = read("index.html")
+    bar = re.search(r'<header id="topbar">(.*?)</header>', html, re.S).group(1)
+    primaries = re.findall(r'<button id="([^"]+)"[^>]*class="[^"]*btn-primary', bar)
+    assert primaries == ["btn-suggest"]
+    for ident in ("conn", "conn-pop", "btn-suggest-ai", "btn-settings", "state-context"):
+        assert f'id="{ident}"' in bar, ident
 
 
 def test_suggestions_are_never_squeezed():
@@ -735,6 +744,8 @@ def test_every_page_button_has_a_variant():
     buttons = re.findall(r"<button\b[^>]*>", read("index.html"))
     assert buttons
     for tag in buttons:
+        if 'class="pill"' in tag:  # a pílula de conexão é o único botão que não é .btn
+            continue
         assert re.search(r'class="btn btn-(primary|secondary|ghost|danger)\b', tag), tag
 
 

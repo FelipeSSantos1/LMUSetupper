@@ -10,14 +10,17 @@
   <link rel="stylesheet" href="css/screens.css">
 </head>
 <body>
-  <header id="statusbar">
-    <span id="state-dot" class="dot"></span>
-    <span id="state-text"></span>
+  <header id="topbar">
+    <span class="brand" data-t="brand"></span>
+    <div id="conn-wrap">
+      <button id="conn" type="button" class="pill" aria-controls="conn-pop" aria-expanded="false"><span class="dot" data-tone="idle"></span><span id="conn-text"></span></button>
+      <div id="conn-pop" class="popover" hidden><p data-t="connHelp"></p></div>
+    </div>
     <span id="state-context" class="muted"></span>
     <nav id="actions">
-      <button id="btn-suggest" type="button" class="btn btn-primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-zap"></use></svg><span class="label" data-t="suggest"></span></button>
       <button id="btn-suggest-ai" type="button" class="btn btn-secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-sparkles"></use></svg><span class="label" data-t="suggestAi"></span></button>
-      <button id="btn-settings" type="button" class="btn btn-secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-sliders-horizontal"></use></svg><span class="label" data-t="settings"></span></button>
+      <button id="btn-suggest" type="button" class="btn btn-primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-zap"></use></svg><span class="label" data-t="suggestGo"></span></button>
+      <button id="btn-settings" type="button" class="btn btn-ghost"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-sliders-horizontal"></use></svg></button>
     </nav>
   </header>
   <div id="toasts" class="toast-stack" aria-live="polite"></div>
