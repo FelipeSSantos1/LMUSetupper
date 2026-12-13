@@ -3,6 +3,7 @@ import { fmtTime } from "./format.js";
 import { PHASES, state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
+import { withBusy } from "./ui/busy.js";
 import { loadSession } from "./sessions.js";
 import { renderPanel } from "./corner.js";
 
@@ -86,10 +87,10 @@ export function setupCalibration() {
   const box = $("#calibrate-box");
   $("#calibrate").addEventListener("click", () => { box.hidden = !box.hidden; });
   $("#calibrate-cancel").addEventListener("click", () => { box.hidden = true; });
-  $("#calibrate-go").addEventListener("click", () => guarded(async () => {
+  $("#calibrate-go").addEventListener("click", (e) => withBusy(e.currentTarget, () => guarded(async () => {
     const zone = await api("POST", `/api/sessions/${encodeURIComponent(state.sessionId)}/calibrate`);
     box.hidden = true;
-    toast(T.calibrated(zone.text), true);
+    toast(T.calibrated(zone.text), { kind: "info" });
     await loadSession();
-  }));
+  })));
 }

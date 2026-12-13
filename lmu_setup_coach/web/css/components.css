@@ -1,1 +1,59 @@
-/* Componentes reutilizáveis (botões, campos, chips, avisos). A Task 4 preenche. */
+/* Componentes compartilhados: ícone, botões, chips, selos, cartão, controle segmentado, popover, dica, avisos e diálogos. */
+
+.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+
+/* botões: .btn + uma variante */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3); font-family: inherit; font-size: var(--fs-md); font-weight: 600; line-height: 1.2; color: var(--text-strong); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); cursor: pointer; position: relative; transition: background var(--dur), border-color var(--dur), color var(--dur); }
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:disabled:hover { border-color: var(--line-strong); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.btn-primary:hover { background: color-mix(in srgb, var(--accent) 85%, var(--text-strong)); border-color: var(--accent); }
+.btn-primary:disabled:hover { background: var(--accent); border-color: var(--accent); }
+.btn-secondary { background: var(--surface-2); border-color: var(--line-strong); }
+.btn-ghost { width: 32px; padding: 0; background: transparent; border-color: transparent; color: var(--text-muted); }
+.btn-ghost:hover { background: var(--surface-3); border-color: transparent; color: var(--text-strong); }
+.btn-danger { background: transparent; color: var(--bad); border-color: var(--bad); }
+.btn-danger:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); border-color: var(--bad); }
+.btn-danger:disabled:hover { border-color: var(--bad); }
+.btn.is-busy::after { content: ""; width: 12px; height: 12px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin 0.8s linear infinite; }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+
+/* chip (curva citada, filtro) e selo (estado) */
+.chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 2px var(--sp-2); font-size: var(--fs-xs); line-height: 1.4; color: var(--text); background: var(--surface-3); border: 1px solid transparent; border-radius: var(--r-pill); }
+button.chip:hover { border-color: var(--accent); }
+.badge { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 1px var(--sp-2); font-size: var(--fs-xs); font-weight: 600; color: var(--text); background: var(--surface-3); border-radius: var(--r-pill); }
+.badge-best { color: var(--best); background: color-mix(in srgb, var(--best) 16%, transparent); }
+.badge-warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.badge-us { color: var(--us); background: color-mix(in srgb, var(--us) 16%, transparent); }
+.badge-os { color: var(--os); background: color-mix(in srgb, var(--os) 16%, transparent); }
+
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }
+
+/* controle segmentado: botões com aria-pressed; as classes under/ok/over/unstable dão a cor do marcado (screens.css) */
+.segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.segmented button { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); color: var(--text-muted); background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); }
+.segmented button:hover { color: var(--text-strong); border-color: transparent; }
+.segmented button[aria-pressed="true"] { background: var(--surface-3); color: var(--text-strong); }
+
+/* popover e dica */
+.popover { position: absolute; z-index: 20; min-width: 200px; padding: var(--sp-2); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 70%, transparent); }
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; top: calc(100% + var(--sp-1)); left: 50%; transform: translateX(-50%); z-index: 30; width: max-content; max-width: 260px; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); font-weight: 400; color: var(--text-strong); background: var(--surface-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); pointer-events: none; white-space: normal; }
+
+/* avisos: pilha no canto inferior direito */
+.toast-stack { position: fixed; bottom: var(--sp-4); right: var(--sp-4); z-index: 50; display: flex; flex-direction: column; gap: var(--sp-2); width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+.toast { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3); color: var(--text-strong); background: var(--surface-3); border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: var(--r-sm); pointer-events: auto; animation: toast-in var(--dur) ease-out; }
+.toast .icon { margin-top: 2px; }
+.toast-error { border-left-color: var(--bad); }
+.toast-error .icon { color: var(--bad); }
+.toast-info { border-left-color: var(--ok); }
+.toast-info .icon { color: var(--ok); }
+.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast .btn-ghost { width: 24px; min-height: 24px; flex: none; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* diálogos modais (Configurações e confirmação) */
+dialog.modal { width: min(520px, 92vw); padding: var(--sp-4) var(--sp-6); color: var(--text); background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: var(--r-md); }
+dialog.modal::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent); }

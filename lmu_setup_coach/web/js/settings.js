@@ -2,6 +2,7 @@ import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { toast } from "./ui/toast.js";
+import { withBusy } from "./ui/busy.js";
 
 export const SETTINGS_FIELDS = [
   { key: "floor_min_mm", type: "number", step: "0.5" },
@@ -69,28 +70,29 @@ export async function saveAiKey(clear = false) {
   state.ai = await api("PUT", "/api/ai/key", { provider, key: clear ? "" : typed });
   $("#ai-key").value = "";  // a chave nunca volta da API; o campo só serve para digitar
   renderAiSection();
-  toast(clear ? T.aiKeyDeleted : T.aiKeyStored, true);
+  toast(clear ? T.aiKeyDeleted : T.aiKeyStored, { kind: "info" });
 }
 
 export async function testAi() {
   const out = $("#ai-test-result");
   const btn = $("#ai-test");
-  btn.disabled = true;
-  btn.textContent = T.aiTesting;
-  out.textContent = "";
-  try {
-    // o teste usa o provedor salvo; grava só os campos de IA antes, para testar o que está na tela
-    await api("PUT", "/api/settings", aiSettingsBody());
-    const r = await api("POST", "/api/ai/test", {});
-    out.className = r.ok ? "ok" : "error";
-    out.textContent = r.message;
-  } catch (e) {
-    out.className = "error";
-    out.textContent = e.message;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = T.aiTest;
-  }
+  await withBusy(btn, async () => {
+    const label = $("#ai-test .label");
+    label.textContent = T.aiTesting;
+    out.textContent = "";
+    try {
+      // o teste usa o provedor salvo; grava só os campos de IA antes, para testar o que está na tela
+      await api("PUT", "/api/settings", aiSettingsBody());
+      const r = await api("POST", "/api/ai/test", {});
+      out.className = r.ok ? "ok" : "error";
+      out.textContent = r.message;
+    } catch (e) {
+      out.className = "error";
+      out.textContent = e.message;
+    } finally {
+      label.textContent = T.aiTest;
+    }
+  });
 }
 
 export function setupAiSection() {
@@ -114,7 +116,7 @@ export function setupSettings() {
   }));
   $("#settings-cancel").addEventListener("click", () => dialog.close());
   setupAiSection();
-  $("#settings-save").addEventListener("click", async () => {
+  $("#settings-save").addEventListener("click", (e) => withBusy(e.currentTarget, async () => {
     const body = {};
     for (const f of SETTINGS_FIELDS) {
       const raw = $(`#settings-fields [name="${f.key}"]`).value;
@@ -126,7 +128,7 @@ export function setupSettings() {
     try {
       const saved = await api("PUT", "/api/settings", body);
       dialog.close();
-      toast(saved.restart_needed ? T.settingsSavedRestart : T.settingsSaved, true);
+      toast(saved.restart_needed ? T.settingsSavedRestart : T.settingsSaved, { kind: "info" });
     } catch (e) {
       const m = /^(\w+):\s*(.*)$/.exec(e.message);
       const small = m && dialog.querySelector(`small[data-field="${m[1]}"]`);
@@ -137,5 +139,5 @@ export function setupSettings() {
         $("#settings-error").hidden = false;
       }
     }
-  });
+  }));
 }

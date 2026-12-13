@@ -13,6 +13,14 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+// Ícone do sprite (icons/icons.svg). Sem rótulo é decorativo; com rótulo o leitor de tela o anuncia.
+export function icon(name, label) {
+  const attrs = { class: "icon", viewBox: "0 0 24 24" };
+  if (label) Object.assign(attrs, { role: "img", "aria-label": label });
+  else attrs["aria-hidden"] = "true";
+  return s("svg", attrs, s("use", { href: `icons/icons.svg#i-${name}` }));
+}
+
 export function s(tag, attrs = {}, ...children) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {

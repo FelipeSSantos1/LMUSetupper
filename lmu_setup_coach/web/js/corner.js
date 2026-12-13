@@ -57,7 +57,7 @@ export function zebraButtons(cornerNumber, current) {
     type: "button", class: cls, "aria-pressed": String(current === value),
     onclick: () => setFeeling(cornerNumber, "zebra", current === value ? null : value),
   }, label);
-  return h("div", { class: "feel-buttons" },
+  return h("div", { class: "segmented", role: "group", "aria-label": T.zebraFeelTitle },
     button(T.zebraFeelUnstable, "instavel", "unstable"),
     button(T.feelOk, "neutro", "ok"));
 }
@@ -67,7 +67,7 @@ export function feelButtons(cornerNumber, phase, current) {
     type: "button", class: cls, "aria-pressed": String(current === value),
     onclick: () => setFeeling(cornerNumber, phase, current === value ? null : value),
   }, label);
-  return h("div", { class: "feel-buttons" },
+  return h("div", { class: "segmented", role: "group", "aria-label": T.feel },
     button(T.feelUnder, "understeer", "under"),
     button(T.feelOk, "neutro", "ok"),
     button(T.feelOver, "oversteer", "over"));

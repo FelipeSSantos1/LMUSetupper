@@ -59,6 +59,7 @@ const T = {
   calibrateHelp: "Use numa sessão feita com o setup base original (por exemplo, o HYMO sem alterações). A zona fica fixa e vale para todas as versões _V2, _V3…",
   calibrateGo: "Calibrar",
   cancel: "Cancelar",
+  close: "Fechar",
   calibrated: (text) => `Zona calibrada: ${text}`,
   busy: "Sessão em gravação, tentando de novo…",
   errGeneric: "Algo deu errado",

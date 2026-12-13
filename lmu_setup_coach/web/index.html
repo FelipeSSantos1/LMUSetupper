@@ -15,19 +15,19 @@
     <span id="state-text"></span>
     <span id="state-context" class="muted"></span>
     <nav id="actions">
-      <button id="btn-suggest" type="button" data-t="suggest"></button>
-      <button id="btn-suggest-ai" type="button" data-t="suggestAi"></button>
-      <button id="btn-settings" type="button" data-t="settings"></button>
+      <button id="btn-suggest" type="button" class="btn btn-primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-zap"></use></svg><span class="label" data-t="suggest"></span></button>
+      <button id="btn-suggest-ai" type="button" class="btn btn-secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-sparkles"></use></svg><span class="label" data-t="suggestAi"></span></button>
+      <button id="btn-settings" type="button" class="btn btn-secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="icons/icons.svg#i-sliders-horizontal"></use></svg><span class="label" data-t="settings"></span></button>
     </nav>
   </header>
-  <div id="toast" role="alert" hidden></div>
+  <div id="toasts" class="toast-stack" aria-live="polite"></div>
   <main>
     <aside id="left">
       <label for="session-select" data-t="session"></label>
       <select id="session-select"></select>
       <div id="session-setups" class="setups"></div>
       <h2 data-t="laps"></h2>
-      <button id="btn-normalize" type="button" data-t="normalize"></button>
+      <button id="btn-normalize" type="button" class="btn btn-secondary" data-t="normalize"></button>
       <label id="only-valid-label" class="muted"><input id="only-valid" type="checkbox"> <span data-t="onlyValid"></span></label>
       <ol id="laps"></ol>
       <ul id="warnings"></ul>
@@ -41,11 +41,11 @@
       <p id="legend" class="muted" data-t="legend"></p>
       <div id="zone">
         <span id="zone-line"></span>
-        <button id="calibrate" type="button" data-t="calibrate"></button>
+        <button id="calibrate" type="button" class="btn btn-secondary"><span class="label" data-t="calibrate"></span></button>
         <div id="calibrate-box" hidden>
           <p class="muted" data-t="calibrateHelp"></p>
-          <button id="calibrate-go" type="button" data-t="calibrateGo"></button>
-          <button id="calibrate-cancel" type="button" data-t="cancel"></button>
+          <button id="calibrate-go" type="button" class="btn btn-primary"><span class="label" data-t="calibrateGo"></span></button>
+          <button id="calibrate-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
         </div>
       </div>
     </section>
@@ -60,14 +60,14 @@
       </details>
     </section>
   </main>
-  <dialog id="confirm-dialog">
+  <dialog id="confirm-dialog" class="modal">
     <p id="confirm-text"></p>
     <div class="dialog-buttons">
-      <button id="confirm-cancel" type="button" data-t="cancel"></button>
-      <button id="confirm-ok" type="button"></button>
+      <button id="confirm-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
+      <button id="confirm-ok" type="button" class="btn btn-primary"></button>
     </div>
   </dialog>
-  <dialog id="settings-dialog">
+  <dialog id="settings-dialog" class="modal">
     <h2 data-t="settings"></h2>
     <div id="settings-fields"></div>
     <fieldset id="ai-section">
@@ -86,18 +86,18 @@
           <input id="ai-key" type="password" autocomplete="off" spellcheck="false"></label>
         <p id="ai-key-state" class="muted" role="status"></p>
         <div class="dialog-buttons">
-          <button id="ai-key-save" type="button" data-t="aiKeySave"></button>
-          <button id="ai-key-delete" type="button" data-t="aiKeyDelete"></button>
+          <button id="ai-key-save" type="button" class="btn btn-secondary" data-t="aiKeySave"></button>
+          <button id="ai-key-delete" type="button" class="btn btn-danger" data-t="aiKeyDelete"></button>
         </div>
       </div>
       <p id="ai-privacy" class="muted"></p>
-      <button id="ai-test" type="button" data-t="aiTest"></button>
+      <button id="ai-test" type="button" class="btn btn-secondary"><span class="label" data-t="aiTest"></span></button>
       <p id="ai-test-result" role="status"></p>
     </fieldset>
     <p id="settings-error" class="error" role="alert" hidden></p>
     <div class="dialog-buttons">
-      <button id="settings-save" type="button" data-t="settingsSave"></button>
-      <button id="settings-cancel" type="button" data-t="cancel"></button>
+      <button id="settings-save" type="button" class="btn btn-primary" data-t="settingsSave"></button>
+      <button id="settings-cancel" type="button" class="btn btn-secondary" data-t="cancel"></button>
     </div>
   </dialog>
   <script src="strings.js"></script>

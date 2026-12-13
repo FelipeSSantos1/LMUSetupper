@@ -250,7 +250,7 @@ def test_suggest_button_does_not_pass_the_click_event_as_base():
 
 def test_ai_button_exists_and_uses_mode_ia():
     html, js = read("index.html"), all_js()
-    assert re.search(r'<button id="btn-suggest-ai"[^>]*data-t="suggestAi"', html)
+    assert re.search(r'<button id="btn-suggest-ai"[^>]*>.*?data-t="suggestAi"', html, re.S)
     assert 'addEventListener("click", () => runSuggest(null, "ia"))' in js
     assert 'addEventListener("click", runSuggest' not in js
     body = _js_function(js, "async function runSuggest")
@@ -717,3 +717,32 @@ def test_map_empty_text_uses_a_class_not_a_color():
 def test_lap_times_use_the_mono_font():
     for name in ("laps", "versions"):
         assert re.search(r'class: "[^"]*\bmono\b', read(f"js/{name}.js")), name
+
+
+# ---------- ícones e componentes (etapa 2, tarefa 4) ----------
+
+
+def test_icon_sprite_has_every_icon_used():
+    sprite = read("icons/icons.svg")
+    names = set(re.findall(r'\bicon\(\s*"([\w-]+)"', all_js())) | set(re.findall(r"#i-([\w-]+)", read("index.html")))
+    assert names
+    for name in names:
+        assert f'<symbol id="i-{name}"' in sprite, name
+    assert "ISC" in read("icons/LICENSE-Lucide.txt")
+
+
+def test_every_page_button_has_a_variant():
+    buttons = re.findall(r"<button\b[^>]*>", read("index.html"))
+    assert buttons
+    for tag in buttons:
+        assert re.search(r'class="btn btn-(primary|secondary|ghost|danger)\b', tag), tag
+
+
+def test_toasts_stack_bottom_right():
+    assert 'id="toasts"' in read("index.html")
+    rule = _rule(all_css(), ".toast-stack")
+    assert "bottom:" in rule and "right:" in rule
+
+
+def test_motion_respects_reduced_motion():
+    assert "prefers-reduced-motion: reduce" in all_css()

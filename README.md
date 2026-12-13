@@ -56,3 +56,4 @@ GPLv3 (ver `LICENSE`). Partes deste projeto são derivadas do
 
 Fontes empacotadas em `lmu_setup_coach/web/fonts/`: Inter e JetBrains Mono (SIL OFL 1.1; licenças em
 `LICENSE-Inter.txt` e `LICENSE-JetBrainsMono.txt` na mesma pasta).
+Ícones: Lucide (`lucide-static` 1.91.0, licença ISC; texto em `lmu_setup_coach/web/icons/LICENSE-Lucide.txt`), reunidos em `icons/icons.svg`.

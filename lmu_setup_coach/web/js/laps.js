@@ -73,7 +73,7 @@ export async function setLapExcluded(lap, excluded) {
   const sid = state.sessionId;
   try {
     await api("PUT", `/api/sessions/${encodeURIComponent(sid)}/laps/${lap}/excluded`, { excluded });
-    toast(excluded ? T.lapExcluded(lap) : T.lapRestored(lap), true);
+    toast(excluded ? T.lapExcluded(lap) : T.lapRestored(lap), { kind: "info" });
     if (sid === state.sessionId) await guarded(() => loadSession());
   } catch (e) {
     toast(e.message);

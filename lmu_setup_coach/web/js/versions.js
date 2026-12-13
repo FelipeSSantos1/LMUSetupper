@@ -129,7 +129,7 @@ export async function saveUnnamed(setupId, btn) {
   btn.textContent = T.savingUnnamed;
   try {
     const r = await api("POST", `/api/sessions/${encodeURIComponent(sid)}/versions/${encodeURIComponent(setupId)}/save`, {});
-    toast(T.savedUnnamed(r.name), true);
+    toast(T.savedUnnamed(r.name), { kind: "info" });
     await loadVersions();
   } catch (e) {
     toast(e.message);

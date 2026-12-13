@@ -1,12 +1,17 @@
-import { $ } from "../dom.js";
+import { $, h, icon } from "../dom.js";
 
-let toastTimer = null;
+const MAX_TOASTS = 3;
+const INFO_MS = 6000;
 
-export function toast(message, info = false) {
-  const el = $("#toast");
-  el.textContent = message;
-  el.className = info ? "info" : "";
-  el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+// Erro (padrão) fica até ser fechado; informação some sozinha. No máximo 3 na pilha: o mais antigo sai.
+export function toast(message, opts = {}) {
+  const info = opts.kind === "info";
+  const stack = $("#toasts");
+  const el = h("div", { class: `toast ${info ? "toast-info" : "toast-error"}`, role: info ? null : "alert" },
+    icon(info ? "info" : "triangle-alert"),
+    h("span", { class: "toast-text" }, message),
+    h("button", { type: "button", class: "btn btn-ghost", "aria-label": T.close, onclick: () => el.remove() }, icon("x")));
+  stack.append(el);
+  while (stack.children.length > MAX_TOASTS) stack.firstElementChild.remove();
+  if (info) setTimeout(() => el.remove(), INFO_MS);
 }

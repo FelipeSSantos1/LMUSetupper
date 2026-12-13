@@ -3,35 +3,39 @@ import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
 import { toast } from "./ui/toast.js";
+import { withBusy } from "./ui/busy.js";
 import { selectCornerByRef } from "./corner.js";
 
 export async function runSuggest(base = null, mode = "regras") {
   if (!state.sessionId) return;
-  const sid = state.sessionId;
   const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
-  const buttons = [$("#btn-suggest"), $("#btn-suggest-ai")];
-  state.suggestMode = mode;
-  for (const b of buttons) b.disabled = true;
-  btn.textContent = mode === "ia" ? T.suggestingAi : T.suggesting;
-  try {
-    const body = mode === "ia" ? { mode: "ia" } : {};
-    if (base) body.base = base;
-    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, body);
-    if (sid !== state.sessionId) return;  // o piloto trocou de sessão no meio
-    state.baseChoice = null;
-    state.suggestion = r;
-    state.accept = new Set(r.proposals.map((p) => p.index));
-    state.saved = null;
-    state.saveError = null;
-    renderSuggestions();
-  } catch (e) {
-    if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
-    else toast(e.message);
-  } finally {
-    for (const b of buttons) b.disabled = false;
-    $("#btn-suggest").textContent = T.suggest;
-    $("#btn-suggest-ai").textContent = T.suggestAi;
-  }
+  await withBusy(btn, async () => {
+    const sid = state.sessionId;
+    const buttons = [$("#btn-suggest"), $("#btn-suggest-ai")];
+    state.suggestMode = mode;
+    for (const b of buttons) b.disabled = true;
+    // o texto vai só no rótulo: o ícone do botão fica
+    $(`${mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest"} .label`).textContent = mode === "ia" ? T.suggestingAi : T.suggesting;
+    try {
+      const body = mode === "ia" ? { mode: "ia" } : {};
+      if (base) body.base = base;
+      const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, body);
+      if (sid !== state.sessionId) return;  // o piloto trocou de sessão no meio
+      state.baseChoice = null;
+      state.suggestion = r;
+      state.accept = new Set(r.proposals.map((p) => p.index));
+      state.saved = null;
+      state.saveError = null;
+      renderSuggestions();
+    } catch (e) {
+      if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
+      else toast(e.message);
+    } finally {
+      for (const b of buttons) b.disabled = false;
+      $("#btn-suggest .label").textContent = T.suggest;
+      $("#btn-suggest-ai .label").textContent = T.suggestAi;
+    }
+  });
 }
 
 export async function offerBaseChoice(sid, message) {
@@ -52,7 +56,7 @@ export function renderBaseChoice(box) {
     const select = h("select", { id: "base-select", "aria-label": T.baseTitle },
       files.map((f) => h("option", { value: f }, f)));
     parts.push(h("p", { class: "muted" }, T.baseHelp), select,
-      h("button", { type: "button", onclick: () => runSuggest(select.value, state.suggestMode) }, T.baseUse));
+      h("button", { type: "button", class: "btn btn-primary", onclick: () => runSuggest(select.value, state.suggestMode) }, T.baseUse));
   }
   box.hidden = false;
   box.replaceChildren(...parts);
@@ -127,8 +131,8 @@ export function renderSuggestions() {
       parts.push(h("p", { class: "ok" }, T.saved(state.saved.name), " ", T.loadInGame));
     } else {
       parts.push(h("button", {
-        id: "btn-save", type: "button", disabled: state.accept.size === 0, onclick: saveSuggestion,
-      }, T.saveVersion));
+        id: "btn-save", type: "button", class: "btn btn-primary", disabled: state.accept.size === 0, onclick: saveSuggestion,
+      }, h("span", { class: "label" }, T.saveVersion)));
       if (state.accept.size === 0) parts.push(h("p", { class: "muted" }, T.pickOne));
     }
     if (state.saveError) parts.push(h("p", { class: "error", role: "alert" }, state.saveError));
@@ -140,13 +144,17 @@ export async function saveSuggestion() {
   const r = state.suggestion;
   const accept = [...state.accept].sort((a, b) => a - b);
   const btn = $("#btn-save");
-  if (btn) { btn.disabled = true; btn.textContent = T.saving; }
-  try {
-    state.saved = await api("POST", `/api/suggestions/${encodeURIComponent(r.id)}/save`, { accept });
-    state.saveError = null;
-  } catch (e) {
-    const stale = e.status === 404 || e.status === 409;
-    state.saveError = stale ? `${T.saveFailed(e.message)} ${T.regenerate}` : T.saveFailed(e.message);
-  }
-  renderSuggestions();
+  const run = async () => {
+    try {
+      state.saved = await api("POST", `/api/suggestions/${encodeURIComponent(r.id)}/save`, { accept });
+      state.saveError = null;
+    } catch (e) {
+      const stale = e.status === 404 || e.status === 409;
+      state.saveError = stale ? `${T.saveFailed(e.message)} ${T.regenerate}` : T.saveFailed(e.message);
+    }
+    renderSuggestions();
+  };
+  if (!btn) { await run(); return; }
+  btn.querySelector(".label").textContent = T.saving;
+  await withBusy(btn, run);
 }
