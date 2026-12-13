@@ -108,7 +108,7 @@ export function proposalItem(p) {
     "aria-label": T.proposalPick,
     onchange: (e) => {
       if (e.target.checked) state.accept.add(p.index); else state.accept.delete(p.index);
-      renderSuggestions();
+      renderFooter(state.suggestion);
     },
   });
   const head = h("label", { class: "proposal-head" }, pick,

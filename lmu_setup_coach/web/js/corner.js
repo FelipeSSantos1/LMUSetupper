@@ -21,13 +21,17 @@ export function renderPanel() {
     const k = corner.kerb?.[a];
     return k && ((lim.vel != null && k.vel >= lim.vel) || (lim.vert != null && k.vert >= lim.vert));
   });
+  const crossed = (k) => [
+    lim.vert != null && k.vert >= lim.vert ? T.kerbStrongVert(fmtNum(k.vert, 1)) : null,
+    lim.vel != null && k.vel >= lim.vel ? T.kerbStrongVel(fmtNum(k.vel, 2)) : null,
+  ].filter(Boolean);
   const calmLines = ["front", "rear"].filter((a) => corner.kerb?.[a] && !strongAxles.includes(a)).map((a) =>
     h("p", { class: "kerb muted" }, T.kerbLine(T.kerbAxle[a], fmtNum(corner.kerb[a].vel, 2), fmtNum(corner.kerb[a].vert, 1))));
   const head = h("div", { class: "corner-head" },
     h("div", { class: "corner-title" },
       h("h2", {}, T.corner(corner.n)),
       ...strongAxles.map((a) => h("span", { class: "badge badge-warn" },
-        T.kerbStrongBadge(T.kerbAxle[a], fmtNum(corner.kerb[a].vert, 1))))),
+        T.kerbStrongBadge(T.kerbAxle[a], crossed(corner.kerb[a]))))),
     corner.brake_point_m != null ? h("p", { class: "muted" }, T.brakePoint(corner.brake_point_m)) : null,
     detail.virtual ? h("p", { class: "muted" }, T.virtualNote(detail.laps.length)) : null);
   const cards = PHASES.map((name) => phaseCard(corner, name, detail, zone, scale));

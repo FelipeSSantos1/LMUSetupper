@@ -1012,3 +1012,21 @@ def test_best_version_uses_best_color_only_there():
         ".badge-best", ".version-best", "#version-list .tl-dot.version-best",
     }
     assert used == allowed
+
+
+def test_chat_action_clicks_chip_is_styled():
+    chat, css = read("js/chat.js"), all_css()
+    m = re.search(r'h\("span", \{ class: "([^"]+)" \}, T\.proposalClicks\(x\.delta\)\)', chat)
+    assert m, "chat.js deve mostrar T.proposalClicks num span com classe"
+    for cls in m.group(1).split():
+        assert re.search(rf"\.{re.escape(cls)}\b", css), f"classe '{cls}' do chat sem regra de CSS"
+
+
+def test_kerb_badge_shows_the_metric_that_crossed_the_limit():
+    js = read("js/corner.js")
+    assert "T.kerbStrongVert(" in js and "T.kerbStrongVel(" in js and "lim.vel" in js
+
+
+def test_proposal_checkbox_updates_only_the_footer():
+    body = _js_function(read("js/suggestions.js"), "export function proposalItem")
+    assert "renderFooter(state.suggestion)" in body and "renderSuggestions()" not in body

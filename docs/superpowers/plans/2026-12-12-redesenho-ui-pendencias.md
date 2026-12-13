@@ -14,6 +14,21 @@ Itens menores achados nas revisões das etapas 1–3, deixados para as etapas 4 
 - Aviso com ação sem try/finally; Enter no menu de sessão foca o botão mesmo após erro.
 - Dica do cartão da volta virtual desabilitado pode ser cortada pelo overflow de `#left`.
 - `finally` de `runSuggest` reescreve rótulos dos botões mesmo com pedido mais novo.
+- Marcadores do mapa: sinal não colorido para o lado (as letras U/O saíram na etapa 4; spec 5.8 pede cor nunca sozinha).
+- Popover da zona: mover o foco para dentro ao abrir; fechar duplicado fora de `bindPopover`.
+- Marcador do mapa perde o foco após selecionar (o mapa é reconstruído).
+- Halo do marcador selecionado pode ficar sob o marcador seguinte (desenhar o selecionado por último).
+- Pequeno vão na linha de chegada do mapa.
+- Chip da zona quebra de linha a 1280 px.
+- `aria-label` da régua só com o valor, sem contexto.
+- Teste do cartão da volta virtual frágil (fatia de texto).
+- `saving` global mostra "Salvando…" numa sugestão nova.
+- Barra de botões presa em ocupado após trocar de sessão até o pedido antigo voltar.
+- Testes de `bestVersionId([])` e de empates.
+- Conector da linha do tempo de Versões alguns px fora do centro do ponto.
+- Imports no meio de `tests/web/mapgeo.test.mjs`.
+- Desempate de lado em `placeMarkers`; cobertura de rotação e tangente degenerada.
+- Ordem de import em `session_view.py`.
 
 ## Higiene de código e testes
 - `renderTabs` chamado em dobro; monta `t` à mão; `scrollTop=0` em painel escondido.

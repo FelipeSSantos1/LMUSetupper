@@ -100,7 +100,7 @@ export function renderMinimap() {
     const data = byNumber.get(m.n);
     const side = data ? worstSide(data) : "none";
     const cls = SIDE_CLASS[side] ?? "none";
-    const tip = data ? cornerTooltip(m.n, data.phases, tipText) : `${T.corner(m.n)} · ${T.noZoneTip}`;
+    const tip = data ? cornerTooltip(m.n, data.phases, tipText) : (state.detail ? `${T.corner(m.n)} · ${T.noZoneTip}` : T.corner(m.n));
     const selected = state.corner === m.n;
     const select = () => { state.corner = m.n; renderMinimap(); renderPanel(); setTab("curva"); };
     svg.append(s("g", {

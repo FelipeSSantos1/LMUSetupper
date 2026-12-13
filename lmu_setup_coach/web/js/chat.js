@@ -65,7 +65,7 @@ export function chatActionCard(message, a) {
   } else {
     const x = a.args;
     card.append(
-      h("p", {}, h("strong", {}, T.proposalLine(x.label, x.old, x.new)), h("span", { class: "clicks" }, T.proposalClicks(x.delta))),
+      h("p", {}, h("strong", {}, T.proposalLine(x.label, x.old, x.new)), h("span", { class: "chip proposal-clicks mono" }, T.proposalClicks(x.delta))),
       x.reason ? h("p", { class: "muted" }, x.reason) : null);
   }
   card.append(done

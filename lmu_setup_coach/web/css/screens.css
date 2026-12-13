@@ -225,6 +225,7 @@ button[aria-pressed="true"].ok { background: var(--ok); color: var(--bg); border
 .chat-action.refused { opacity: .6; border-style: dashed; }
 .chat-action.done { border-color: var(--ok); }
 .chat-action p { margin: 2px 0; }
+.chat-action .proposal-clicks { margin-left: var(--sp-2); }
 .chat-thinking { display: flex; align-items: center; gap: 10px; padding: var(--sp-2) 10px; color: var(--text-muted); }
 .chat-spinner { width: 16px; height: 16px; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: chat-spin 0.9s linear infinite; flex: none; }
 @keyframes chat-spin { to { transform: rotate(360deg); } }
