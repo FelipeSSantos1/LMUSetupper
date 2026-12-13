@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -73,4 +73,16 @@ test("suggestLabelPlan: o rótulo do pedido que termina sempre volta; o do outro
   assert.deepEqual(suggestLabelPlan({ mode: "regras", inFlight: { regras: true, ia: true } }), { own: true, other: false });
   // só um pedido: os dois rótulos voltam
   assert.deepEqual(suggestLabelPlan({ mode: "regras", inFlight: { regras: true, ia: false } }), { own: true, other: true });
+});
+
+test("deltaClass: menor é melhor", () => {
+  assert.equal(deltaClass(2.0, 1.2), "better");
+  assert.equal(deltaClass(1.2, 2.0), "worse");
+  assert.equal(deltaClass(1.2, 1.22), null);
+  assert.equal(deltaClass(null, 1), null);
+});
+
+test("bestVersionId", () => {
+  assert.equal(bestVersionId([{ setup_id: "a", best_lap: 106.9 }, { setup_id: "b", best_lap: 106.2 }, { setup_id: "c", best_lap: null }]), "b");
+  assert.equal(bestVersionId([{ setup_id: "c", best_lap: null }]), null);
 });

@@ -997,3 +997,17 @@ def test_virtual_corner_cards_are_read_only():
     virtual_branch = body[body.index("detail.virtual"):]
     virtual_part = virtual_branch[:virtual_branch.index(": feelButtons(")]
     assert "feelButtons(" not in virtual_part and "T.votes(" in virtual_part and "T.feelingShown(" in virtual_part
+
+
+def test_compare_table_groups_balance_by_phase():
+    js = (WEB / "js" / "versions.js").read_text("utf-8")
+    assert "colspan" in js and "deltaClass" in js
+
+
+def test_best_version_uses_best_color_only_there():
+    css = all_css()
+    bodies = dict(_bodies(css))
+    assert "var(--best)" in bodies[".version-best"]
+    for selector, body in _bodies(css):
+        if "var(--best)" in body:
+            assert "best" in selector, selector

@@ -192,3 +192,18 @@ export function suggestLabelPlan({ mode, inFlight }) {
   const other = mode === "ia" ? "regras" : "ia";
   return { own: true, other: !inFlight[other] };
 }
+
+// Delta de um valor "menor é melhor" entre antes (a) e depois (b); null se faltar valor ou a diferença for desprezível.
+export function deltaClass(a, b) {
+  if (a == null || b == null || Math.abs(b - a) <= 0.05) return null;
+  return b < a ? "better" : "worse";
+}
+
+// Versão que guarda a melhor volta (menor best_lap); null quando nenhuma tem tempo.
+export function bestVersionId(versions) {
+  let best = null;
+  for (const v of versions ?? []) {
+    if (v.best_lap != null && (best == null || v.best_lap < best.best_lap)) best = v;
+  }
+  return best ? best.setup_id : null;
+}

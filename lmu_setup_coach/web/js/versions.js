@@ -4,6 +4,7 @@ import { PHASES, state } from "./state.js";
 import { api, apiRetry } from "./api.js";
 import { toast } from "./ui/toast.js";
 import { setTab, renderTabs } from "./ui/tabs.js";
+import { deltaClass, bestVersionId } from "./helpers.js";
 
 export async function loadVersions() {
   const sid = state.sessionId;
@@ -20,32 +21,36 @@ export async function loadVersions() {
   renderVersions();
 }
 
-export function versionItem(v) {
+export function versionItem(v, bestId = null) {
   const label = v.named ? v.label : (v.ambiguous ? T.versionAmbiguous(v.label) : T.versionUnnamed);
-  const parts = [
-    h("span", { class: "vlabel" }, label),
-    h("span", { class: "sub mono" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps)),
-  ];
-  if (v.named && v.previous_id) {
-    parts.push(h("button", {
-      type: "button", onclick: () => runCompare(v.previous_id, v.setup_id),
-    }, T.compareWithPrev(v.previous_label)));
-  } else if (v.ambiguous) {
-    parts.push(h("span", { class: "sub" }, T.versionAmbiguousHelp));
+  const isBest = bestId != null && v.setup_id === bestId;
+  const line = h("span", { class: "sub mono" }, T.versionLine(v.valid_laps, fmtTime(v.best_lap), v.excluded_laps));
+  if (isBest) line.classList.add("version-best");
+  const body = [h("span", { class: "vlabel" }, label), line];
+  if (v.ambiguous) {
+    body.push(h("span", { class: "sub" }, T.versionAmbiguousHelp));
   } else if (!v.named) {
-    parts.push(h("button", {
+    body.push(h("button", {
       type: "button", onclick: (e) => saveUnnamed(v.setup_id, e.currentTarget),
     }, T.saveUnnamed));
   }
-  return h("li", {}, ...parts);
+  const parts = [];
+  if (v.named && v.previous_id) {
+    parts.push(h("div", { class: "tl-link" }, h("button", {
+      type: "button", onclick: () => runCompare(v.previous_id, v.setup_id),
+    }, T.compareWithPrev(v.previous_label))));
+  }
+  parts.push(h("div", { class: "tl-card" }, h("span", { class: isBest ? "tl-dot version-best-dot" : "tl-dot", "aria-hidden": "true" }), h("div", { class: "tl-body" }, ...body)));
+  return h("li", { class: isBest ? "tl-item best" : "tl-item" }, ...parts);
 }
 
 export function renderVersions() {
   const list = $("#version-list");
   renderTabs();
   if (state.versions == null) { list.replaceChildren(); renderCompare(); return; }
+  const bestId = bestVersionId(state.versions);
   list.replaceChildren(...(state.versions.length
-    ? state.versions.map(versionItem)
+    ? state.versions.map((v) => versionItem(v, bestId))
     : [h("li", { class: "muted" }, T.versionsEmpty)]));
   renderCompare();
 }
@@ -93,25 +98,31 @@ export function renderCompare() {
   panel.hidden = false;
   const parts = [
     h("h3", {}, T.compareTitle(r.new_label, r.old_label)),
-    h("span", { class: `verdict verdict-${r.verdict}` }, T.verdict[r.verdict] ?? r.verdict),
+    h("div", { class: `verdict verdict-${r.verdict}` }, T.verdict[r.verdict] ?? r.verdict),
     h("p", { class: "muted" }, T.compareLaps(r.old.laps, r.new.laps, excludedOf(state.compareIds?.old), excludedOf(state.compareIds?.new))),
     h("ul", {}, r.reasons.map((x) => h("li", {}, x))),
   ];
   if (r.warnings.length) parts.push(h("ul", { class: "warn" }, r.warnings.map((w) => h("li", { class: "warn-note" }, w))));
   const numbers = [...new Set([...Object.keys(r.old.corners), ...Object.keys(r.new.corners)].map(Number))].sort((a, b) => a - b);
   if (numbers.length) {
-    const head = h("tr", {}, h("th", {}, T.compareCorner), h("th", {}, T.compareMinSpeedStd), h("th", {}, T.compareBrakeStd),
-      ...PHASES.map((p) => h("th", {}, `${T.compareBalance} · ${T.phase[p]}`)));
+    const head = h("thead", {},
+      h("tr", {},
+        h("th", { rowspan: 2 }, T.compareCorner),
+        h("th", { rowspan: 2 }, T.compareMinSpeedStd),
+        h("th", { rowspan: 2 }, T.compareBrakeStd),
+        h("th", { colspan: 3, class: "group" }, T.compareBalance)),
+      h("tr", {}, ...PHASES.map((p) => h("th", {}, T.phase[p]))));
+    const dcell = (a, b) => h("td", { class: deltaClass(a, b) ?? "" }, pairCell(a, b, 1));
     const rows = numbers.map((n) => {
       const o = r.old.corners[n] ?? {};
       const c = r.new.corners[n] ?? {};
       return h("tr", {},
         h("td", {}, `C${n}`),
-        h("td", {}, pairCell(o.min_speed_std_kmh, c.min_speed_std_kmh, 1)),
-        h("td", {}, pairCell(o.brake_point_std_m, c.brake_point_std_m, 1)),
+        dcell(o.min_speed_std_kmh, c.min_speed_std_kmh),
+        dcell(o.brake_point_std_m, c.brake_point_std_m),
         ...PHASES.map((p) => h("td", {}, pairCell(o.balance_by_phase?.[p], c.balance_by_phase?.[p], 2))));
     });
-    parts.push(h("table", {}, h("thead", {}, head), h("tbody", {}, rows)));
+    parts.push(h("table", {}, head, h("tbody", {}, rows)));
   }
   if (r.kerb_checks?.length) {
     parts.push(h("h4", {}, T.kerbTitle));
@@ -120,7 +131,7 @@ export function renderCompare() {
       h("tbody", {}, r.kerb_checks.map((k) => h("tr", {},
         h("td", {}, `C${k.corner}`), h("td", {}, T.kerbAxle[k.axle]),
         h("td", {}, pairCell(k.old_vert, k.new_vert, 1)),
-        h("td", { class: k.ok === false ? "kerb strong" : "" }, T.kerbOk[String(k.ok)]))))));
+        h("td", { class: k.ok === false ? "kerb strong worse" : (k.ok === true ? "better" : "") }, T.kerbOk[String(k.ok)]))))));
   }
   panel.replaceChildren(...parts);
 }
