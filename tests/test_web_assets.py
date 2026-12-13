@@ -289,11 +289,9 @@ def test_suggest_buttons_go_through_one_rule():
     for bid in ("btn-suggest", "btn-suggest-ai"):
         assert re.search(r'<button id="%s"[^>]*\bdisabled\b' % bid, html), bid
     sync = _js_function(js, "function syncSuggestButtons")
-    assert "suggestButtonsState(" in sync and "aria-busy" in sync
+    assert "suggestButtonsView(" in sync and "aria-busy" in sync and "state.sessionId" in sync
     run = _js_function(js, "async function runSuggestNow")
-    assert ".disabled = false" not in run and "disabled = true" not in run
-    # a última chamada vem depois do withBusy, cujo finally liga o botão de novo
-    assert run.rindex("syncSuggestButtons()") > run.rindex("});")
+    assert ".disabled = false" not in run and "disabled = true" not in run and "withBusy" not in run
     render = _js_function(js, "function renderAll")
     assert "syncSuggestButtons()" in render and "needValidLap" not in render and ".disabled = noLap" not in render
 
@@ -766,17 +764,20 @@ def test_reasons_collapse_after_three():
     assert '"details"' in item and "<= 3" in item
 
 
-def test_suggest_labels_go_through_the_pure_plan_helper():
+def test_suggest_labels_and_busy_come_from_the_open_session():
     js = all_js()
+    sync = _js_function(js, "export function syncSuggestButtons")
+    assert "T.suggestingAi" in sync and "working" in sync and "textContent" in sync
     body = _js_function(js, "async function runSuggestNow")
-    fin = body[body.index("finally"):]
-    assert "suggestLabelPlan(" in fin and "plan.other" in fin and "plan.own" in fin
-    assert "export function suggestLabelPlan" in js
+    assert "suggestLabelPlan" not in js and "textContent" not in body
+    # erro de uma sessão que já não está aberta não vira aviso
+    catch = body[body.index("catch (e)"):body.index("finally")]
+    assert catch.index("sid !== state.sessionId") < catch.index("toast(")
 
 
 def test_run_suggest_has_the_toolbar_guards_and_one_request_at_a_time():
     guard = _js_function(all_js(), "async function runSuggest")
-    assert "suggestNoLap()" in guard and "inFlight.regras || inFlight.ia" in guard and "return;" in guard
+    assert "suggestNoLap()" in guard and "inFlight.has(sid)" in guard and "return;" in guard
     empty = _js_function(all_js(), "function emptyState")
     assert "suggestButtonsState(" in empty and "disabled: st.disabled" in empty
 
@@ -784,7 +785,7 @@ def test_run_suggest_has_the_toolbar_guards_and_one_request_at_a_time():
 def test_empty_state_is_redrawn_after_the_in_flight_flag_is_cleared():
     guard = _js_function(all_js(), "async function runSuggest")
     fin = guard[guard.index("finally"):]
-    assert fin.index("inFlight[mode] = false") < fin.index("renderSuggestions()")
+    assert fin.index("inFlight.delete(sid)") < fin.index("renderSuggestions()") < fin.index("syncSuggestButtons()")
 
 
 def test_new_suggestion_resets_saved_state_before_rendering():

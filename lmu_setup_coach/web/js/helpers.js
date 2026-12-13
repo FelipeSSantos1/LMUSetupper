@@ -230,11 +230,12 @@ export function cardHasFeelingButtons(detail) {
   return !!detail && !detail.virtual;
 }
 
-// Quais rótulos dos botões de sugestão voltam quando um pedido termina: o do próprio botão sempre;
-// o do outro só se ele não tem pedido em andamento (`inFlight` = { regras, ia } com os pedidos ainda rodando).
-export function suggestLabelPlan({ mode, inFlight }) {
-  const other = mode === "ia" ? "regras" : "ia";
-  return { own: true, other: !inFlight[other] };
+// Estado dos dois botões de sugestão da sessão aberta. `inFlight` é um Map sessão -> modo ("regras" | "ia")
+// com os pedidos ainda rodando: só o pedido DESTA sessão deixa os botões ocupados; o de outra sessão não conta.
+export function suggestButtonsView({ inFlight, sid, noLap }, tips) {
+  const mode = sid != null ? inFlight.get(sid) ?? null : null;
+  const base = suggestButtonsState({ noLap, busy: mode != null }, tips);
+  return { regras: { ...base, working: mode === "regras" }, ia: { ...base, working: mode === "ia" } };
 }
 
 // Delta de um valor "menor é melhor" entre antes (a) e depois (b); null se faltar valor ou a diferença for desprezível.

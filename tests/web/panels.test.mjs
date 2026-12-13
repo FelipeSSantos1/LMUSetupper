@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestLabelPlan, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, markerPlan, savingShown, cardHasFeelingButtons } from "../../lmu_setup_coach/web/js/helpers.js";
+import { sideCounts, cornerTooltip, mapViewBox, rulerScale, rulerPct, saveFooterState, suggestButtonsView, deltaClass, bestVersionId, lastValidSession, mapEmptyKind, rulerAriaLabel, markerPlan, savingShown, cardHasFeelingButtons } from "../../lmu_setup_coach/web/js/helpers.js";
 
 const t = { corner: (n) => `Curva ${n}`, phase: { entrada: "Entrada", meio: "Meio", saida: "Saída" },
   sideWord: { understeer: "understeer", oversteer: "oversteer", neutro: "neutro" }, noZone: "sem zona" };
@@ -66,13 +66,25 @@ test("rodapé: nova sugestão depois de salva volta ao botão (saved nulo)", () 
   assert.equal(again.savedName, null); assert.equal(again.text, 2); assert.equal(again.disabled, false);
 });
 
-test("suggestLabelPlan: o rótulo do pedido que termina sempre volta; o do outro só se ele não trabalha", () => {
-  // A (regras) ainda roda, B (ia) termina primeiro: o rótulo de regras não pode voltar
-  assert.deepEqual(suggestLabelPlan({ mode: "ia", inFlight: { regras: true, ia: true } }), { own: true, other: false });
-  // A (regras) termina primeiro, B (ia) segue
-  assert.deepEqual(suggestLabelPlan({ mode: "regras", inFlight: { regras: true, ia: true } }), { own: true, other: false });
-  // só um pedido: os dois rótulos voltam
-  assert.deepEqual(suggestLabelPlan({ mode: "regras", inFlight: { regras: true, ia: false } }), { own: true, other: true });
+test("suggestButtonsView: o pedido só ocupa os botões da sessão que pediu", () => {
+  const tips = { name: "", needLap: "precisa de volta" };
+  const inFlight = new Map([["A", "ia"]]);
+  const onA = suggestButtonsView({ inFlight, sid: "A", noLap: false }, tips);
+  assert.equal(onA.ia.working, true); assert.equal(onA.regras.working, false);
+  assert.equal(onA.ia.disabled, true); assert.equal(onA.regras.disabled, true);  // trava de pedido único
+  // trocou para B: livre, sem rótulo ocupado
+  const onB = suggestButtonsView({ inFlight, sid: "B", noLap: false }, tips);
+  assert.equal(onB.ia.disabled, false); assert.equal(onB.regras.disabled, false);
+  assert.equal(onB.ia.working, false);
+  // voltou para A com o pedido ainda rodando: ocupado de novo
+  assert.equal(suggestButtonsView({ inFlight, sid: "A", noLap: false }, tips).ia.working, true);
+  // o pedido terminou: livre
+  inFlight.delete("A");
+  const done = suggestButtonsView({ inFlight, sid: "A", noLap: false }, tips);
+  assert.equal(done.ia.disabled, false); assert.equal(done.ia.working, false);
+  // sem volta válida: desligado com a dica, e sem sessão não quebra
+  assert.equal(suggestButtonsView({ inFlight, sid: "A", noLap: true }, tips).regras.tip, "precisa de volta");
+  assert.equal(suggestButtonsView({ inFlight, sid: null, noLap: true }, tips).regras.disabled, true);
 });
 
 test("deltaClass: menor é melhor", () => {

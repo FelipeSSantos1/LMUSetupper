@@ -1,80 +1,74 @@
-import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState, savingShown, suggestLabelPlan } from "./helpers.js";
+import { cornerRefLabel, suggestButtonsState, suggestingShown, saveFooterState, savingShown, suggestButtonsView } from "./helpers.js";
 import { $, h } from "./dom.js";
 import { state } from "./state.js";
 import { api, apiRetry } from "./api.js";
 import { toast } from "./ui/toast.js";
-import { withBusy } from "./ui/busy.js";
 import { selectCornerByRef } from "./corner.js";
 import { setTab, renderTabs } from "./ui/tabs.js";
 
-const SUGGEST_BUTTONS = [["#btn-suggest", "suggestGo"], ["#btn-suggest-ai", "suggestAi"]];
+// [seletor, chave do texto, modo]: os dois botões da barra
+const SUGGEST_BUTTONS = [["#btn-suggest", "suggestGo", "regras"], ["#btn-suggest-ai", "suggestAi", "ia"]];
 
-// Único lugar que liga/desliga os dois botões de sugestão da barra.
-export function syncSuggestButtons() {
-  const noLap = !state.overview || state.lap == null;
-  const busy = SUGGEST_BUTTONS.some(([id]) => $(id).getAttribute("aria-busy") === "true");
-  for (const [id, key] of SUGGEST_BUTTONS) {
-    const b = $(id);
-    const s = suggestButtonsState({ noLap, busy }, { name: T[key], needLap: T.needValidLap });
-    b.disabled = s.disabled;
-    b.dataset.tip = s.tip;
-  }
-}
-
-const inFlight = { regras: false, ia: false };  // pedidos de sugestão em andamento, por modo
+const inFlight = new Map();  // sessão -> modo do pedido de sugestão em andamento (um por sessão)
 
 function suggestNoLap() { return !state.overview || state.lap == null; }
 
+// Único lugar que liga/desliga os dois botões de sugestão: tudo vem da sessão aberta agora.
+export function syncSuggestButtons() {
+  const view = suggestButtonsView({ inFlight, sid: state.sessionId, noLap: suggestNoLap() },
+    { name: "", needLap: T.needValidLap });
+  for (const [id, key, mode] of SUGGEST_BUTTONS) {
+    const b = $(id);
+    const s = view[mode];
+    b.disabled = s.disabled;
+    b.dataset.tip = s.tip || T[key];
+    b.classList.toggle("is-busy", s.working);
+    if (s.working) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
+    // o texto vai só no rótulo: o ícone do botão fica
+    $(`${id} .label`).textContent = s.working ? (mode === "ia" ? T.suggestingAi : T.suggesting) : T[key];
+  }
+}
+
 export async function runSuggest(base = null, mode = "regras") {
-  if (!state.sessionId || suggestNoLap() || inFlight.regras || inFlight.ia) return;  // mesmas travas da barra
-  inFlight[mode] = true;
+  const sid = state.sessionId;
+  if (!sid || suggestNoLap() || inFlight.has(sid)) return;  // mesmas travas da barra, por sessão
+  inFlight.set(sid, mode);
   try {
     await runSuggestNow(base, mode);
   } finally {
-    inFlight[mode] = false;
+    inFlight.delete(sid);
     renderSuggestions();  // o estado vazio vê o pedido já encerrado: os botões dele não ficam desligados
+    syncSuggestButtons();  // vale a sessão aberta agora
   }
 }
 
 async function runSuggestNow(base, mode) {
   setTab("sugestoes");
-  const btn = $(mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest");
-  let mine = null;
-  await withBusy(btn, async () => {
-    const sid = state.sessionId;
-    state.suggestMode = mode;
-    mine = { sid };
-    state.suggesting = mine;
+  const sid = state.sessionId;
+  state.suggestMode = mode;
+  const mine = { sid };
+  state.suggesting = mine;
+  renderSuggestions();
+  syncSuggestButtons();
+  try {
+    const body = mode === "ia" ? { mode: "ia" } : {};
+    if (base) body.base = base;
+    const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, body);
+    if (sid !== state.sessionId) return;  // o piloto trocou de sessão no meio
+    state.baseChoice = null;
+    state.suggestion = r;
+    state.accept = new Set(r.proposals.map((p) => p.index));
+    state.saved = null;
+    state.saveError = null;
     renderSuggestions();
-    syncSuggestButtons();  // o outro botão também fica desligado enquanto este trabalha
-    // o texto vai só no rótulo: o ícone do botão fica
-    $(`${mode === "ia" ? "#btn-suggest-ai" : "#btn-suggest"} .label`).textContent = mode === "ia" ? T.suggestingAi : T.suggesting;
-    try {
-      const body = mode === "ia" ? { mode: "ia" } : {};
-      if (base) body.base = base;
-      const r = await apiRetry("POST", `/api/sessions/${encodeURIComponent(sid)}/suggest`, body);
-      if (sid !== state.sessionId) return;  // o piloto trocou de sessão no meio
-      state.baseChoice = null;
-      state.suggestion = r;
-      state.accept = new Set(r.proposals.map((p) => p.index));
-      state.saved = null;
-      state.saveError = null;
-      renderSuggestions();
-    } catch (e) {
-      if (e.status === 422 && sid === state.sessionId) await offerBaseChoice(sid, e.message);
-      else toast(e.message);
-    } finally {
-      if (state.suggesting === mine) state.suggesting = null;  // um pedido mais novo mantém a sua marca
-      renderSuggestions();
-      // o rótulo do próprio botão sempre volta; o do outro só se ele não tem pedido em andamento
-      const plan = suggestLabelPlan({ mode, inFlight });
-      const own = mode === "ia" ? 1 : 0;
-      SUGGEST_BUTTONS.forEach(([id, key], i) => {
-        if (i === own ? plan.own : plan.other) $(`${id} .label`).textContent = T[key];
-      });
-    }
-  });
-  syncSuggestButtons();  // depois do finally do withBusy: vale a sessão aberta agora
+  } catch (e) {
+    if (sid !== state.sessionId) return;  // o erro é de uma sessão que já não está aberta
+    if (e.status === 422) await offerBaseChoice(sid, e.message);
+    else toast(e.message);
+  } finally {
+    if (state.suggesting === mine) state.suggesting = null;  // um pedido mais novo mantém a sua marca
+    renderSuggestions();
+  }
 }
 
 export async function offerBaseChoice(sid, message) {
@@ -161,7 +155,7 @@ function foldedList(summary, note, items) {
 }
 
 function emptyState(box) {
-  const busy = inFlight.regras || inFlight.ia;
+  const busy = inFlight.has(state.sessionId);
   const st = suggestButtonsState({ noLap: suggestNoLap(), busy }, { name: "", needLap: T.needValidLap });
   const btn = (cls, label, run) => h("button", {
     type: "button", class: `btn ${cls}`, disabled: st.disabled, "data-tip": st.tip || null, onclick: run,
