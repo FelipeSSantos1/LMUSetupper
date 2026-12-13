@@ -1,5 +1,4 @@
 import { $ } from "./dom.js";
-import { state } from "./state.js";
 import { api, guarded } from "./api.js";
 import { renderStatus, connectEvents } from "./status.js";
 import { loadSessions, setupSessionMenu } from "./sessions.js";
